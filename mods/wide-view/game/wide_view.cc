@@ -4,9 +4,9 @@
 #include "game.hh"
 #include "wide_view.h"
 #include "screen.hh"
-#include <stdlib.h>
 
 extern "C" void port_log(const char *fmt, ...);
+extern "C" char *getenv(const char *name);
 static s32 s_full[2];
 
 extern "C" void port_view_full(int kind) { s_full[kind]++; }
