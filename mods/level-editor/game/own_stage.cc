@@ -1,5 +1,6 @@
 /* Maps that are not on the disc, see include/own_stage.h. */
 #include "game.hh"
+#include "assets.h"
 #include "own_stage.h"
 
 enum { MOST = 4 };
@@ -31,26 +32,30 @@ extern "C" void own_song(u8 *level, int *stage) {
     }
 }
 
-extern "C" void own_loaded(void *data) {
-    LevelData *level = (LevelData *)data;
-    const OwnStage *s = Playing(level);
-    const OwnData *a = s ? s->data() : 0;
-    if (!a || !level->stage) return;
-    level->tileHeader = (TileHeader *)a->header;
-    level->tilemaps = (Contents *)a->tilemaps;
-    level->layers = (LayerDef *)a->layers;
-    level->tileKinds = (TileAttributes *)a->kinds;
-    level->objects = (SpawnDef *)a->objects;
-    level->zones = (Zone *)a->zones;
-    level->tilePixels = (u8 *)a->pixels;
-    level->tilePalettes = (u8 *)a->tilePalettes;
-    level->tileFlags = (u8 *)a->tileFlags;
-    level->palettes = (Contents *)a->palettes;
-    level->paletteAnims = (PaletteMotion *)a->paletteMotion;
-    level->stageSprites = (u8 *)a->sprites;
-    level->movingTiles = 0;
-    level->paths = 0;
-    level->switchMaps = 0;
+/* The layer with their data. */
+static const OwnData *s_data;
+extern "C" int own_place(const EvilPlace *at) {
+    s_data = at->stage && here && at->level == here->number ? here->data() : 0;
+    return s_data != 0;
+}
+extern "C" int own_asset(int number, EvilAsset *a) {
+    switch (number) {
+    case EVIL_TILE_HEADER: a->data = s_data->header; break;
+    case EVIL_TILEMAPS: a->data = s_data->tilemaps; break;
+    case EVIL_LAYERS: a->data = s_data->layers; break;
+    case EVIL_GROUND: a->data = s_data->kinds; break;
+    case EVIL_OBJECTS: a->data = s_data->objects; break;
+    case EVIL_ZONES: a->data = s_data->zones; break;
+    case EVIL_TILE_PIXELS: a->data = s_data->pixels; break;
+    case EVIL_TILE_PALETTES: a->data = s_data->tilePalettes; break;
+    case EVIL_TILE_FLAGS: a->data = s_data->tileFlags; break;
+    case EVIL_PALETTES: a->data = s_data->palettes; break;
+    case EVIL_PALETTE_MOTION: a->data = s_data->paletteMotion; break;
+    case EVIL_SPRITES: a->data = s_data->sprites; break;
+    case EVIL_MOVING_TILES: case EVIL_PATHS: case EVIL_SWITCH_MAPS: a->data = 0; break;
+    default: return 0;                      /* sounds and texture pages are the host's */
+    }
+    return 1;
 }
 extern "C" void own_begun() {
     const OwnStage *s = Playing(&g_pGameState->level);

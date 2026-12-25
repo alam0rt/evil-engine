@@ -32,8 +32,8 @@ STEPS = 400
 # Right all the time, with a jump now and then, and a shot.
 INPUT = '60-390:2000,' + ','.join(f'{f}-{f + 14}:40' for f in range(80, 390, 55)) + ',120:20,230:20'
 
-# How the player likes the sound, the pad and the clock, which Klassic leaves alone.
-TASTE = {'classic', 'music', 'menu_song', 'effects', 'stereo', 'layout', 'timer'}
+# How the player likes the sound, the pad and the clock, and phantoms (check_phantoms.py): Klassic leaves them alone.
+TASTE = {'classic', 'music', 'menu_song', 'effects', 'stereo', 'layout', 'timer', 'phantoms'}
 SWIMMING = '5'                                  # a level for the water in the canals
 # What has to be asked for in a test besides the settings.
 CHANGES = {'PORT_FEEL': '1', 'PORT_CAMERA': '1', 'PORT_BETTER_ENEMIES': '1', 'PORT_WATER': '15',

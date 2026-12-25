@@ -33,11 +33,14 @@ typedef struct OwnStage {
 void own_stage_add(const OwnStage *s);      /* in a constructor; s has to stay */
 int  own_stage_here(void);                  /* the number of the one that is loaded, or 0 */
 
-/* ---- game/own_stage.cc, for patches.py ------------------------------------- */
+struct EvilPlace;
+struct EvilAsset;
+/* ---- game/own_stage.cc, for patches.py and pc/editor_pc.c ------------------ */
+int  own_place(const struct EvilPlace *at);
+int  own_asset(int number, struct EvilAsset *a);
 void own_seek(unsigned char *level, unsigned char *oneBack, unsigned char *withMovie);
 int  own_level(int level);
 char *own_id(int level, char *id);
-void own_loaded(void *levelData);
 void own_begun(void);
 void own_song(unsigned char *level, int *stage);
 

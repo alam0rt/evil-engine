@@ -10,6 +10,7 @@
 #ifndef EVIL_H
 #define EVIL_H
 
+#include "assets.h"
 #include "events.h"
 #include "memory.h"
 #include "play.h"
@@ -49,6 +50,7 @@ typedef struct EvilMod {
      * compared with the original's: "WIDE VIEW" lets things begin earlier. 0 = nothing. A
      * mod with a rule needs none, its name is used. */
     const char *(*unofficial)(void);
+    const EvilLayer *const *layers;     /* what it puts in the place of something on the disc: assets.h; 0 after the last */
 } EvilMod;
 
 extern const EvilMod *const g_evilMods[];   /* 0 after the last                     */

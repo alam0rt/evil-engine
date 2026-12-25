@@ -10,21 +10,6 @@ extern "C" char *strstr(const char *, const char *);
 extern "C" int sprintf(char *, const char *, ...);
 extern "C" void port_log(const char *format, ...);
 
-/* At the end of LevelData::LoadStage: a stage file or the editor's own stage
- * instead of what is on the disc. */
-extern "C" void port_stage_loaded(void *data) {
-    LevelData *level = (LevelData *)data;
-    StageView view;
-    char *id = level->Id();
-    if (!id || !level->tileHeader || !level->tilemaps || !stage_for_game(id, level->stage, &view)) return;
-    level->tileHeader = (TileHeader *)view.header;
-    level->tilemaps = (Contents *)view.tilemaps;
-    level->layers = (LayerDef *)view.layers;
-    level->tileKinds = (TileAttributes *)view.kinds;
-    level->objects = (SpawnDef *)view.objects;
-    level->zones = (Zone *)view.zones;
-}
-
 /* Where the game is now. */
 extern "C" int port_editor_where(char *id, int *stage, int *x, int *y) {
     GameState *g = g_pGameState;

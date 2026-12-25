@@ -93,6 +93,14 @@ static void event(const EvilEvent *e) {
 const EvilMod evil_my_mod = { .name = "my-mod", .event = event };
 ```
 
+## Instead of what is on the disc
+
+A mod that has something to put in the place of a part of a stage, a sprite or a sound lists a layer in
+`EvilMod.layers` (`evil-engine/include/assets.h`). It needs no change to the game's code. The game's request goes
+through all of them, from the lowest to the highest: disc, code of a mod, files (`own-files`), maps, the level editor.
+The dust of `modern-feel`, the maps of `arena` and `atmosphere` and the stage files come in this way.
+`PORT_LOG_ASSETS=1` logs who gave what.
+
 ## Klassic, ReSkullpted and custom games
 
 New Game asks for one of the first two (`evil-engine/include/play.h`). Klassic is the game as on the
