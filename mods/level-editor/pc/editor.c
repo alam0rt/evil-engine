@@ -14,7 +14,7 @@
 
 #if defined(PORT_HAVE_SDL2)
 #include <SDL2/SDL.h>
-#include <SDL2/SDL_opengl.h>
+#include "port_gl.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>

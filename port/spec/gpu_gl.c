@@ -45,7 +45,7 @@
 
 #if defined(PORT_HAVE_SDL2)
 #  include <SDL2/SDL.h>
-#  include <SDL2/SDL_opengl.h>
+#  include "port_gl.h"
 #  define GPU_USE_GL 1
 #else
 #  define GPU_USE_GL 0
@@ -109,7 +109,7 @@ static float s_shown_part = 1.0f;       /* for the lag log */
 static float s_move_x, s_move_y;        /* the whole packet */
 static float s_point_x[4], s_point_y[4]; /* each point, in the packet's order */
 
-/* ---- GL 2.x shader plumbing (loaded via SDL_GL_GetProcAddress) -------------
+/* ---- GL 2.x shader plumbing (port_gl.h) ----------------------------------
  * PSX sprites are 4-/8-bit CLUT-indexed textures; sampling the raw 16-bit VRAM
  * as colour yields garbage. A fragment shader reads the packed index from the
  * VRAM integer texture and looks up the CLUT, reproducing the GPU's texel path.
@@ -133,45 +133,6 @@ static float s_point_x[4], s_point_y[4]; /* each point, in the packet's order */
 #  define GL_RED_INTEGER 0x8D94
 #endif
 
-typedef unsigned int  GL_uint;
-typedef int           GL_int;
-typedef char          GL_char;
-typedef GL_uint (*PFNglCreateShader)(GLenum);
-typedef void   (*PFNglShaderSource)(GL_uint, GL_int, const GL_char *const *, const GL_int *);
-typedef void   (*PFNglCompileShader)(GL_uint);
-typedef void   (*PFNglGetShaderiv)(GL_uint, GLenum, GL_int *);
-typedef void   (*PFNglGetShaderInfoLog)(GL_uint, GL_int, GL_int *, GL_char *);
-typedef void   (*PFNglDeleteShader)(GL_uint);
-typedef GL_uint (*PFNglCreateProgram)(void);
-typedef void   (*PFNglAttachShader)(GL_uint, GL_uint);
-typedef void   (*PFNglLinkProgram)(GL_uint);
-typedef void   (*PFNglGetProgramiv)(GL_uint, GLenum, GL_int *);
-typedef void   (*PFNglGetProgramInfoLog)(GL_uint, GL_int, GL_int *, GL_char *);
-typedef void   (*PFNglUseProgram)(GL_uint);
-typedef GL_int (*PFNglGetUniformLocation)(GL_uint, const GL_char *);
-typedef void   (*PFNglUniform1i)(GL_int, GL_int);
-typedef void   (*PFNglUniform2i)(GL_int, GL_int, GL_int);
-typedef void   (*PFNglBlendEquation)(GLenum);
-typedef void   (*PFNglBlendColor)(GLfloat, GLfloat, GLfloat, GLfloat);
-
-static PFNglCreateShader        pglCreateShader;
-static PFNglShaderSource        pglShaderSource;
-static PFNglCompileShader       pglCompileShader;
-static PFNglGetShaderiv         pglGetShaderiv;
-static PFNglGetShaderInfoLog    pglGetShaderInfoLog;
-static PFNglDeleteShader        pglDeleteShader;
-static PFNglCreateProgram       pglCreateProgram;
-static PFNglAttachShader        pglAttachShader;
-static PFNglLinkProgram         pglLinkProgram;
-static PFNglGetProgramiv        pglGetProgramiv;
-static PFNglGetProgramInfoLog   pglGetProgramInfoLog;
-static PFNglUseProgram          pglUseProgram;
-static PFNglGetUniformLocation  pglGetUniformLocation;
-static PFNglUniform1i           pglUniform1i;
-static PFNglUniform2i           pglUniform2i;
-static PFNglBlendEquation       pglBlendEquation;
-static PFNglBlendColor          pglBlendColor;
-
 /* Framebuffer objects (GL 3.0, which the GLSL 130 shader needs as well). */
 #ifndef GL_FRAMEBUFFER
 #  define GL_FRAMEBUFFER 0x8D40
@@ -185,17 +146,6 @@ static PFNglBlendColor          pglBlendColor;
 #ifndef GL_FRAMEBUFFER_COMPLETE
 #  define GL_FRAMEBUFFER_COMPLETE 0x8CD5
 #endif
-typedef void   (*PFNglGenFramebuffers)(GLsizei, GL_uint *);
-typedef void   (*PFNglBindFramebuffer)(GLenum, GL_uint);
-typedef void   (*PFNglFramebufferTexture2D)(GLenum, GLenum, GLenum, GL_uint, GL_int);
-typedef GLenum (*PFNglCheckFramebufferStatus)(GLenum);
-typedef void   (*PFNglBlitFramebuffer)(GL_int, GL_int, GL_int, GL_int, GL_int, GL_int, GL_int, GL_int,
-                                       GLbitfield, GLenum);
-static PFNglGenFramebuffers        pglGenFramebuffers;
-static PFNglBindFramebuffer        pglBindFramebuffer;
-static PFNglFramebufferTexture2D   pglFramebufferTexture2D;
-static PFNglCheckFramebufferStatus pglCheckFramebufferStatus;
-static PFNglBlitFramebuffer        pglBlitFramebuffer;
 static int s_have_fbo;
 
 /* Blend-equation / constant-colour constants (GL 1.4 / ARB_imaging). */
@@ -213,7 +163,7 @@ static void glBlendEquation_compat(GLenum eq) {
 static GLuint s_clut_prog;          /* CLUT-expansion shader program */
 static GLuint s_tiles_prog;         /* the same for a batch of tiles, or 0 */
 static int    s_have_shader;        /* 1 once the program links */
-static GL_int s_u_bitdepth, s_u_pagebase, s_u_clutbase, s_u_vram, s_u_debugtransp, s_u_stpmode, s_u_smooth, s_u_first, s_u_last;
+static GLint s_u_bitdepth, s_u_pagebase, s_u_clutbase, s_u_vram, s_u_debugtransp, s_u_stpmode, s_u_smooth, s_u_first, s_u_last;
 #endif
 
 void port_gpu_set_window(void *sdl_window) {
@@ -934,15 +884,11 @@ static void mesh_draw(const MeshPacket *p, int raw, int abe) {
 }
 
 /* What has been drawn so far, upside down and bent (surface.h). */
-typedef void (*PFNglUniform4f)(GL_int, GLfloat, GLfloat, GLfloat, GLfloat);
-typedef void (*PFNglActiveTexture)(GLenum);
 static GLuint surface_program(void);
 
 static void surface_draw(SurfacePacket *p) {
     static GLuint s_scene;
     static int s_scene_w, s_scene_h;
-    static PFNglUniform4f uniform4f;
-    static PFNglActiveTexture activeTexture;
     static GLuint prog;
     static int tried;
     SurfaceTable *t = p->table;
@@ -950,9 +896,7 @@ static void surface_draw(SurfacePacket *p) {
     int fresh = 0;
     if (!tried) {
         tried = 1;
-        uniform4f = (PFNglUniform4f)SDL_GL_GetProcAddress("glUniform4f");
-        activeTexture = (PFNglActiveTexture)SDL_GL_GetProcAddress("glActiveTexture");
-        if (s_have_shader && uniform4f && activeTexture) prog = surface_program();
+        if (s_have_shader && pglUniform4f && pglActiveTexture) prog = surface_program();
     }
     if (!prog || !t || !t->bend || s_draw_w <= 0 || s_draw_h <= 0) return;
     if (!s_scene) { glGenTextures(1, &s_scene); fresh = 1; }
@@ -969,7 +913,7 @@ static void surface_draw(SurfacePacket *p) {
     glReadBuffer(s_have_fbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
     glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, s_draw_x, s_draw_y, s_draw_w, s_draw_h);
 
-    activeTexture(0x84C1);                                  /* the second one */
+    pglActiveTexture(0x84C1);                               /* the second one */
     fresh = !t->texture;
     if (fresh) glGenTextures(1, &t->texture);
     glBindTexture(GL_TEXTURE_2D, t->texture);
@@ -981,15 +925,15 @@ static void surface_draw(SurfacePacket *p) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
         t->changed = 0;
     }
-    activeTexture(0x84C0);
+    pglActiveTexture(0x84C0);
 
     pglUseProgram(prog);
     pglUniform1i(pglGetUniformLocation(prog, "uScene"), 0);
     pglUniform1i(pglGetUniformLocation(prog, "uBend"), 1);
-    uniform4f(pglGetUniformLocation(prog, "uShown"), (float)s_margin, (float)s_margin_y, (float)SHOWN_W, (float)SHOWN_H);
-    uniform4f(pglGetUniformLocation(prog, "uFrom"), y0, (float)p->line, (float)p->high / (float)p->h, p->glow);
-    uniform4f(pglGetUniformLocation(prog, "uTint"), p->tint[0] / 128.0f, p->tint[1] / 128.0f, p->tint[2] / 128.0f, 1.0f);
-    uniform4f(pglGetUniformLocation(prog, "uLight"), p->light[0] / 255.0f, p->light[1] / 255.0f, p->light[2] / 255.0f, 1.0f);
+    pglUniform4f(pglGetUniformLocation(prog, "uShown"), (float)s_margin, (float)s_margin_y, (float)SHOWN_W, (float)SHOWN_H);
+    pglUniform4f(pglGetUniformLocation(prog, "uFrom"), y0, (float)p->line, (float)p->high / (float)p->h, p->glow);
+    pglUniform4f(pglGetUniformLocation(prog, "uTint"), p->tint[0] / 128.0f, p->tint[1] / 128.0f, p->tint[2] / 128.0f, 1.0f);
+    pglUniform4f(pglGetUniformLocation(prog, "uLight"), p->light[0] / 255.0f, p->light[1] / 255.0f, p->light[2] / 255.0f, 1.0f);
     blend_for_abe(0, 0);
     glColor4f(1, 1, 1, 1);
     glBegin(GL_TRIANGLE_STRIP);
@@ -1007,14 +951,10 @@ static GLuint net_program(void);
 static void net_draw(const NetPacket *p) {
     static GLuint scene, map, prog;
     static int sceneW, sceneH, number, tried;
-    static PFNglUniform4f uniform4f;
-    static PFNglActiveTexture activeTexture;
     const NetPoint *at = p->points;
     if (!tried) {
         tried = 1;
-        uniform4f = (PFNglUniform4f)SDL_GL_GetProcAddress("glUniform4f");
-        activeTexture = (PFNglActiveTexture)SDL_GL_GetProcAddress("glActiveTexture");
-        if (s_have_shader && uniform4f && activeTexture) prog = net_program();
+        if (s_have_shader && pglUniform4f && pglActiveTexture) prog = net_program();
         glGenTextures(1, &scene);
         glGenTextures(1, &map);
     }
@@ -1031,7 +971,7 @@ static void net_draw(const NetPacket *p) {
     }
     glReadBuffer(s_have_fbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
     glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, s_draw_x, s_draw_y, s_draw_w, s_draw_h);
-    activeTexture(0x84C1);
+    pglActiveTexture(0x84C1);
     glBindTexture(GL_TEXTURE_2D, map);
     if (number != p->mapNumber) {
         number = p->mapNumber;
@@ -1043,12 +983,12 @@ static void net_draw(const NetPacket *p) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
     }
-    activeTexture(0x84C0);
+    pglActiveTexture(0x84C0);
     pglUseProgram(prog);
     pglUniform1i(pglGetUniformLocation(prog, "uScene"), 0);
     pglUniform1i(pglGetUniformLocation(prog, "uMap"), 1);
-    uniform4f(pglGetUniformLocation(prog, "uShown"), (float)s_margin, (float)s_margin_y, (float)SHOWN_W, (float)SHOWN_H);
-    uniform4f(pglGetUniformLocation(prog, "uSize"), (float)p->mapW, (float)p->mapH, s_move_x, s_move_y);
+    pglUniform4f(pglGetUniformLocation(prog, "uShown"), (float)s_margin, (float)s_margin_y, (float)SHOWN_W, (float)SHOWN_H);
+    pglUniform4f(pglGetUniformLocation(prog, "uSize"), (float)p->mapW, (float)p->mapH, s_move_x, s_move_y);
     blend_for_abe(0, 0);
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -1837,7 +1777,7 @@ static const char *k_tiles_fs_src =
 
 static GLuint compile_shader(GLenum type, const char *src) {
     GLuint sh = pglCreateShader(type);
-    GL_int ok = 0;
+    GLint ok = 0;
     pglShaderSource(sh, 1, &src, NULL);
     pglCompileShader(sh);
     pglGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
@@ -1881,7 +1821,7 @@ static const char k_surface_vs[] =
 
 static GLuint surface_program(void) {
     GLuint vs = compile_shader(GL_VERTEX_SHADER, k_surface_vs), fs = compile_shader(GL_FRAGMENT_SHADER, k_surface_fs), prog;
-    GL_int ok = 0;
+    GLint ok = 0;
     if (!vs || !fs) return 0;
     prog = pglCreateProgram();
     pglAttachShader(prog, vs);
@@ -1931,7 +1871,7 @@ static const char k_net_fs[] =
     "}\n";
 static GLuint net_program(void) {
     GLuint vs = compile_shader(GL_VERTEX_SHADER, k_net_vs), fs = compile_shader(GL_FRAGMENT_SHADER, k_net_fs), prog;
-    GL_int ok = 0;
+    GLint ok = 0;
     if (!vs || !fs) return 0;
     prog = pglCreateProgram();
     pglAttachShader(prog, vs);
@@ -1941,38 +1881,14 @@ static GLuint net_program(void) {
     return ok ? prog : 0;
 }
 
-/* Load the GL 2.x entry points and build the CLUT shader. Returns 1 on success;
+/* Build the CLUT shader. Returns 1 on success;
  * on failure the backend falls back to the (garbled) direct-sample path. */
 static int gpu_init_shader(void) {
     GLuint vs, fs;
-    GL_int ok = 0;
+    GLint ok = 0;
 
-    pglCreateShader       = (PFNglCreateShader)      SDL_GL_GetProcAddress("glCreateShader");
-    pglShaderSource       = (PFNglShaderSource)      SDL_GL_GetProcAddress("glShaderSource");
-    pglCompileShader      = (PFNglCompileShader)     SDL_GL_GetProcAddress("glCompileShader");
-    pglGetShaderiv        = (PFNglGetShaderiv)       SDL_GL_GetProcAddress("glGetShaderiv");
-    pglGetShaderInfoLog   = (PFNglGetShaderInfoLog)  SDL_GL_GetProcAddress("glGetShaderInfoLog");
-    pglDeleteShader       = (PFNglDeleteShader)      SDL_GL_GetProcAddress("glDeleteShader");
-    pglCreateProgram      = (PFNglCreateProgram)     SDL_GL_GetProcAddress("glCreateProgram");
-    pglAttachShader       = (PFNglAttachShader)      SDL_GL_GetProcAddress("glAttachShader");
-    pglLinkProgram        = (PFNglLinkProgram)       SDL_GL_GetProcAddress("glLinkProgram");
-    pglGetProgramiv       = (PFNglGetProgramiv)      SDL_GL_GetProcAddress("glGetProgramiv");
-    pglGetProgramInfoLog  = (PFNglGetProgramInfoLog) SDL_GL_GetProcAddress("glGetProgramInfoLog");
-    pglUseProgram         = (PFNglUseProgram)        SDL_GL_GetProcAddress("glUseProgram");
-    pglGetUniformLocation = (PFNglGetUniformLocation)SDL_GL_GetProcAddress("glGetUniformLocation");
-    pglUniform1i          = (PFNglUniform1i)         SDL_GL_GetProcAddress("glUniform1i");
-    pglUniform2i          = (PFNglUniform2i)         SDL_GL_GetProcAddress("glUniform2i");
-    pglBlendEquation      = (PFNglBlendEquation)     SDL_GL_GetProcAddress("glBlendEquation");
-    pglBlendColor         = (PFNglBlendColor)        SDL_GL_GetProcAddress("glBlendColor");
     if (pglBlendColor) {
         pglBlendColor(0.f, 0.f, 0.f, 0.5f);   /* ABE rate 0: B/2 + F/2 */
-    }
-
-    if (!pglCreateShader || !pglShaderSource || !pglCompileShader || !pglGetShaderiv ||
-        !pglCreateProgram || !pglAttachShader || !pglLinkProgram || !pglGetProgramiv ||
-        !pglUseProgram || !pglGetUniformLocation || !pglUniform1i || !pglUniform2i) {
-        port_log("gpu: GL 2.x shader entry points unavailable; CLUT expansion off");
-        return 0;
     }
 
     vs = compile_shader(GL_VERTEX_SHADER, k_tiles_vs_src);
@@ -2045,11 +1961,6 @@ int port_gpu_init(void) {
 
     s_have_shader = gpu_init_shader();
 
-    pglGenFramebuffers        = (PFNglGenFramebuffers)       SDL_GL_GetProcAddress("glGenFramebuffers");
-    pglBindFramebuffer        = (PFNglBindFramebuffer)       SDL_GL_GetProcAddress("glBindFramebuffer");
-    pglFramebufferTexture2D   = (PFNglFramebufferTexture2D)  SDL_GL_GetProcAddress("glFramebufferTexture2D");
-    pglCheckFramebufferStatus = (PFNglCheckFramebufferStatus)SDL_GL_GetProcAddress("glCheckFramebufferStatus");
-    pglBlitFramebuffer        = (PFNglBlitFramebuffer)       SDL_GL_GetProcAddress("glBlitFramebuffer");
     s_have_fbo = pglGenFramebuffers && pglBindFramebuffer && pglFramebufferTexture2D &&
                  pglCheckFramebufferStatus && pglBlitFramebuffer;
     if (!s_have_fbo) port_log("gpu: no framebuffer objects; the picture keeps to whole multiples");

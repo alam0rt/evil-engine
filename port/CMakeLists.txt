@@ -141,10 +141,11 @@ set_target_properties(skullmonkeys PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURC
 # An import hashes a whole disc, which takes far too long at -O0.
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/spec/sha256.c PROPERTIES COMPILE_OPTIONS "-O2")
 
-# --- optional SDL2 + OpenGL --------------------------------------------------
+# --- optional SDL2 -----------------------------------------------------------
 # host_main.c compiles with or without SDL (falls back to a windowless boot that
-# still exercises the link + HAL abort path). When SDL2/GL are present we link
-# them and flag the SDL path on. 32-bit packages required (pkgsi686Linux.*).
+# still exercises the link + HAL abort path). When SDL2 is present we link it
+# and flag the SDL path on. A 32-bit package is required (pkgsi686Linux.*).
+# OpenGL is not linked: SDL finds it when the program starts (port_gl.h).
 #
 # The 32-bit SDL2 lives at a pkg-config prefix the flake exports as
 # PORT_PKG_CONFIG_PATH (see flake.nix shellHook). Point pkg-config there so we
@@ -176,14 +177,6 @@ if(SDL2_FOUND)
     message(STATUS "SDL2 found (pkg-config): real window enabled")
 else()
     message(STATUS "SDL2 not found: building windowless (link + HAL-abort probe only)")
-endif()
-
-# CMake looks for OpenGL where the 64-bit one is; the compiler itself knows the 32-bit folders.
-find_package(OpenGL QUIET)
-if(OPENGL_FOUND)
-    target_link_libraries(skullmonkeys PRIVATE ${OPENGL_LIBRARIES})
-elseif(SDL2_FOUND)
-    target_link_libraries(skullmonkeys PRIVATE GL)
 endif()
 
 # math + dl are cheap and often needed by the decomp/libc glue.

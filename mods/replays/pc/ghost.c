@@ -8,7 +8,7 @@
 
 #if defined(PORT_HAVE_SDL2)
 #include <SDL2/SDL.h>
-#include <SDL2/SDL_opengl.h>
+#include "port_gl.h"
 
 /* The pictures that were needed so far. He has a few hundred. */
 enum { PICTURES = 1024 };
