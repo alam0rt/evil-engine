@@ -19,7 +19,14 @@ The numbers at the side change with - and + or the wheel: Shift by 10, Ctrl by 1
 
 Ctrl+S writes `stages/PHRO-1.txt` beside the settings. It is text and says only what is different
 from the disc, so it holds none of the game's art and can be shared. The port uses it
-whenever that stage is loaded; delete it for the original. Changes that were not saved when the
+whenever that stage is loaded; delete it for the original. It fits every disc: the discs number the same tiles differently,
+so the file names each by a check sum (`tile 5a3 1c2d3e4f`).
+
+Things of other levels can be added too. The file then lists the sprites that this level lacks (`need sprite ...`), and they are
+taken from wherever your disc, or any other in the library, has them. If none does, the game says so and plays the stage as it was.
+Files from before this have no such lines and load as they always did; `PORT_RESAVE=folder` writes all of yours anew there.
+
+ Changes that were not saved when the
 program ended are in `PHRO-1.unsaved.txt`.
 
 It cannot draw new tiles, make a stage bigger or change paths. A new thing that follows a path

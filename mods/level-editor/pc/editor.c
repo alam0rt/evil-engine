@@ -9,6 +9,7 @@
  * PORT_EDIT=1 opens it at the start. PORT_EDIT_SCRIPT names a file of test input,
  * one step a picture: see read_script.
  * ========================================================================== */
+#include "disc_assets.h"
 #include "editor.h"
 
 #if defined(PORT_HAVE_SDL2)
@@ -194,6 +195,7 @@ static const Picture *picture(unsigned id) {
     memset(p, 0, sizeof(*p));
     p->id = id;
     f = id ? stage_sprite(s_disc, id) : NULL;
+    if (id && !f) f = evil_find_sprite(id, 0);
     if (!f) return p;
     n = (int)get16(f);
     for (i = 0, a = f + 12; i < n && get32(a) != id; i++) a += 12;
@@ -450,7 +452,7 @@ static void draw_ground(int alpha) {
 
 /* ---- objects -------------------------------------------------------------- */
 
-static const ObjectKind *object_kind(const StageObject *o) {
+const ObjectKind *object_kind(const StageObject *o) {
     const ObjectKind *found = NULL;
     int i;
     for (i = 0; i < g_objectKindCount; i++) {
@@ -562,10 +564,11 @@ static void place_new(const ObjectKind *k, int x, int y) {
     move_object(&o, x, y);
     add_object(&o);
 }
-/* Only what the stage has pictures for, or uses, can be added. */
+/* Only what a level of some disc has pictures for, or the stage uses, can be added. */
+enum { BOSSES = 141 };                          /* the end of a level hangs on them */
 static int object_offered(const ObjectKind *k) {
     int i;
-    if (k->sprite) return picture(k->sprite)->w != 0;
+    if (k->sprite && (k->type < BOSSES || stage_sprite(s_disc, k->sprite))) return picture(k->sprite)->w != 0;
     for (i = 0; i < s_disc->objectCount; i++) if (object_kind(&s_disc->objects[i]) == k) return 1;
     return 0;
 }
@@ -653,7 +656,7 @@ static int open_stage(int level, int stage) {
     s_picture_count = 0;
     s_disc = disc;
     s_now = stage_copy(disc);
-    bad = stage_load(s_now, stage_path(disc->id, stage));
+    bad = stage_load(s_now, stage_file(disc->id, stage));
     if (bad > 0) note("%d lines of the stage file were not understood", bad);
     s_rev = s_saved = s_next_rev++;
     s_played = 0;                               /* the game may be somewhere else */

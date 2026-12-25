@@ -25,6 +25,13 @@ typedef struct ObjectKind {
     short l, t, r, b;                           /* where it is made, about its position */
     const char *name;
 } ObjectKind;
+/* Every sprite that a kind of thing asks for (object_sprites.c), for maps where its level has none of them. */
+typedef struct ObjectSprite { unsigned char layer; unsigned short type; unsigned sprite; } ObjectSprite;
+extern const ObjectSprite g_objectSprites[];
+extern const int g_objectSpriteCount;
+
+struct StageObject;
+const ObjectKind *object_kind(const struct StageObject *o);      /* editor.c; or 0 */
 extern const ObjectKind g_objectKinds[];
 extern const int g_objectKindCount;
 

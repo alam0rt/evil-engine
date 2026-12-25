@@ -1,4 +1,5 @@
 /* editor_pc.c  --  when the editor starts. */
+#include <stdio.h>
 #include <stdlib.h>
 
 #include <SDL2/SDL.h>
@@ -19,6 +20,23 @@ static int key(int sym) {
     return 1;
 }
 
+/* PORT_RESAVE=folder: reads all stage files and writes them there, for tests, and to bring old ones up to date. */
+static void resave(const char *folder) {
+    StageLevel levels[32];
+    char path[1200];
+    int i, k, count = stage_levels(levels, 32);
+    for (i = 0; i < count; i++) for (k = 1; k <= levels[i].stages; k++) {
+        const char *from = stage_file(levels[i].id, k);
+        Stage *disc = from ? stage_open(i, k) : 0, *now = disc ? stage_copy(disc) : 0;
+        if (!now) continue;
+        snprintf(path, sizeof(path), "%s/%s-%d.txt", folder, levels[i].id, k);
+        stage_load(now, from);
+        if (stage_save(now, disc, path)) port_log("stage: wrote %s", path);
+        stage_free_copy(now);
+        stage_close(disc);
+    }
+}
+
 static void loop(void) {
     static int read;
     static unsigned at;                     /* PORT_EDIT=n: at that step, for tests */
@@ -33,13 +51,25 @@ static void loop(void) {
         if (port_pad_quit_requested()) return;
         port_pad_poll();
     }
+    if (getenv("PORT_RESAVE") && port_bios_vblank_count() >= 5) {
+        resave(getenv("PORT_RESAVE"));
+        port_pad_request_quit();
+        return;
+    }
     if (getenv("PORT_LIST_OBJECTS") && port_bios_vblank_count() >= 5) {
         port_list_objects();
         port_pad_request_quit();
     }
 }
 
-static const char *rule(void) { return stage_is_changed() ? "changed-stage" : 0; }
+/* Each map has its own best runs. */
+static const char *rule(void) {
+    static char word[32];
+    if (!stage_is_changed()) return 0;
+    if (!stage_sum()) return "changed-stage";
+    snprintf(word, sizeof(word), "changed-stage-%08x", stage_sum());
+    return word;
+}
 
 /* A stage file or the editor's own stage, over what is on the disc or a map of own_stage.h. */
 static StageView s_view;
@@ -55,8 +85,9 @@ static int edited_asset(int number, EvilAsset *a) {
     }
     return 0;
 }
+static void *edited_sprite(unsigned id, void *below) { return below ? 0 : stage_needed_sprite(id); }
 static const EvilLayer k_own = { "map", EVIL_FROM_MAP, own_place, own_asset };
-static const EvilLayer k_edited = { "stage file", EVIL_FROM_EDITOR, edited_place, edited_asset };
+static const EvilLayer k_edited = { "stage file", EVIL_FROM_EDITOR, edited_place, edited_asset, edited_sprite };
 static const EvilLayer *const k_layers[] = { &k_own, &k_edited, 0 };
 
 const EvilMod evil_level_editor = { .layers = k_layers, .name = "level-editor", .key = key, .loop = loop, .quit = port_editor_rescue, .rule = rule };
