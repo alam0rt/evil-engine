@@ -23,7 +23,7 @@
 
 #if defined(PORT_HAVE_SDL2)
 #  include <SDL2/SDL.h>
-#  include <SDL2/SDL_opengl.h>
+#  include "port_gl.h"
 #  define TITLE_USE_GL 1
 #else
 #  define TITLE_USE_GL 0

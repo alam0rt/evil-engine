@@ -32,6 +32,7 @@
 #if defined(PORT_HAVE_SDL2)
 #  define HOST_USE_SDL 1
 #  include <SDL2/SDL.h>
+#  include "port_gl.h"
 #else
 #  define HOST_USE_SDL 0
 #endif
@@ -117,6 +118,7 @@ static int host_sdl_init(void) {
         port_log("SDL_GL_CreateContext failed: %s", SDL_GetError());
         return -1;
     }
+    if (port_gl_load() != 0) return -1;
     SDL_SetWindowMinimumSize(g_window, HOST_W, HOST_H);
     port_gpu_set_vsync(g_host_options.vsync && !g_portJob);   /* the boot loop paces to 50 Hz */
     if (g_host_options.fullscreen && !g_portJob) set_fullscreen(1);

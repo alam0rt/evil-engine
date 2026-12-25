@@ -10,7 +10,7 @@
     in {
       devShells.x86_64-linux.default = pkgs.mkShell {
         packages = [ port-cc pkgs.gnumake pkgs.cmake pkgs.ninja pkgs.pkg-config pkgs.python3 pkgs.gdb ];
-        PORT_PKG_CONFIG_PATH = "${pkgs32.SDL2.dev}/lib/pkgconfig:${pkgs32.libGL.dev}/lib/pkgconfig";
+        PORT_PKG_CONFIG_PATH = "${pkgs32.SDL2.dev}/lib/pkgconfig";
       };
     };
 }

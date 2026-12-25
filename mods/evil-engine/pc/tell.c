@@ -12,7 +12,7 @@
 
 #if defined(PORT_HAVE_SDL2)
 #include <SDL2/SDL.h>
-#include <SDL2/SDL_opengl.h>
+#include "port_gl.h"
 
 enum { TIME = 8000, WIDE = 6, HIGH = 10 };
 static char s_text[240];

@@ -12,7 +12,7 @@
 
 #if defined(PORT_HAVE_SDL2)
 #include <SDL2/SDL.h>
-#include <SDL2/SDL_opengl.h>
+#include "port_gl.h"
 
 enum { PICTURES = 1024, GLOW = 7 };         /* how far the light goes, in his pixels */
 typedef struct Picture { unsigned sprite; int frame, white, w, h, left, top; GLuint tex; } Picture;

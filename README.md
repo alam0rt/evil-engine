@@ -17,7 +17,8 @@ Take `evil-engine-linux.tar.gz` from the releases, unpack it, start `skullmonkey
 window: `.bin`, `.cue`, `.iso` or `.img`. A raw image (`.bin`) is best, an `.iso` lacks part of the sound.
 
 The program is a 32-bit one. SDL is inside, but the system has to have the 32-bit C library and OpenGL driver;
-Steam needs them too. If it says "No such file or directory", they are missing:
+Steam needs them too. Without the first it says "No such file or directory", without the second that OpenGL,
+EGL or `libGL.so.1` cannot be loaded:
 
     Debian, Ubuntu    sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install libc6:i386 libgl1:i386 libgl1-mesa-dri:i386
     Fedora            sudo dnf install glibc.i686 mesa-libGL.i686 mesa-dri-drivers.i686

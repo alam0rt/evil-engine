@@ -21,8 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FORMATS = 'mods/own-files/tests/formats_test.c'
 TESTS = {'port/tests/pad_taps_test.c': 'port/include', 'mods/better-enemies/tests/turning_test.c': 'mods/better-enemies/include',
          FORMATS: 'mods/own-files/include mods/evil-engine/include'}
-SYSTEM = {'libc.so.6', 'libm.so.6', 'libGL.so.1', 'libdl.so.2', 'libpthread.so.0', 'librt.so.1', 'ld-linux.so.2',
-          'libOpenGL.so.0', 'libGLX.so.0'}
+SYSTEM = {'libc.so.6', 'libm.so.6', 'libdl.so.2', 'libpthread.so.0', 'librt.so.1', 'ld-linux.so.2'}
 FINDS = ['libX11.so', 'libwayland-client.so', 'libasound.so', 'libpulse', 'libudev.so']
 
 
