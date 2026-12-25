@@ -137,6 +137,7 @@ the canals, and smooth motion.
 ## Checking
 
 `PORT_CC=... python3 tools/check_mods.py` builds the port without mods, with all, and with
-each one alone, and plays the same input through all of them with the mods off. The state
-of the game in every step and the picture have to be the same.
+each one alone, and plays the same input through all of them with the mods off. In every step all of
+the game's memory, its chance and its sounds have to be the same, and so do the pictures. It says in which
+step something differs, and where; and it spoils a copy of the game, to see that it would notice.
 `--only my-mod` leaves out the other mods by themselves.
