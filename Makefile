@@ -2,13 +2,14 @@
 # make release     the program as players get it, with SDL inside
 # make test        checks that need no copy of the game
 # make check-game  the others; GAME=path/to/GAME.BLB
+# make check-psx   which mods run on a PlayStation; LAB=breaking-the-mold, built; DISC=image; needs pcsx-redux
 CC32  ?= $(shell command -v port-cc || echo gcc)
 MODS  ?= all
 BUILD ?= build
 SDL   ?= build-sdl
 CMAKE  = cmake -S port -G Ninja -DCMAKE_C_COMPILER="$(CC32)" -DMODS="$(MODS)"
 
-.PHONY: all run release test check-game clean
+.PHONY: all run release test check-game check-psx clean
 all:
 	$(CMAKE) -B $(BUILD) -DCMAKE_BUILD_TYPE=Debug
 	cmake --build $(BUILD)
@@ -32,5 +33,9 @@ check-game: all
 	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_replays.py $(BUILD)/skullmonkeys
 	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_phantoms.py $(BUILD)/skullmonkeys
 
+check-psx:
+	@test -n "$(LAB)" -a -n "$(DISC)" || { echo "make check-psx LAB=path/to/breaking-the-mold DISC=image"; exit 2; }
+	python3 tools/check_psx.py "$(LAB)" --disc "$(DISC)" $(if $(EMULATOR),--emulator "$(EMULATOR)")
+
 clean:
-	rm -rf $(BUILD) $(BUILD)-release $(SDL)
+	rm -rf $(BUILD) $(BUILD)-release $(BUILD)-psx $(SDL)

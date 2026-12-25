@@ -48,7 +48,8 @@ def main():
         bad += [f'needs {lib}' for lib in sorted(needs - SYSTEM)]
         data = open(port, 'rb').read()
         bad += [f'cannot use {lib}' for lib in FINDS if lib.encode() not in data]
-    sys.exit('\n'.join(bad))
+    if bad:
+        sys.exit('\n'.join(bad))
 
 
 if __name__ == '__main__':

@@ -1,0 +1,53 @@
+-- Run by check_psx.py in PCSX-Redux, without a window. At each picture it writes some memory to a file; it
+-- presses buttons, and ends. A step of the game can take more than one picture: the last one with the
+-- same number of the step is the one where the game is done with it and waits (psx_steps.py).
+-- PSX_AT      what to write: "address:size,..."        PSX_OUT      to which file
+-- PSX_PICTURES after how many pictures to end
+-- PSX_BUTTONS "from-to:BUTTON,..." in steps, counted by PSX_COUNTER, the address of the game's own counter
+-- PSX_POKE    "picture:address=byte,..."               PSX_SHOT     a file for the last picture
+local ffi = require('ffi')
+local mem = PCSX.getMemPtr()
+local pad = PCSX.SIO0.slots[1].pads[1]
+local out = assert(io.open(os.getenv('PSX_OUT'), 'wb'))
+local counter = bit.band(tonumber(os.getenv('PSX_COUNTER')), 0x1fffff)
+local step, seen = 0, 0
+local pictures = tonumber(os.getenv('PSX_PICTURES'))
+local buttons, areas, pokes, picture = {}, {}, {}, 0
+for from, to, name in (os.getenv('PSX_BUTTONS') or ''):gmatch('(%d+)-(%d+):(%w+)') do
+    buttons[#buttons + 1] = { tonumber(from), tonumber(to), PCSX.CONSTS.PAD.BUTTON[name] }
+end
+for at, size in os.getenv('PSX_AT'):gmatch('(%w+):(%w+)') do
+    areas[#areas + 1] = { bit.band(tonumber(at), 0x1fffff), tonumber(size) }
+end
+for at, address, value in (os.getenv('PSX_POKE') or ''):gmatch('(%d+):(%w+)=(%w+)') do
+    pokes[#pokes + 1] = { tonumber(at), bit.band(tonumber(address), 0x1fffff), tonumber(value) }
+end
+local function finish(code)
+    if not out then return end
+    out:close()
+    out = nil
+    print('pictures ' .. picture)
+    if os.getenv('PSX_SHOT') then
+        local shot = PCSX.GPU.takeScreenShot()
+        local f = Support.File.open(os.getenv('PSX_SHOT'), 'TRUNCATE')
+        f:writeMoveSlice(shot.data)
+        f:close()
+        print('shot ' .. tostring(shot.width) .. ' ' .. tostring(shot.height) .. ' ' .. tostring(shot.bpp))
+    end
+    PCSX.quit(code)
+end
+listener = PCSX.Events.createEventListener('GPU::Vsync', function()       -- a global, or it is collected
+    picture = picture + 1
+    local now = mem[counter] + mem[counter + 1] * 256
+    if now ~= seen then                                 -- after a death it starts again
+        local before = step
+        step, seen = step + (now > seen and now - seen or now), now
+        for _, b in ipairs(buttons) do
+            if before < b[1] and b[1] <= step then pad.setOverride(b[3]) end
+            if before < b[2] and b[2] <= step then pad.clearOverride(b[3]) end
+        end
+    end
+    for _, p in ipairs(pokes) do if picture == p[1] then mem[p[2]] = p[3] end end
+    if out then for _, a in ipairs(areas) do out:write(ffi.string(mem + a[1], a[2])) end end
+    if picture == pictures then finish(0) end
+end)

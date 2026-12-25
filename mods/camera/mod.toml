@@ -1,3 +1,3 @@
 description = "The camera moves smoothly, and stays calm while Klaymen jumps and turns"
-builds = ["pc"]
+builds = ["pc", "psx"]
 needs = ["evil-engine"]

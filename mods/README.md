@@ -42,7 +42,17 @@ python3 mods/mods.py new my-mod     # a mod to start from, which builds as it is
 python3 mods/mods.py check          # do all changes to the game's code fit? Takes no time
 ```
 
-A PSX build with mods does not exist yet; `builds` in `mod.toml` is ready for it.
+### On a PlayStation
+
+`make check-psx` compiles each mod into the original program, with the compiler that gives the original byte for
+byte, and plays it in PCSX-Redux: the game's own demo, which has to be the same in every step, and a level. Those with
+`"psx"` in their `mod.toml` have to pass: `evil-engine`, `better-enemies`, `camera` and `modern-feel`, also together.
+Of the others it says what is in the way. It has not been tried on a console, or in other levels.
+
+- `psx/*.cc` has what `pc/*.c` does on the PC, and takes the place of a file of the same name in `game/`.
+- There are no settings and no menu: what is built in is on. `evil_<mod>_event()` hears what happens in the game.
+- The mods are compiled by gcc 2.7.2: no designated initialisers, no C++ of today. No floating point either.
+- The memory is the console's; what a mod takes, the game has less. The check says how much.
 
 ## What a mod consists of
 
@@ -53,6 +63,7 @@ mods/<name>/
   include/       headers
   game/*.cc      C++ like the game's own, translated with it (port/cxx/README.md)
   pc/*.c         C for the PC only
+  psx/*.cc       C++ for the PlayStation only
 ```
 
 - All parts but `mod.toml` are optional, except that a C file defines the mod's

@@ -37,9 +37,11 @@ With Nix: `nix develop`, then
     make test             # checks that need no copy of the game
     make release          # as players get it
     make check-game GAME=path/to/GAME.BLB      # plays every level by chance, and again from the recording
+    make check-psx LAB=path/to/breaking-the-mold DISC=path/to/image    # which mods run on a PlayStation
 
 Without Nix it takes CMake, Ninja, Python 3.11, gcc with 32-bit support and a 32-bit SDL2;
-[build.yml](.github/workflows/build.yml) has the packages for Debian.
+[debian_packages.sh](tools/debian_packages.sh) has the packages for Debian. GitHub only does the quick
+checks and the release; what plays the game is run at home.
 
 ## Where the code comes from
 
