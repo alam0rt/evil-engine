@@ -6,9 +6,10 @@ your own disc.** Drop an image of it on the window, and it plays.
 This is an alpha, for Linux.
 
 - **Klassic** is the game as it was. **ReSkullpted** and the options add to it: a wide view, smooth motion,
-  a better camera, saved games, replays and ghosts, a level editor, white phantoms of your deaths and more.
+  a better camera, saved games, replays and ghosts, a level editor, your own pictures and sounds
+  from a folder, white phantoms of your deaths and more.
   Each is a mod in [mods/](mods/README.md), and can be left out.
-- The European, French, German and US discs play. The Japanese one does not yet.
+- The European, French, German and US discs play. The Japanese one does not yet, but maps can use what is on it.
 
 ## Playing
 

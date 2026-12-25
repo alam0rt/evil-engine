@@ -126,7 +126,7 @@ static void host_sdl_shutdown(void) {
 }
 #endif /* HOST_USE_SDL */
 
-/* Something to do without a player: no window, no sound, no waiting. mods/replays does it. */
+/* Something to do without a player: no window, no sound, no waiting. mods/replays does it, or mods/own-files. */
 static int take_job(int argc, char **argv) {
     int at = 1;
     if (argc > 1 && !strcmp(argv[1], "--verify")) {
@@ -137,6 +137,15 @@ static int take_job(int argc, char **argv) {
     } else if (argc > 1 && !strcmp(argv[1], "--check")) {
         g_portJob = PORT_JOB_CHECK;
         at = 2;
+    } else if (argc > 1 && !strcmp(argv[1], "--export")) {
+        if (argc < 3) return 0;
+        g_portJob = PORT_JOB_EXPORT;
+        g_portJobFile = argv[2];
+        at = 3;
+        if (argc > 4 && !strcmp(argv[3], "--from")) {
+            g_portJobFrom = argv[4];
+            at = 5;
+        }
     } else if (argc > 1 && !strncmp(argv[1], "--", 2)) return 0;
     g_portNamedGame = argc > at ? argv[at] : NULL;
     if (g_portJob) {
@@ -159,6 +168,8 @@ int main(int argc, char **argv) {
         fprintf(stderr, "skullmonkeys [game]\n"
                         "skullmonkeys --version\n"
                         "skullmonkeys --verify RUN [game]   play a kept run without a window; 0 = it is true, 1 = it is not, 2 = not a run\n"
+                        "skullmonkeys --export FOLDER [--from SLPS-01501] [game]\n"
+                        "                             write the pictures and sounds of the disc, or of that one in the library, as PNG and WAV\n"
                         "skullmonkeys --check [game]        do the mods that are on change the game? 0 = none does\n");
         return 2;
     }

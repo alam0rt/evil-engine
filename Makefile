@@ -32,6 +32,8 @@ check-game: all
 	@test -n "$(GAME)" || { echo "make check-game GAME=path/to/GAME.BLB"; exit 2; }
 	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_replays.py $(BUILD)/skullmonkeys
 	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_phantoms.py $(BUILD)/skullmonkeys
+	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_files.py $(BUILD)/skullmonkeys
+	python3 tools/check_stages.py $(BUILD)/skullmonkeys "$(abspath $(GAME))"
 
 check-psx:
 	@test -n "$(LAB)" -a -n "$(DISC)" || { echo "make check-psx LAB=path/to/breaking-the-mold DISC=image"; exit 2; }

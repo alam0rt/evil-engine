@@ -50,6 +50,7 @@ typedef struct EvilMod {
      * compared with the original's: "WIDE VIEW" lets things begin earlier. 0 = nothing. A
      * mod with a rule needs none, its name is used. */
     const char *(*unofficial)(void);
+    int  (*drop)(const char *path);     /* a file was dropped on the window; 1 = it was for us */
     const EvilLayer *const *layers;     /* what it puts in the place of something on the disc: assets.h; 0 after the last */
 } EvilMod;
 

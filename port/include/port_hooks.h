@@ -49,6 +49,8 @@ typedef struct PortHooks {
     /* 1 = where the game draws its last picture again, all of it is drawn. The console
      * leaves out what is to the right of its 256th pixel. */
     int  (*whole_echo)(void);
+    /* A file was dropped on the window. 1 = it is not a copy of the game, and was dealt with. */
+    int  (*drop)(const char *path);
 } PortHooks;
 extern PortHooks g_portHooks;
 

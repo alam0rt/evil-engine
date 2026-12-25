@@ -27,9 +27,10 @@ void port_trace_frame(void);
 extern int g_portHurry;
 /* Asked for on the command line. The one who does it sets the result, which is the program's, and
  * then ends the program (port_pad_request_quit). */
-enum { PORT_JOB_VERIFY = 1, PORT_JOB_CHECK };
+enum { PORT_JOB_VERIFY = 1, PORT_JOB_CHECK, PORT_JOB_EXPORT };
 extern int g_portJob, g_portJobResult;
 extern const char *g_portJobFile;
+extern const char *g_portJobFrom;           /* the program or the check sum of a disc in the library, or 0 */
 
 #ifdef __cplusplus
 }
