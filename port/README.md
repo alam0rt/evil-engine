@@ -61,6 +61,10 @@ A run driven by a test (`PORT_MAX_FRAMES`, `PORT_AUTOINPUT`, `PORT_CAPTURE`,
 freezes for a lost focus, so that it gives the
 same result everywhere. None of the port's own settings may change what the game computes.
 
+Settings, saves, records, replays and stages are written to a second file (`.new`) first, which then
+takes the place of the old one (`include/port_files.h`). If that fails, on a full disk or in a folder that cannot be
+written to, the old file stays as it was, the log says why, and the game goes on.
+
 ### Game files and languages
 
 More discs can be dropped on the window at any time. Options, Game files lists them, and says

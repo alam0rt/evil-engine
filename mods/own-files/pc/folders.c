@@ -5,22 +5,17 @@
  *     <settings folder>/assets/          the player's own, over all of those
  * PORT_ASSETS names another folder with these two in it; without it, tests use none.
  * ========================================================================== */
-#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/stat.h>
-#ifdef _WIN32
-#include <direct.h>
-#define mkdir(path, mode) _mkdir(path)
-#endif
 
 #include "crc32.h"
 #include "disc_assets.h"
 #include "evil.h"
 #include "formats.h"
 #include "own_files.h"
+#include "port_files.h"
 #include "port_runtime.h"
 
 enum { MOST_FOLDERS = 64, MOST_ENTRIES = 20000, NAME = 100 };
@@ -40,44 +35,40 @@ static const char *root(void) {
     if (dir[0]) dir[strlen(dir) - 1] = 0;
     return dir[0] ? dir : NULL;
 }
-static int is_folder(const char *path) { struct stat s; return stat(path, &s) == 0 && S_ISDIR(s.st_mode); }
 
 unsigned own_stamp(const char *path) {
-    struct stat s;
+    FileLook now;
     unsigned v;
-    if (stat(path, &s) != 0) return 0;
-    v = (unsigned)s.st_mtime * 2654435761u ^ (unsigned)s.st_size * 40503u;
-#ifdef __linux__
-    v ^= (unsigned)s.st_mtim.tv_nsec * 31u;
-#endif
+    if (file_look(path, &now) == FILE_NONE) return 0;
+    v = now.time * 2654435761u ^ (unsigned)now.size * 40503u ^ now.nano * 31u;
     return v ? v : 1;
 }
 
 static int by_name(const void *a, const void *b) { return strcasecmp(a, b); }
 static void look(const char *kind, int folder) {
     char path[1800];
-    DIR *d;
-    struct dirent *e;
+    Folder *d;
+    const char *file;
     snprintf(path, sizeof(path), "%s/%s", s_folders[folder].path, kind);
-    if (!(d = opendir(path))) return;
-    while ((e = readdir(d))) {
+    if (!(d = folder_open(path))) return;
+    while ((file = folder_next(d))) {
         char digits[9], *end;
         unsigned id;
         int i;
-        const char *dot = strrchr(e->d_name, '.');
-        if (e->d_name[0] == '.' || strlen(e->d_name) >= NAME) continue;
+        const char *dot = strrchr(file, '.');
+        if (file[0] == '.' || strlen(file) >= NAME) continue;
         if (!strcmp(kind, "sounds") && (!dot || strcasecmp(dot, ".wav"))) continue;
-        snprintf(digits, sizeof(digits), "%.8s", e->d_name);
+        snprintf(digits, sizeof(digits), "%.8s", file);
         id = (unsigned)strtoul(digits, &end, 16);
         if (end != digits + 8 || !id) {
-            snprintf(path, sizeof(path), "%s/%s/%s", s_folders[folder].path, kind, e->d_name);
+            snprintf(path, sizeof(path), "%s/%s/%s", s_folders[folder].path, kind, file);
             own_say(path, "has to begin with the eight digits of its number");
             continue;
         }
         if (s_entryCount == MOST_ENTRIES) break;
         for (i = 0; i < s_entryCount; i++) {
             if (s_entries[i].id != id || strcmp(s_entries[i].kind, kind) || s_entries[i].folder == folder) continue;
-            snprintf(path, sizeof(path), "%s/%s", kind, e->d_name);
+            snprintf(path, sizeof(path), "%s/%s", kind, file);
             {
                 char why[WHY];
                 snprintf(why, sizeof(why), "is in %.30s and in %.30s: the one of %.30s is used", own_folder_name(s_entries[i].folder), own_folder_name(folder), own_folder_name(folder));
@@ -85,31 +76,31 @@ static void look(const char *kind, int folder) {
             }
         }
         snprintf(s_entries[s_entryCount].kind, sizeof(s_entries[0].kind), "%s", kind);
-        snprintf(s_entries[s_entryCount].name, NAME, "%.99s", e->d_name);
+        snprintf(s_entries[s_entryCount].name, NAME, "%.99s", file);
         s_entries[s_entryCount].id = id;
         s_entries[s_entryCount++].folder = folder;
     }
-    closedir(d);
+    folder_close(d);
 }
 
 void own_folders_read(void) {
     const char *top = root();
     static char names[MOST_FOLDERS][NAME];
     char path[1300];
-    DIR *d;
-    struct dirent *e;
+    Folder *d;
+    const char *name;
     int i, n = 0;
     s_count = s_entryCount = 0;
     if (!s_entries) s_entries = malloc(MOST_ENTRIES * sizeof(Entry));
     if (!top || !s_entries) return;
     snprintf(path, sizeof(path), "%s/mods", top);
-    if ((d = opendir(path))) {
-        while ((e = readdir(d)) && n < MOST_FOLDERS - 1) {
-            if (strlen(e->d_name) >= NAME || !name_is_harmless(e->d_name)) continue;
-            snprintf(path, sizeof(path), "%s/mods/%.99s", top, e->d_name);
-            if (is_folder(path)) snprintf(names[n++], NAME, "%.99s", e->d_name);
+    if ((d = folder_open(path))) {
+        while (n < MOST_FOLDERS - 1 && (name = folder_next(d))) {
+            if (strlen(name) >= NAME || !name_is_harmless(name)) continue;
+            snprintf(path, sizeof(path), "%s/mods/%.99s", top, name);
+            if (file_look(path, 0) == FILE_FOLDER) snprintf(names[n++], NAME, "%.99s", name);
         }
-        closedir(d);
+        folder_close(d);
     }
     qsort(names, (size_t)n, NAME, by_name);
     for (i = 0; i < n; i++) {
@@ -117,7 +108,7 @@ void own_folders_read(void) {
         snprintf(s_folders[s_count++].name, NAME, "%.99s", names[i]);
     }
     snprintf(path, sizeof(path), "%s/assets", top);
-    if (is_folder(path)) {
+    if (file_look(path, 0) == FILE_FOLDER) {
         snprintf(s_folders[s_count].path, sizeof(s_folders[0].path), "%s", path);
         snprintf(s_folders[s_count++].name, NAME, "assets");
     }
@@ -141,11 +132,10 @@ const char *own_find(const char *kind, unsigned id) {
 }
 const char *own_find_file(const char *kind, const char *name) {
     static char path[1600];
-    struct stat s;
     int i;
     for (i = s_count - 1; i >= 0; i--) {
         snprintf(path, sizeof(path), "%s/%s/%s", s_folders[i].path, kind, name);
-        if (stat(path, &s) == 0 && S_ISREG(s.st_mode)) return path;
+        if (file_look(path, 0) == FILE_PLAIN) return path;
     }
     return 0;
 }
@@ -155,22 +145,22 @@ const char *own_find_sheet(const char *stage, unsigned mark) {
     size_t n = strlen(stage);
     int i;
     for (i = s_count - 1; i >= 0; i--) {
-        DIR *d;
-        struct dirent *e;
+        Folder *d;
+        const char *name;
         int found = 0;
         snprintf(path, sizeof(path), "%s/tiles", s_folders[i].path);
-        if (!(d = opendir(path))) continue;
-        while (!found && (e = readdir(d))) {
-            const char *rest = e->d_name + n;
+        if (!(d = folder_open(path))) continue;
+        while (!found && (name = folder_next(d))) {
+            const char *rest = name + n;
             unsigned is = 0;
             int used = 0;
-            if (strncasecmp(e->d_name, stage, n)) continue;
+            if (strncasecmp(name, stage, n)) continue;
             if (*rest == ' ' && sscanf(rest, " %8x%n", &is, &used) == 1) rest += used;
             if (strcasecmp(rest, ".png") || (mark && is && is != mark)) continue;
-            snprintf(path, sizeof(path), "%s/tiles/%s", s_folders[i].path, e->d_name);
+            snprintf(path, sizeof(path), "%s/tiles/%s", s_folders[i].path, name);
             found = 1;
         }
-        closedir(d);
+        folder_close(d);
         if (found) return path;
     }
     return 0;
@@ -189,15 +179,6 @@ void own_say(const char *path, const char *why) {
 /* ---- a mod in one file ------------------------------------------------------------ */
 
 typedef struct Pack { char to[1100]; const char *top; } Pack;
-static int make_folders(char *path, size_t from) {
-    char *p;
-    for (p = path + from; *p; p++) if (*p == '/') {
-        *p = 0;
-        if (!is_folder(path) && mkdir(path, 0755) != 0) { *p = '/'; return 0; }
-        *p = '/';
-    }
-    return 1;
-}
 /* Nothing but what is read here comes out of it, whatever else is in there. */
 static int wanted(const char *name) {
     const char *dot = strrchr(name, '.');
@@ -230,7 +211,7 @@ static int put(void *with, const char *name, const U8 *data, size_t size) {
     if (n) name += n + 1;
     if (!wanted(name)) return 1;
     snprintf(path, sizeof(path), "%s/%s", p->to, name);
-    return make_folders(path, strlen(p->to)) && file_write(path, data, size);
+    return folder_make_for(path) && file_write(path, data, size);
 }
 
 int own_take_pack(const char *path) {
@@ -258,13 +239,13 @@ int own_take_pack(const char *path) {
         if (!top || !name_is_harmless(mod) || strchr(mod, '/')) snprintf(why, sizeof(why), "has a name that is not good for a folder");
         else {
             snprintf(p.to, sizeof(p.to), "%s/mods/%s/", top, mod);
-            if (!make_folders(p.to, strlen(top) + 1)) snprintf(why, sizeof(why), "cannot be unpacked to %.100s", p.to);
+            if (!folder_make(p.to)) snprintf(why, sizeof(why), "cannot be unpacked to %.100s", p.to);
             else {
-                DIR *d = opendir(p.to);
-                struct dirent *e;
+                Folder *d = folder_open(p.to);
+                const char *in_it;
                 int full = 0;
-                while (d && (e = readdir(d))) full |= e->d_name[0] != '.';
-                if (d) closedir(d);
+                while (d && (in_it = folder_next(d))) full |= in_it[0] != '.';
+                folder_close(d);
                 p.to[strlen(p.to) - 1] = 0;
                 if (full) snprintf(why, sizeof(why), "is not unpacked: there is a mod of that name. Remove mods/%.60s first", mod);
                 else if ((files = zip_each(file, size, put, &p, why))) evil_tell("%s IS A MOD NOW, FROM THE NEXT LEVEL ON (%d FILES)", mod, files);

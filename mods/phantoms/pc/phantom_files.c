@@ -4,17 +4,12 @@
  * `death LEVEL STAGE X Y` with where the stain is, `say LEVEL STAGE TEXT` or `message LEVEL STAGE FORM WORD JOIN FORM2 WORD2`, then how he
  * looked: `p SPRITE FRAME FLIP SCALE X Y` for a picture, `g STEPS DX DY` for steps with it that move so much, and `end`.
  * A friend's file can have anything in it: what does not fit is left out. */
-#define _FILE_OFFSET_BITS 64                /* or a 32-bit program finds no files with large numbers */
-#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#ifdef _WIN32
-#include <direct.h>
-#endif
 
 #include "phantoms.h"
+#include "port_files.h"
 #include "port_runtime.h"
 
 /* Every death is kept, at 1.3 KB each. Only so that it cannot grow for ever, the oldest FEWER go at once
@@ -33,11 +28,7 @@ static const char *folder(void) {
     if (env) snprintf(dir, sizeof(dir), "%s/", env);
     else if (host_options_keeps() && host_options_dir()[0]) snprintf(dir, sizeof(dir), "%sphantoms/", host_options_dir());
     else return dir;
-#ifdef _WIN32
-    mkdir(dir);
-#else
-    mkdir(dir, 0755);
-#endif
+    folder_make(dir);
     return dir;
 }
 
@@ -165,58 +156,51 @@ static void read_file(const char *path, int own) {
 
 static int own_path(char *out, size_t size) { return folder()[0] && !s_foreign && snprintf(out, size, "%s" OWN, folder()) < (int)size; }
 static int write_all(void) {
-    char path[1300], other[1320];
-    int i, bad;
+    char path[1300];
+    int i;
+    SafeFile file;
     FILE *f;
-    if (!own_path(path, sizeof(path))) return 0;
-    snprintf(other, sizeof(other), "%s.new", path);
-    if (!(f = fopen(other, "w"))) return 0;
+    if (!own_path(path, sizeof(path)) || !(f = safe_open(&file, path, "w"))) return 0;
     fprintf(f, "skullmonkeys phantoms %d\n", VERSION);
     for (i = 0; i < g_markCount; i++) if (g_marks[i].own) write_mark(f, &g_marks[i]);
-    bad = ferror(f);
-    if (fclose(f)) bad = 1;
-    if (bad) return 0;
-#ifdef _WIN32
-    remove(path);
-#endif
+    if (!safe_close(&file)) return 0;
     s_dropped = 0;
-    return !rename(other, path);
+    return 1;
 }
 
 void marks_load(void) {
     static int done;
     char path[1400];
-    struct dirent *e;
-    DIR *d;
+    const char *name;
+    Folder *d;
     if (done) return;
     done = 1;
     if (!folder()[0]) return;
     snprintf(path, sizeof(path), "%s" OWN, folder());
     read_file(path, 1);
-    if (!(d = opendir(folder()))) return;
-    while ((e = readdir(d))) {
-        size_t n = strlen(e->d_name);
-        if (n < 10 || strcmp(e->d_name + n - 9, ".phantoms") || !strcmp(e->d_name, OWN)) continue;
-        if (snprintf(path, sizeof(path), "%s%s", folder(), e->d_name) < (int)sizeof(path)) read_file(path, 0);
+    if (!(d = folder_open(folder()))) return;
+    while ((name = folder_next(d))) {
+        size_t n = strlen(name);
+        if (n < 10 || strcmp(name + n - 9, ".phantoms") || !strcmp(name, OWN)) continue;
+        if (snprintf(path, sizeof(path), "%s%s", folder(), name) < (int)sizeof(path)) read_file(path, 0);
     }
-    closedir(d);
+    folder_close(d);
     if (g_markCount) port_log("phantoms: %d", g_markCount);
 }
 int marks_add(const Mark *m) {
     char path[1300];
-    int bad;
+    SafeFile file;
     FILE *f;
     if (!keep(m)) return 0;
     if (!own_path(path, sizeof(path))) return 0;
     if (s_dropped) return write_all();
-    if (!(f = fopen(path, "a"))) return 0;  /* at the end is enough, and quick */
+    if (!(f = safe_open(&file, path, "a"))) return 0;   /* at the end is enough, and quick */
     fseek(f, 0, SEEK_END);
     if (!ftell(f)) fprintf(f, "skullmonkeys phantoms %d\n", VERSION);
     write_mark(f, m);
-    bad = ferror(f);
-    return !fclose(f) && !bad;
+    return safe_close(&file);
 }
 void marks_remove(int i) {
     take_out(i);
-    if (!write_all()) port_log("phantoms: cannot write " OWN);
+    write_all();
 }

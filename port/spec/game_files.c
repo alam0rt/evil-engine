@@ -6,17 +6,16 @@
  * named on the command line, or lies in the usual folders, is played where it is.
  * The line "game" in the settings says which it was.
  * ========================================================================== */
-#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/stat.h>
 
 #include "disc.h"
 #include "game_files.h"
 #include "host_options.h"
 #include "library.h"
+#include "port_files.h"
 #include "port_hal.h"
 #include "port_hooks.h"
 #include "port_runtime.h"
@@ -105,30 +104,29 @@ static GameCheck take_folder(const char *path, Take *take) {
     GameCheck worst = GAME_MISSING, now;
     int turn;
     for (turn = 0; turn < 3; turn++) {
-        DIR *d = opendir(path);
-        struct dirent *e;
+        Folder *d = folder_open(path);
+        const char *n;
         if (!d) return GAME_MISSING;
-        while ((e = readdir(d)) != NULL) {
+        while ((n = folder_next(d)) != NULL) {
             char file[PATH_SIZE * 2];
-            const char *n = e->d_name;
             if (turn == 0 ? !ends_in(n, ".cue") : turn == 1 ? !is_image(n) : !(strcasecmp(n, "GAME.BLB") == 0 || is_packed(n))) continue;
             snprintf(file, sizeof(file), "%s/%s", path, n);
             now = take_file(file, take);
             if (now == GAME_GOOD) {
-                closedir(d);
+                folder_close(d);
                 return now;
             }
             if (worst == GAME_MISSING || worst == GAME_OTHER) worst = now;
         }
-        closedir(d);
+        folder_close(d);
     }
     return worst;
 }
 
 static GameCheck take_path(const char *path, Take *take) {
-    struct stat s;
-    if (!path || !*path || stat(path, &s) != 0) return GAME_MISSING;
-    return S_ISDIR(s.st_mode) ? take_folder(path, take) : take_file(path, take);
+    FileKind kind = path && *path ? file_look(path, NULL) : FILE_NONE;
+    if (kind == FILE_NONE) return GAME_MISSING;
+    return kind == FILE_FOLDER ? take_folder(path, take) : take_file(path, take);
 }
 
 GameCheck game_files_use(const char *path) { return take_path(path, play); }
@@ -300,21 +298,21 @@ static void explain(GameCheck what, const char **trouble, const char **more) {
  * changes all the time, and is left alone until it has stopped. */
 static unsigned long folder_state(void) {
     unsigned long state = 5381;
-    DIR *d = opendir(game_files_folder());
-    struct dirent *e;
+    Folder *d = folder_open(game_files_folder());
+    const char *name;
     if (!d) return 0;
-    while ((e = readdir(d)) != NULL) {
+    while ((name = folder_next(d)) != NULL) {
         char file[PATH_SIZE * 2];
-        struct stat s;
+        FileLook now;
         const char *n;
         unsigned long one = 7;
-        if (e->d_name[0] == '.') continue;
-        snprintf(file, sizeof(file), "%s%s", game_files_folder(), e->d_name);
-        if (stat(file, &s) != 0) continue;
-        for (n = e->d_name; *n; n++) one = one * 33 + (unsigned char)*n;
-        state += one * 31 + (unsigned long)s.st_size;       /* in any order */
+        if (name[0] == '.') continue;
+        snprintf(file, sizeof(file), "%s%s", game_files_folder(), name);
+        if (file_look(file, &now) == FILE_NONE) continue;
+        for (n = name; *n; n++) one = one * 33 + (unsigned char)*n;
+        state += one * 31 + (unsigned long)now.size;       /* in any order */
     }
-    closedir(d);
+    folder_close(d);
     return state;
 }
 
@@ -357,13 +355,7 @@ static int ask(GameCheck why, const char *about_first) {
         explain(why, &trouble, &more);
         if (why == GAME_MISSING) trouble = "THE FILE THAT WAS USED LAST IS NOT THERE:";
     }
-    if (game_files_folder()[0]) {
-#if defined(_WIN32)
-        mkdir(game_files_folder());
-#else
-        mkdir(game_files_folder(), 0755);
-#endif
-    }
+    if (game_files_folder()[0]) folder_make(game_files_folder());
     seen = folder_state();          /* it was looked at just now */
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
     for (;;) {

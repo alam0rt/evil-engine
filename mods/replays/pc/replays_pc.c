@@ -2,14 +2,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <SDL2/SDL.h>
-#ifdef _WIN32
-#include <direct.h>
-#endif
 
 #include "port_version.h"
 #include "evil.h"
+#include "port_files.h"
 #include "port_runtime.h"
 #include "records.h"
 #include "title.h"
@@ -84,11 +81,10 @@ static void read_moves(Run *r, ReplayLook *last, unsigned steps, int dx, int dy)
     }
 }
 static int write_run(const Run *r, const char *path) {
-    char other[1200];
-    int i, bad;
-    FILE *f;
-    snprintf(other, sizeof(other), "%s.new", path);
-    if (!(f = fopen(other, "w"))) return 0;
+    int i;
+    SafeFile file;
+    FILE *f = safe_open(&file, path, "w");
+    if (!f) return 0;
     fprintf(f, "skullmonkeys replay %d\nmade %s\nstage %d %d\nkind %d\nrules %s\nsteps %u\nseed %08x\nplayer ", VERSION, PORT_VERSION, r->level, r->stage, r->kind,
             r->rules, r->steps, r->start.seed);
     for (i = 0; i < REPLAY_PLAYER; i++) fprintf(f, "%02x", r->start.player[i]);
@@ -102,15 +98,7 @@ static int write_run(const Run *r, const char *path) {
     for (i = 0; i < r->keyCount; i++) fprintf(f, "k %u %x %x\n", r->keys[i].steps, r->keys[i].k.held, r->keys[i].k.pressed);
     for (i = 0; i < r->sumCount; i++) fprintf(f, "s %08x %08x %08x\n", r->sums[i].who, r->sums[i].things, r->sums[i].luck);
     write_looks(f, r);
-    bad = ferror(f);
-    if (fclose(f)) bad = 1;
-    if (!bad) {
-#ifdef _WIN32
-        remove(path);
-#endif
-        bad = rename(other, path) != 0;
-    }
-    return !bad;
+    return safe_close(&file);
 }
 
 static int next_line(const char **text, char *line, size_t size) {
@@ -392,11 +380,7 @@ static const char *folder(void) {
     if (env) snprintf(dir, sizeof(dir), "%s/", env);
     else if (host_options_keeps() && host_options_dir()[0]) snprintf(dir, sizeof(dir), "%sreplays/", host_options_dir());
     else return dir;
-#ifdef _WIN32
-    mkdir(dir);
-#else
-    mkdir(dir, 0755);
-#endif
+    folder_make(dir);
     return dir;
 }
 static int file_of(char *out, size_t size, int level, int stage, const char *rules) {
@@ -419,7 +403,6 @@ static void best(int level, int stage, const char *rules) {
     if (!s_on || s_now.level != level || s_now.stage != stage || !s_now.steps || !file_of(path, sizeof(path), level, stage, rules)) return;
     snprintf(s_now.rules, sizeof(s_now.rules), "%s", rules);
     if (write_run(&s_now, path)) port_log("replay: kept level %d stage %d, %u steps", level, stage, s_now.steps);
-    else port_log("replay: cannot write %s", path);
 }
 
 static void test_write(void) {
@@ -447,12 +430,8 @@ static void event(const EvilEvent *e) {
 /* The Hall of Records asks for the run of one of its rows. */
 static int hall(const TitleHall *row, int play) {
     char path[1300];
-    FILE *f;
     if (!row->level || !file_of(path, sizeof(path), row->level, row->stage, row->rules)) return 0;
-    if (play) return play_file(path);
-    if (!(f = fopen(path, "r"))) return 0;
-    fclose(f);
-    return 1;
+    return play ? play_file(path) : file_look(path, 0) == FILE_PLAIN;
 }
 /* When the ghost was where he is now: looked for a little before and after the last such place, so that a
  * way that crosses itself does not confuse it. Away from the ghost's way the last answer stays. */

@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "evil.h"
+#include "port_files.h"
 #include "port_runtime.h"
 #include "port_saves.h"
 #include "records.h"
@@ -185,15 +186,10 @@ static void load(void) {
 
 
 static void save(void) {
-    char other[1200];
-    int level, stage, bad, i;
+    int level, stage, i;
+    SafeFile file;
     FILE *f;
-    if (!s_path[0]) return;
-    snprintf(other, sizeof(other), "%s.new", s_path);
-    if (!(f = fopen(other, "w"))) {
-        port_log("records: cannot write %s", other);
-        return;
-    }
+    if (!s_path[0] || !(f = safe_open(&file, s_path, "w"))) return;
     fprintf(f, "skullmonkeys records %d\n", VERSION);
     for (level = 0; level < RECORDS_LEVELS; level++) {
         for (stage = 0; stage < RECORDS_STAGES; stage++) {
@@ -214,15 +210,7 @@ static void save(void) {
     }
     for (i = 0; i < SAVED_GAMES; i++) if (s_games[i].order) write_game(f, "game", s_games[i].order, &s_games[i]);
     for (i = 0; i < s_finishedCount; i++) write_game(f, "finished", s_finished[i].score, &s_finished[i]);
-    bad = ferror(f);
-    if (fclose(f)) bad = 1;
-    if (!bad) {
-#ifdef _WIN32
-        remove(s_path);
-#endif
-        bad = rename(other, s_path) != 0;
-    }
-    if (bad) port_log("records: cannot write %s", s_path);
+    safe_close(&file);
 }
 
 /* Where: beside the settings. A test has none, unless PORT_RECORDS names a file. */

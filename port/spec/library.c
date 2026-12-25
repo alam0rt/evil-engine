@@ -6,13 +6,13 @@
  * line "game" of the settings, library:<base> or library:<base>:<language>, each
  * the SHA-256 of an image. It changes at the next start, never in a running game.
  * ========================================================================== */
-#include <dirent.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
 #include "host_options.h"
 #include "library_store.h"
+#include "port_files.h"
 #include "port_runtime.h"
 
 #define PREFIX "library:"
@@ -80,19 +80,19 @@ static int by_language(const void *a, const void *b) {
 }
 
 void library_scan(void) {
-    DIR *d = store_dir()[0] ? opendir(store_dir()) : NULL;
-    struct dirent *e;
+    Folder *d = store_dir()[0] ? folder_open(store_dir()) : NULL;
+    const char *name;
     if (!d) return;
-    while ((e = readdir(d)) != NULL) {
+    while ((name = folder_next(d)) != NULL) {
         char hash[65];
         Receipt *r;
-        if (strlen(e->d_name) != 68 || strcmp(e->d_name + 64, ".txt")) continue;
-        snprintf(hash, sizeof(hash), "%.64s", e->d_name);
+        if (strlen(name) != 68 || strcmp(name + 64, ".txt")) continue;
+        snprintf(hash, sizeof(hash), "%.64s", name);
         r = malloc(sizeof(*r));
         if (r && store_load(hash, r)) put(r);
         else free(r);
     }
-    closedir(d);
+    folder_close(d);
     if (s_count) qsort(s_list, s_count, sizeof(*s_list), by_language);
 }
 

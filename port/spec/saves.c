@@ -4,11 +4,13 @@
  * skullmonkeys.sav, beside the settings (host_options.c). PORT_SAVES=path uses
  * another file, also in a scripted test run, which otherwise has no saves.
  * ========================================================================== */
+#include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "port_files.h"
 #include "port_runtime.h"
 #include "host_options.h"
 #include "port_saves.h"
@@ -36,7 +38,8 @@ static int used(int slot) {
 static void set_aside(void) {
     char bad[1040];
     snprintf(bad, sizeof(bad), "%s.bad", s_path);
-    if (rename(s_path, bad) == 0) port_log("saves: %s is damaged; kept as %s", s_path, bad);
+    if (file_replace(s_path, bad)) port_log("saves: %s is damaged; kept as %s", s_path, bad);
+    else port_log("saves: %s is damaged, and cannot be kept as %s: %s", s_path, bad, strerror(errno));
 }
 
 static void load(void) {
@@ -73,19 +76,12 @@ int g_portPasswords = 1;
 int port_passwords(void) { return g_portPasswords || !port_saves_on(); }
 
 static int write_file(void) {
-    char tmp[1040];
-    int ok;
-    FILE *f;
-    /* To a second file first: a crash here must not lose the other saves. */
-    snprintf(tmp, sizeof(tmp), "%s.new", s_path);
-    f = fopen(tmp, "wb");
-    ok = f && fwrite(k_magic, 1, sizeof(k_magic), f) == sizeof(k_magic)
-         && fwrite(s_games, sizeof(SavedGame), PORT_SAVE_SLOTS, f) == PORT_SAVE_SLOTS;
-    if (f && fclose(f) != 0) ok = 0;
-    if (ok && rename(tmp, s_path) == 0) return 1;
-    port_log("saves: cannot write %s", s_path);
-    remove(tmp);
-    return 0;
+    SafeFile file;
+    FILE *f = safe_open(&file, s_path, "wb");
+    if (!f) return 0;
+    fwrite(k_magic, 1, sizeof(k_magic), f);
+    fwrite(s_games, sizeof(SavedGame), PORT_SAVE_SLOTS, f);
+    return safe_close(&file);
 }
 
 const SavedGame *port_saves_get(int slot) {

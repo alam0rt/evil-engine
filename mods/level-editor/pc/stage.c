@@ -5,10 +5,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#ifdef _WIN32
-#include <direct.h>
-#endif
 
 #include "crc32.h"
 #include "disc_assets.h"
@@ -16,6 +12,7 @@
 #include "evil.h"
 #include "host_options.h"
 #include "own_stage.h"
+#include "port_files.h"
 #include "port_runtime.h"
 #include "stage.h"
 
@@ -267,9 +264,8 @@ const char *stage_path(const char *id, int stage) {
 
 const char *stage_file(const char *id, int stage) {
     char name[16];
-    struct stat st;
     const char *path = stage_path(id, stage);
-    if (path && stat(path, &st) == 0) return path;
+    if (path && file_look(path, NULL) != FILE_NONE) return path;
     snprintf(name, sizeof(name), "%.4s-%d.txt", id, stage);
     return g_evilFindFile && !evil_checking() ? g_evilFindFile("stages", name) : NULL;
 }
@@ -393,23 +389,9 @@ int stage_load(Stage *s, const char *path) {
     return bad;
 }
 
-static void make_dir(const char *path) {
-    char dir[1200];
-    char *slash;
-    snprintf(dir, sizeof(dir), "%s", path);
-    slash = strrchr(dir, '/');
-    if (!slash) return;
-    *slash = 0;
-#ifdef _WIN32
-    _mkdir(dir);
-#else
-    mkdir(dir, 0777);
-#endif
-}
-
 int stage_save(const Stage *s, const Stage *disc, const char *path) {
-    char part[1300];
-    int i, x, y, changes = 0, ok;
+    SafeFile file;
+    int i, x, y, changes = 0;
     U8 kept[STAGE_OBJECTS] = { 0 }, zoneKept[STAGE_ZONES] = { 0 };
     static unsigned sums[TILES];
     static Stage all;
@@ -417,12 +399,8 @@ int stage_save(const Stage *s, const Stage *disc, const char *path) {
     FILE *f;
 
     if (!path) return 0;
-    make_dir(path);
-    snprintf(part, sizeof(part), "%s.part", path);
-    if (!(f = fopen(part, "w"))) {
-        port_log("stage: cannot write %s: %s", part, strerror(errno));
-        return 0;
-    }
+    folder_make_for(path);
+    if (!(f = safe_open(&file, path, "w"))) return 0;
     fprintf(f, "# Skullmonkeys: what is different in stage %d of \"%s\". Positions of tiles count tiles, of objects pixels.\n"
                "stage %s %d\n", s->stage, s->name, s->id, s->stage);
     if (s->header.startX != disc->header.startX || s->header.startY != disc->header.startY) {
@@ -504,19 +482,11 @@ int stage_save(const Stage *s, const Stage *disc, const char *path) {
         fprintf(f, "remove zone %d\n", i);
         changes++;
     }
-    ok = !ferror(f);
-    if (fclose(f) != 0) ok = 0;
-    if (ok && changes) {
-#ifdef _WIN32
-        remove(path);
-#endif
-        ok = rename(part, path) == 0;
-    } else {
-        remove(part);
-        if (ok) remove(path);       /* the same as on the disc again */
-    }
-    if (!ok) port_log("stage: cannot write %s", path);
-    return ok;
+    if (changes) return safe_close(&file);
+    safe_drop(&file);
+    if (file_delete(path)) return 1;        /* the same as on the disc again */
+    port_log("stage: cannot remove %s: %s", path, strerror(errno));
+    return 0;
 }
 
 /* ---- for the game --------------------------------------------------------- */
@@ -610,7 +580,6 @@ unsigned stage_sum(void) { return s_sum; }
 static int find_for_game(const char *id, int stage, StageView *view) {
     StageLevel levels[32];
     const char *path;
-    FILE *f;
     int i, count;
     enum { NO_TELEPORTER = 0x1000 };
 
@@ -630,8 +599,7 @@ static int find_for_game(const char *id, int stage, StageView *view) {
         return 1;
     }
     path = stage_file(id, stage);
-    if (!path || !(f = fopen(path, "r"))) return 0;
-    fclose(f);
+    if (!path || file_look(path, NULL) == FILE_NONE) return 0;
     count = stage_levels(levels, 32);
     for (i = 0; i < count; i++) if (strcmp(levels[i].id, id) == 0) {
         Stage *s = stage_open(i, stage);

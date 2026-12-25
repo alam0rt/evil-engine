@@ -11,6 +11,7 @@
 
 #include "port_runtime.h"
 #include "host_options.h"
+#include "port_files.h"
 #include "port_hooks.h"
 #include "view.h"
 
@@ -145,19 +146,12 @@ static int set_option(const char *name, const char *value) {
 }
 
 static int write_file(void) {
-    char tmp[1040];
+    SafeFile file;
     const PortSetting *s;
     FILE *f;
-    int i, ok;
+    int i;
 
-    if (!s_path[0]) return 0;
-    /* To a second file first: a crash here must not lose the player's keys. */
-    snprintf(tmp, sizeof(tmp), "%s.new", s_path);
-    f = fopen(tmp, "w");
-    if (!f) {
-        port_log("options: cannot write %s", tmp);
-        return 0;
-    }
+    if (!s_path[0] || !(f = safe_open(&file, s_path, "w"))) return 0;
     fprintf(f, "# Settings of the Skullmonkeys PC port. Delete this file to get the defaults back.\n"
                "# The game writes it again when you change a setting while playing.\n\n");
     fprintf(f, "# Your copy of the game: an image of the disc, GAME.BLB, or library: and the checksum of an\n"
@@ -176,14 +170,7 @@ static int write_file(void) {
         port_pad_binding_text(i, text, sizeof(text));
         fprintf(f, "%s = %s\n", port_pad_binding_name(i), text);
     }
-    ok = !ferror(f);
-    if (fclose(f) != 0) ok = 0;
-    if (!ok || rename(tmp, s_path) != 0) {
-        port_log("options: cannot write %s", s_path);
-        remove(tmp);
-        return 0;
-    }
-    return 1;
+    return safe_close(&file);
 }
 
 void host_options_load(void) {
@@ -200,8 +187,7 @@ void host_options_load(void) {
 
     f = fopen(s_path, "r");
     if (!f) {
-        write_file();
-        port_log("options: wrote the defaults to %s", s_path);
+        if (write_file()) port_log("options: wrote the defaults to %s", s_path);
         return;
     }
     while (fgets(line, sizeof(line), f)) {
