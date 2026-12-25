@@ -87,7 +87,7 @@ static char s_maps[256 * 1024];             /* /proc/self/maps; a graphics drive
 static char s_line[256];
 static unsigned s_used;
 
-extern const char __executable_start[], etext[];        /* from the linker */
+extern const char __executable_start[], etext[], _start[];      /* from the linker; where the program starts */
 
 static void put(const char *s, size_t n) {
     while (n-- && s_used < sizeof(s_line)) s_line[s_used++] = *s++;
@@ -174,7 +174,7 @@ static void put_place(unsigned long at) {
     put_number(at, 16);
 }
 
-/* Some graphics drivers do not describe their stack, and the list ends in them. Then whatever on the
+/* Some graphics drivers do not describe their stack, or it was written over, and the list ends early. Then whatever on the
  * stack looks like a place in the program: the calls are among it, and what was left from earlier ones. */
 static void put_guesses(unsigned long sp) {
     const char *p;
@@ -210,7 +210,7 @@ static void crashed(int number, siginfo_t *info, void *context) {
     greg_t *regs = ((ucontext_t *)context)->uc_mcontext.gregs;
     greg_t ip = regs[REG_EIP], sp = regs[REG_ESP];
     struct sigaction late = { .sa_handler = too_long };
-    int i, n, first, called, known = in_program(ip);
+    int i, n, first, called, whole = 0;
 
     /* First, so that a mistake in here ends the program instead of coming back. */
     s_signal = number;
@@ -256,12 +256,12 @@ static void crashed(int number, siginfo_t *info, void *context) {
     for (i = first; i < n; i++) {
         /* In the call, not after it: that may be the next function. The one from above is so already. */
         unsigned long at = (unsigned long)s_calls[i] - !(called && i == first);
-        if (in_program(at)) known = 1;
+        if (at - (unsigned long)_start < 64) whole = 1;     /* nothing called that one */
         put_text("  by ");
         put_place(at);
         put_line();
     }
-    if (!known) put_guesses(sp);
+    if (!whole && n < MOST_CALLS + OWN_CALLS) put_guesses(sp);
     put_text(n == MOST_CALLS + OWN_CALLS ? "  and more" : "  end");
     put_line();
     alarm(0);
