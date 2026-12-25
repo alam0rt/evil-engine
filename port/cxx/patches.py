@@ -31,6 +31,8 @@ PATCHES = [
     # he takes no notice of anything but shots.
     ('bosses.cc', '    s32 result;\n    Point pos;\n    if (ev == EV_SHOT) {\n        pos.x = from->x;\n        pos.y = from->Y();\n        if (y - pos.y < 40) {\n            SetState((TickFn)&GlennYntis::ShotLow);',
      '    s32 result = 1;\n    Point pos;\n    if (ev == EV_SHOT) {\n        pos.x = from->x;\n        pos.y = from->Y();\n        if (y - pos.y < 40) {\n            SetState((TickFn)&GlennYntis::ShotLow);', 1),
+    # Before the first step (0xFF) there is no kind to look at.
+    ('level_data.cc', '    if (header->stepKind[step] == STEP_CREDITS) {\n', '    if (step < header->stepCount && header->stepKind[step] == STEP_CREDITS) {\n', 1),
     # A platform that follows a path, in a stage without any.
     ('clayball.cc', 'Point *path, s16 count, s16 ticks) {\n', 'Point *path, s16 count, s16 ticks) {\n    if (count <= 0) { out->x = 0; out->y = 0; return; }\n', 1),
 ]
