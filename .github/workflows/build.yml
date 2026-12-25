@@ -1,0 +1,88 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: The game's code is as it was copied
+        run: python3 tools/sync_game.py --check
+      - name: The mods' changes to it fit
+        run: python3 mods/mods.py check
+      - name: Nothing of the disc is in here
+        run: |
+          found=$(git ls-files | grep -iE '\.(blb|bin|iso|img|cue|str|xa|vag|tim|exe|wav|mp4)$|SLES|SLUS' || true)
+          [ -z "$found" ] || { echo "$found"; exit 1; }
+
+  # Debian 12, so that the program also runs on systems that are some years old.
+  linux:
+    runs-on: ubuntu-latest
+    container: debian:12
+    strategy:
+      fail-fast: false
+      matrix:
+        mods: [all, none]
+    steps:
+      - name: Tools and 32-bit libraries
+        run: |
+          dpkg --add-architecture i386
+          apt-get update -q
+          apt-get install -qy --no-install-recommends ca-certificates curl git make cmake ninja-build python3 pkg-config \
+            gcc-multilib g++-multilib binutils libwayland-bin wayland-protocols \
+            libgl-dev:i386 libegl-dev:i386 libgles-dev:i386 libegl1:i386 libgl1-mesa-dri:i386 libudev-dev:i386 libdbus-1-dev:i386 \
+            libx11-dev:i386 libxext-dev:i386 libxcursor-dev:i386 libxi-dev:i386 libxrandr-dev:i386 libxss-dev:i386 libxfixes-dev:i386 \
+            libwayland-dev:i386 libxkbcommon-dev:i386 libdecor-0-dev:i386 libasound2-dev:i386 libpulse-dev:i386
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: build-sdl
+          key: sdl-debian12-${{ hashFiles('tools/build_sdl.sh', '.github/workflows/build.yml') }}
+      - name: Build
+        env:
+          PKG_CONFIG_PATH: /usr/lib/i386-linux-gnu/pkgconfig
+        run: make release MODS=${{ matrix.mods }} VERSION=${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+      - name: Check
+        run: python3 tools/check_build.py build-release/skullmonkeys --release
+      - name: Pack
+        if: matrix.mods == 'all'
+        run: |
+          mkdir -p dist/evil-engine
+          strip -o dist/evil-engine/skullmonkeys build-release/skullmonkeys
+          cp README.md dist/evil-engine/
+          tar czf dist/evil-engine-linux.tar.gz -C dist evil-engine
+          cd dist && sha256sum evil-engine-linux.tar.gz | tee SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        if: matrix.mods == 'all'
+        with:
+          name: evil-engine-linux
+          path: |
+            dist/evil-engine-linux.tar.gz
+            dist/SHA256SUMS
+
+  # A tag makes a draft: it is published by hand, after somebody has played it.
+  release:
+    if: github.ref_type == 'tag'
+    needs: [files, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: evil-engine-linux
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --draft --prerelease --title "$TAG" --generate-notes

@@ -1,0 +1,132 @@
+/*
+ * Sprites kept decoded in video memory, every picture at once.
+ */
+#include "screen.hh"
+#include "resident_seqs.hh"
+
+ResidentSeqs theResidentSeqs;
+ResidentSeqs *residentSeqs = &theResidentSeqs;
+
+ResidentSeqs::ResidentSeqs() {
+    for (s16 i = 0; i < 20; i++) slots[i].id = 0;
+}
+
+ResidentSeqs::~ResidentSeqs() { FreeAll(); }
+
+/* Decodes every frame of a sprite into video memory. */
+void ResidentSeqs::Load(u32 id) {
+    s16 i;
+    for (i = 0; i < 20; i++) if (slots[i].id == id) return;
+    for (i = 0; i < 20; i++) if (!slots[i].id) break;
+    if (i < 20) {
+        ResidentSeq *s = &slots[i];
+        s->id = id;
+        SpriteRef r(id);
+        s->count = r.count;
+        s->size = r.Size();
+        s->blend = r.blend;
+        u8 depth = 1;
+        if (g_pScreen->TakePalette(&s->clut, 1)) s->clutId = GetClut(s->clut.x, s->clut.y);
+        else s->clutId = 0;
+        VramRect to;
+        if (depth == 0) {
+            to.x = s->clut.x;
+            to.y = s->clut.y;
+            to.w = 16;
+            to.h = 1;
+            LoadImage(&to, r.palette);
+        } else if (depth == 1) {
+            LoadClut(r.palette, s->clut.x, s->clut.y);
+        }
+        DrawSync(0);
+        ResidentFrame *p = (ResidentFrame *)AllocateFromHeap(g_pScreen, sizeof(ResidentFrame), s->count, 0);
+        s->frames = p;
+        s32 even = ~1;
+        for (s16 n = 0; n < s->count; p++, n++) {
+            Frame *f = r.frames + (u16)n;
+            p->frame = f;
+            u16 w = f->box.r + 3;
+            w &= 0xFFFC;
+            s32 all = w;
+            p->owned = g_pScreen->TakeTexture(&p->vram, depth, w, f->box.b);
+            if (p->owned) {
+                p->tpage = GetTPage(depth, 0, p->vram.X() & ~0x3F, p->vram.Y() & ~0xFF);
+                if (depth == 0) p->u = (p->vram.x & 0x3F) << 2;
+                else if (depth == 1) p->u = (p->vram.x & 0x3F) << 1;
+                else p->u = p->vram.x & 0x3F;
+                p->v = p->vram.y;
+                s32 t = all << 16;
+                s32 wide = t >> 16;
+                u8 *buf = (u8 *)AllocateFromHeap(g_pScreen, 1, wide * f->box.b, 0);
+                memset_entrypoint(buf, (u16)(all * (u16)f->box.b), 0);
+                r.Draw(n, buf, wide, 0, 0);
+                to.x = p->vram.x;
+                to.y = p->vram.y;
+                t = 0; /* no code, but keeps the two shifts apart */
+                s32 words;
+                if (depth == 0) words = (wide >> 2) + 1;
+                else if (depth == 1) words = (wide >> 1) + 1;
+                else words = all + 1;
+                to.w = words & even;
+                /* No code either: these fix the order of the lines around them. */
+                if (buf) t = 0;
+                if (buf) t = 0;
+                to.h = f->box.b;
+                LoadImage(&to, buf);
+                FreeFromHeap(g_pScreen, buf, 0, 0);
+                DrawSync(0);
+            }
+        }
+    }
+}
+
+void ResidentSeqs::LoadList(u32 *ids) {
+    while (*ids) Load(*ids++);
+}
+
+void ResidentSeqs::Free(u8 n) {
+    if (slots[n].clutId) g_pScreen->FreePalette(&slots[n].clut);
+    ResidentFrame *p = slots[n].frames;
+    for (s16 i = 0; i < slots[n].count; i++, p++)
+        if (p->owned) g_pScreen->FreeTexture(p->vram);
+    FreeFromHeap(g_pScreen, slots[n].frames, 0, 0);
+    slots[n].id = 0;
+}
+
+void ResidentSeqs::FreeId(u32 id) {
+    for (s16 i = 0; i < 20; i++) {
+        if (slots[i].id == id) {
+            Free(i);
+            return;
+        }
+    }
+}
+void ResidentSeqs::FreeList(u32 *ids) {
+    while (*ids) {
+        FreeId(*ids);
+        ids++;
+    }
+}
+void ResidentSeqs::FreeAll() {
+    for (s16 i = 0; i < 20; i++) if (slots[i].id) Free(i);
+}
+ResidentSeq *ResidentSeqs::FindSlot(u32 id) { return Find(id); }
+
+FrameRef::FrameRef() { seq = 0; }
+FrameRef::FrameRef(u32 id) { seq = residentSeqs->Find(id); }
+void FrameRef::Set(u32 id) { seq = residentSeqs->Find(id); }
+u8 FrameRef::IsSet() { return seq != 0; }
+Point FrameRef::Size() { return seq->size; }
+u16 FrameRef::Count() { return seq->count; }
+Frame *FrameRef::FrameAt(u16 n) { return seq->frames[n].frame; }
+/* Draw a sprite with a frame that is already in video memory. */
+void FrameRef::ShowOn(SpriteContext *s, u16 n) {
+    ResidentFrame *frame = &seq->frames[n];
+    u16 page = frame->tpage;
+    u8 u = frame->u, v = frame->v;
+    s->ownsVram = 1;
+    s->tpage = (page & 0xFF9F) | (s->tpage & 0x60);
+    s->texU = u;
+    s->texV = v;
+    s->clutUsed = seq->clutId;
+}

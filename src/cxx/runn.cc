@@ -1,0 +1,165 @@
+/*
+ * The Runn level: the auto-running player and its death.
+ */
+#include "vehicle.hh"
+#include "shot.hh"
+#include "asset_names.hh"
+#include "events.hh"
+#include "pad.hh"
+#include "cues.hh"
+#include "effects.hh"
+
+u32 runnSprites[] = {
+    SPR_KLAYMEN_YNT_SUB_IDLE, SPR_KLAYMEN_YNT_SUB_SHOT_1, SPR_KLAYMEN_YNT_SUB_DIE, 0
+};
+
+RunnDeath::RunnDeath(s16 px, s16 py) : Entity(SPR_KLAY_DIE_EXPLODE, 0x3E8, px, py, 0) {
+    SetXform(&Placed::ScaleX);
+    SetYform(&Placed::ScaleY);
+    Rescale(this, 0xC000);
+    allocSize = 0x442;
+    SetEvent((EventFn)&RunnDeath::OnEvent);
+    SetLoops(0);
+    SetRender((TickFn)&RunnDeath::MoveByFrame);
+    ctx->SetBlend(1);
+}
+
+s32 RunnDeath::OnEvent(u16 ev, s32 arg, Entity *from) {
+    switch (ev) {
+    case EV_ANIM_END:
+        g_pGameState->levelOver = 1;
+        break;
+    case EV_ANIM_CUE:
+        if (arg == FX_KLAY_DIE_EXPLODE) {
+            g_pGameState->shake = 0x1D;
+            for (s16 i = 0; i < 2; i++) {
+                g_pGameState->Add(new Debris(SPR_KLAY_EXPLODE_PIECE_01, x, y - 0x1E, baseScaleX));
+                g_pGameState->Add(new Debris(SPR_KLAY_EXPLODE_PIECE_02, x, y - 0x1E, baseScaleX));
+                g_pGameState->Add(new Debris(SPR_KLAY_EXPLODE_PIECE_03, x, y - 0x1E, baseScaleX));
+            }
+            g_pGameState->Add(new Debris(SPR_KLAY_EXPLODE_HEAD, x, y - 0x32, baseScaleX, 0x8000, -0xD0000, 0x400));
+        } else if (arg == CUE_EXPLODE) {
+            g_pGameState->Add(new Debris(SPR_KLAY_EXPLODE_PIECE_01, x, y - 0x1E, baseScaleX));
+            g_pGameState->Add(new Debris(SPR_KLAY_EXPLODE_PIECE_02, x, y - 0x1E, baseScaleX));
+            g_pGameState->Add(new Debris(SPR_KLAY_EXPLODE_PIECE_03, x, y - 0x1E, baseScaleX));
+            Point pos;
+            pos.x = 0;
+            pos.y = 0;
+            g_pGameState->AddSprite(new LayerSprite(whiteFlash, pos, 0x2710, 1));
+            pos.x = x;
+            pos.y = y - 0x32;
+            LayerSprite *flash = new LayerSprite(blastFlash, pos, 0x3D6, 0);
+            flash->ctx->blend = 3;
+            g_pGameState->AddSprite(flash);
+        }
+        break;
+    }
+    return 0;
+}
+
+Runn::Runn(Pad *pad, s16 px, s16 py) : Entity(runnSprites, 0x3E8, px, py) {
+    voice = -1;
+    allocSize = 0x3E8;
+    input = pad;
+    velY = 0;
+    shooting = 0;
+    SetTick((TickFn)&Runn::Tick);
+    SetRender((TickFn)&Runn::Move);
+    SetState((TickFn)&Runn::Idle);
+}
+
+Runn::~Runn() {
+    StopSPUVoice(voice);
+    voice = -1;
+}
+
+void Runn::Tick() {
+    PanVoice(voice);
+    Steer();
+    Entity::Update();
+}
+
+s32 Runn::OnEventIdle(u16 ev, s32 arg, Entity *from) {
+    if (ev == EV_HURT) SetState((TickFn)&Runn::Die);
+    return 0;
+}
+
+s32 Runn::OnEventShoot(u16 ev, s32 arg, Entity *from) {
+    if (ev == EV_HURT) SetState((TickFn)&Runn::Die);
+    if (ev == EV_ANIM_END) ProcessQueue();
+    return 0;
+}
+
+s32 Runn::OnEventDying(u16 ev, s32 arg, Entity *from) {
+    if (ev == EV_ANIM_END) ProcessQueue();
+    return 0;
+}
+
+/* Tiles 0xDE and 0xB6 are the soft lower and upper edges of the track. */
+void Runn::Move() {
+    s32 most = 0x40000, least = -0x40000;
+    u8 tile = TileAt(x, y);
+    if (tile == 0xDE) most = (0xF - (y & 0xF)) << 14;
+    if (tile == 0xB6) least = -((y & 0xF) << 14);
+    if (velY > most) velY = most;
+    else if (velY < least) velY = least;
+    if (velY < 0) {
+        velY += 0x4000;
+        if (velY > 0) velY = 0;
+    } else if (velY > 0) {
+        velY -= 0x4000;
+        if (velY < 0) velY = 0;
+    }
+    if (velY) {
+        if (voice == -1) voice = Play(FX_KLAY_CLIMB_POLE_DOWN);
+    } else if (voice != -1) {
+        StopSPUVoice(voice);
+        voice = -1;
+    }
+    s32 ny = (y << 16) + yf;
+    ny += velY;
+    y = ny >> 16;
+    yf = ny;
+}
+
+void Runn::Steer() {
+    TileAt(x, y);
+    if (input->held & PADLup) velY += -0xC000;
+    else if (input->held & PADLdown) velY += 0xC000;
+    if (input->pressed & PADRany) SetState((TickFn)&Runn::Shoot);
+}
+
+void Runn::Idle() {
+    shooting = 0;
+    SetEvent((EventFn)&Runn::OnEventIdle);
+    SetSprite(SPR_KLAYMEN_YNT_SUB_IDLE, 1);
+}
+
+void Runn::Shoot() {
+    Point pos;
+    pos.x = x + 0x30;
+    pos.y = y - 10;
+    g_pGameState->Add(new PlainShot(pos.x, pos.y, flipX, baseScaleX, SPR_PROJECTILE_NORMAL_BALL));
+    shooting = 1;
+    SetEvent((EventFn)&Runn::OnEventShoot);
+    SetSprite(SPR_KLAYMEN_YNT_SUB_SHOT_1, 1);
+    QueueState((TickFn)&Runn::Idle);
+}
+
+void Runn::Die() {
+    g_pGameState->Add(new RunnDeath(x, y));
+    shooting = 0;
+    SetEvent((EventFn)&Runn::OnEventDying);
+    SetSprite(SPR_KLAYMEN_YNT_SUB_DIE, 1);
+    SetRender((TickFn)&Runn::MoveByFrame);
+    SetTick((TickFn)&Runn::Update);
+    QueueState((TickFn)&Runn::Hide);
+}
+
+void Runn::Hide() {
+    ctx->visible = 0;
+    SetLoops(0);
+}
+
+Pad *Runn::GetInput() { return input; }
+void Runn::SetInput(Pad *pad) { input = pad; }

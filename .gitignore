@@ -1,0 +1,16 @@
+/build*/
+port/build*/
+__pycache__/
+.direnv/
+
+# Never the game itself
+/disks/
+/game/
+*.blb
+*.BLB
+*.bin
+*.iso
+*.img
+*.cue
+*.replay
+*.phantoms

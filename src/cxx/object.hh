@@ -1,0 +1,160 @@
+/*
+ * Things placed in the levels that are neither enemies, pickups nor platforms:
+ * fire, bubbles, teleporters, birds, text boxes and sounds.
+ */
+#ifndef OBJECT_HH
+#define OBJECT_HH
+#include "enemy.hh"
+
+/* The birds: harmless at full size, dangerous to a shrunken player. */
+struct SmallBird : Enemy {
+    u8 delay;                               /* 110 */
+    SmallBird(SpawnDef *s);
+    void Tick();
+    void Follow();
+    s32 OnRunEvent(u16 ev, s32 arg, Entity *from);
+    void Idle();
+    void Turn();
+    void Run();
+    void WalkA();
+    void WalkB();
+    void Run1();
+    void Run2();
+    void Run3();
+};
+struct FlyingBird : Enemy {
+    Point home; Point *points; s32 voice; s16 count, along; /* 110, 114, 118, 11C, 11E */
+    FlyingBird(SpawnDef *s);
+    ~FlyingBird();
+    void Tick();
+    void Follow();
+    void Fly();
+    void Turn();
+};
+
+struct TextBox : Entity {
+    SpawnDef *spawn; Entity *back; u8 phase, read, step; /* 100, 104, 108 */
+    TextBox(SpawnDef *s);
+    ~TextBox();
+    void Tick();
+};
+/* Flares up every 80 frames. */
+struct FireBall : Entity {
+    SpawnDef *spawn;                        /* 100 */
+    bool IsGone() { return spawn && IsOffScreen() && g_pGameState->IsOffScreen(spawn); }
+    FireBall(SpawnDef *s);
+    void WaitTick();
+    void BurnTick();
+    void DropFarAway();
+};
+/* Smokes, then blasts fire up a number of times, depending on its type. */
+struct FireVent : Entity {
+    u32 *images; u8 loops, odd; SpawnDef *spawn; Point off; /* 100, 104, 108, 10C */
+    bool IsGone() { return spawn && IsOffScreen() && g_pGameState->IsOffScreen(spawn); }
+    FireVent(SpawnDef *s, u32 *pics);
+    void WaitTick();
+    void SmokeTick();
+    void BurnTick();
+    void DropFarAway();
+    s32 OnEndEvent(u16 ev, s32 arg, Entity *from);
+    s32 OnBurnEvent(u16 ev, s32 arg, Entity *from);
+    void Hide();
+    void Smoke();
+    void Burn();
+    void GoOut();
+};
+/* Shoots out to one side; the first one sets off a second in front of it. */
+struct SideBlast : Entity {
+    u8 second, done; SpawnDef *spawn;       /* 100, 104 */
+    bool IsGone() { return spawn && IsOffScreen() && g_pGameState->IsOffScreen(spawn); }
+    SideBlast(SpawnDef *s, u8 isSecond);
+    void WaitTick();
+    void BurnTick();
+    void DropFarAway();
+    s32 OnEvent(u16 ev, s32 arg, Entity *from);
+    void Burn();
+    void Hide();
+};
+/* To bounce on. Bursts, and comes back after five seconds. */
+struct Bubble : Entity {
+    SpawnDef *spawn; Point home; Point *points; s16 count, along; u16 timer; /* 100, 104, 108, 10C .. 110 */
+    bool IsGone() { return spawn && IsOffScreen() && g_pGameState->IsOffScreen(spawn); }
+    Bubble(SpawnDef *s);
+    void Tick();
+    void HiddenTick();
+    void DropFarAway();
+    void Follow();
+    s32 OnEvent(u16 ev, s32 arg, Entity *from);
+    s32 OnGrowEvent(u16 ev, s32 arg, Entity *from);
+    s32 OnBurstEvent(u16 ev, s32 arg, Entity *from);
+    void Idle();
+    void Burst();
+    void Hide();
+    void Grow();
+};
+
+/* Burns for 30 frames, then moves on to the right. */
+struct FireWall : Entity {
+    SpawnDef *spawn; u8 timer;              /* 100, 104 */
+    FireWall(SpawnDef *s);
+    void WaitTick();
+    void BurnTick();
+    void MoveTick();
+    s32 OnBurnEvent(u16 ev, s32 arg, Entity *from);
+    void Drift();
+    void Hide();
+    void Burn();
+    void Move();
+};
+/* The electric beam between two things: a sprite turned and stretched to reach
+ * from one to the other. */
+struct ElectroBeam : Entity {
+    Entity *from, *to; Point fromOff, toOff; u8 gone, squash; /* 100 .. 111 */
+    ElectroBeam(u32 image, s16 z);
+    void Tick();
+    s32 OnEvent(u16 ev, s32 arg, Entity *from);
+    void SetEnd(Point p) { toOff = p; }
+};
+
+/* Lets something small drift past every second or so. */
+struct DriftSource : EntityBase {
+    Point at; u16 wait; SpawnDef *spawn; s32 parallaxX, parallaxY; /* 1C, 20, 24, 28 */
+    DriftSource(SpawnDef *s);
+    void Tick();
+};
+
+/* The way in. Those of types 0x68 and 0x69 lead to bonus rooms and only open
+ * once three Swirly Qs or three 1970 icons have been collected. */
+struct TeleporterIn : Entity {
+    SpawnDef *spawn; Entity *sign; s32 size; u8 left, flashed, faded; /* 100, 104, 108, 10C */
+    bool IsGone() { return spawn && IsOffScreen() && g_pGameState->IsOffScreen(spawn); }
+    TeleporterIn(SpawnDef *s);
+    void Tick();
+    void LeaveTick();
+    s32 OnEndEvent(u16 ev, s32 arg, Entity *from);
+    void Swallow();
+    void Leave();
+};
+/* The way out: fades in, then lets the player drop out. */
+struct TeleporterOut : Entity {
+    u8 left; s32 size; Entity *glow;        /* 100, 104, 108 */
+    TeleporterOut(s16 px, s16 py, s32 scale);
+    void Tick();
+    s32 OnBurstEvent(u16 ev, s32 arg, Entity *from);
+    void Burst();
+};
+
+/* A sprite that does nothing. */
+struct Decoration : Entity {
+    SpawnDef *spawn;                        /* 100 */
+    bool IsGone() { return spawn && IsOffScreen() && g_pGameState->IsOffScreen(spawn); }
+    Decoration(SpawnDef *s);
+    void Tick();
+};
+struct SoundSpot : EntityBase {
+    SpawnDef *spawn; s32 voice; s16 x;      /* 1C, 20, 24 */
+    SoundSpot(SpawnDef *s);
+    ~SoundSpot();
+    void Tick();
+};
+#endif

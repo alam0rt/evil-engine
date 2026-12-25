@@ -1,0 +1,180 @@
+/*
+ * The Finn level: the car, its driver sprite and its death.
+ */
+#include "vehicle.hh"
+#include "asset_names.hh"
+#include "events.hh"
+#include "shot.hh"
+#include "pad.hh"
+#include "cues.hh"
+#include "effects.hh"
+
+
+u32 finnSprites[] = {
+    SPR_KLAY_CAR_DRIVE, SPR_KLAY_CAR_CATCH, SPR_KLAY_CAR_SHOOT, SPR_KLAY_CAR_EXPLODE, 0
+};
+
+Finn::Finn(Pad *pad, s16 px, s16 py) : Entity(finnSprites, 0x3E8, px, py) {
+    driver = new Entity(SPR_KLAY_CAR_DRIVE_TACK_ON, 0x3E9, px, py, 0);
+    driver->ctx->visible = 0;
+    g_pGameState->Add(driver);
+    allocSize = 0x3E8;
+    input = pad;
+    velX = 0;
+    hurt = 0;
+    SetTick((TickFn)&Finn::Tick);
+    SetRender((TickFn)&Finn::Move);
+    voice = Play(FX_KLAY_CAR_DRIVE);
+    SetState((TickFn)&Finn::Drive);
+}
+
+Finn::~Finn() {
+    StopSPUVoice(voice);
+}
+
+void Finn::Tick() {
+    PanVoice(voice);
+    Steer();
+    Entity::Update();
+    driver->x = x;
+    driver->y = y;
+}
+
+/* Arg 1 kills outright; anything else hurts only when it comes from above. */
+s32 Finn::OnEvent(u16 ev, s32 arg, Entity *from) {
+    s32 result = 0;
+    if (ev == EV_HURT) {
+        if (arg == 1) {
+            SetState((TickFn)&Finn::Die);
+            result = 1;
+        } else if (!hurt) {
+            Rect r;
+            from->GetScreenBox(&r);
+            UpdateScreenBox();
+            if (r.b - screen.t < 8) {
+                SetState((TickFn)&Finn::Hurt);
+                result = 1;
+            }
+        }
+    }
+    return result;
+}
+
+s32 Finn::OnEventHurt(u16 ev, s32 arg, Entity *from) {
+    s32 result = OnEvent(ev, arg, from);
+    if (ev == EV_ANIM_END) ProcessQueue();
+    return result;
+}
+
+s32 Finn::OnEventJump(u16 ev, s32 arg, Entity *from) {
+    s32 result = OnEventHurt(ev, arg, from);
+    if (ev == EV_ANIM_CUE && arg == CUE_SHOOT && hurt) {
+        g_pGameState->Add(new FallingDrop(x, y - 0x30));
+        hurt = 0;
+    }
+    return result;
+}
+
+s32 Finn::OnEventDying(u16 ev, s32 arg, Entity *from) {
+    switch (ev) {
+    case EV_ANIM_END:
+        ProcessQueue();
+        break;
+    case EV_ANIM_CUE:
+        if (arg == FX_KLAY_DIE_EXPLODE) {
+            g_pGameState->shake = 0x1D;
+            for (s16 i = 0; i < 2; i++) {
+                g_pGameState->Add(new Debris(SPR_KLAY_CAR_EXPLODE_PIECE_01, x, y - 0x1E, baseScaleX));
+                g_pGameState->Add(new Debris(SPR_KLAY_CAR_EXPLODE_PIECE_02, x, y - 0x1E, baseScaleX));
+                g_pGameState->Add(new Debris(SPR_KLAY_CAR_EXPLODE_PIECE_03, x, y - 0x1E, baseScaleX));
+            }
+            g_pGameState->Add(new Debris(SPR_KLAY_EXPLODE_HEAD, x, y - 0x32, baseScaleX, 0x8000, -0xD0000, 0x400));
+        } else if (arg == CUE_EXPLODE) {
+            g_pGameState->Add(new Debris(SPR_KLAY_CAR_EXPLODE_PIECE_01, x, y - 0x1E, baseScaleX));
+            g_pGameState->Add(new Debris(SPR_KLAY_CAR_EXPLODE_PIECE_02, x, y - 0x1E, baseScaleX));
+            g_pGameState->Add(new Debris(SPR_KLAY_CAR_EXPLODE_PIECE_03, x, y - 0x1E, baseScaleX));
+            Point pos;
+            pos.x = 0;
+            pos.y = 0;
+            g_pGameState->AddSprite(new LayerSprite(whiteFlash, pos, 0x2710, 1));
+            pos.x = x;
+            pos.y = y - 0x32;
+            LayerSprite *flash = new LayerSprite(blastFlash, pos, 0x3D6, 0);
+            flash->ctx->blend = 3;
+            g_pGameState->AddSprite(flash);
+            g_pGameState->SendToSubject(4, 0x1019, 1, this);
+        }
+        break;
+    }
+    return 0;
+}
+
+/* Tiles 0xCB and 0xC9 are the soft right and left edges of the road. */
+void Finn::Move() {
+    s32 most = 0x40000, least = -0x40000;
+    u8 tile = TileAt(x, y);
+    if (tile == 0xCB) most = (0xF - (x & 0xF)) << 14;
+    if (tile == 0xC9) least = -((x & 0xF) << 14);
+    if (velX > most) velX = most;
+    else if (velX < least) velX = least;
+    if (velX < 0) {
+        velX += 0x8000;
+        if (velX > 0) velX = 0;
+    } else if (velX > 0) {
+        velX -= 0x8000;
+        if (velX < 0) velX = 0;
+    }
+    s32 nx = (x << 16) + xf;
+    nx += velX;
+    x = nx >> 16;
+    xf = nx;
+}
+
+void Finn::Steer() {
+    TileAt(x, y);
+    if (input->held & PADLleft) velX += -0x20000;
+    else if (input->held & PADLright) velX += 0x20000;
+    if (input->pressed & PADRany) SetState((TickFn)&Finn::Jump);
+}
+
+void Finn::Drive() {
+    SetEvent((EventFn)&Finn::OnEvent);
+    SetSprite(SPR_KLAY_CAR_DRIVE, 1);
+    if (hurt) {
+        driver->ctx->visible = 1;
+        driver->SetSprite(SPR_KLAY_CAR_DRIVE_TACK_ON, 1);
+    }
+}
+
+void Finn::Hurt() {
+    hurt = 1;
+    SetEvent((EventFn)&Finn::OnEventHurt);
+    SetSprite(SPR_KLAY_CAR_CATCH, 1);
+    QueueState((TickFn)&Finn::Drive);
+}
+
+void Finn::Jump() {
+    driver->ctx->visible = 0;
+    SetEvent((EventFn)&Finn::OnEventJump);
+    SetSprite(SPR_KLAY_CAR_SHOOT, 1);
+    QueueState((TickFn)&Finn::Drive);
+}
+
+void Finn::Die() {
+    ctx->SetBlend(1);
+    driver->ctx->visible = 0;
+    SetRender(0);
+    SetEvent((EventFn)&Finn::OnEventDying);
+    SetTick((TickFn)&Finn::Update);
+    SetSprite(SPR_KLAY_CAR_EXPLODE, 1);
+    QueueState((TickFn)&Finn::EndLevel);
+}
+
+void Finn::EndLevel() {
+    g_pGameState->levelOver = 1;
+    SetTick(0);
+    SetRender(0);
+}
+
+Pad *Finn::GetInput() { return input; }
+void Finn::SetInput(Pad *pad) { input = pad; }

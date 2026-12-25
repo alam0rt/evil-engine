@@ -1,0 +1,262 @@
+#ifndef EFFECTS_HH
+#define EFFECTS_HH
+/*
+ * The effects. Many come in two parts: something on the render list that does
+ * the drawing, and an EntityBase that owns it and changes it every frame.
+ */
+#include "game.hh"
+#include "screen.hh"
+#include "events.hh"
+
+struct SignTop; struct RopeBack;
+
+/* A one-shot sprite, gone when its animation or its timer ends. */
+struct Particle : Entity {
+    u16 left; u8 done; Entity *owner;       /* 100, 102, 104 */
+    void Tick();
+    s32 OnEvent(u16 ev, s32 arg, Entity *from);
+    Particle(u32 sprite, Point pos, u8 flip, s32 scale, s16 z, u8 flag);
+};
+/* The last frame shown, drawn again a little turned and out of place. */
+struct TurnedFrame : Drawable {
+    u8 colour[3], shade; u16 turn; u8 dx, dy, w, h; /* 10 .. 19 */
+    void Draw();
+    TurnedFrame();
+};
+/* Drifts the settings of one about at random, one of each group at a time:
+   the moving pattern behind the title and menus. */
+struct FrameDrift : EntityBase {
+    TurnedFrame *effect; u8 wait, lookWait, waitLeft, lookWaitLeft, shape, look; /* 1C, 20 */
+    s16 step, lookStep, goal, lookGoal; u8 channel; /* 26 .. 2E */
+    void Tick();
+    FrameDrift();
+    ~FrameDrift();
+    TurnedFrame *Effect() { return effect; }
+};
+
+/* Shows a one-pixel copy of the screen in a spare corner of texture memory, so
+   the game can tell what was drawn at that place. */
+extern "C" void StoreImage(VramRect *r, void *p);
+struct VRAMOverlay : Drawable {
+    u8 allocated; u16 tpage; u8 u, v;       /* 10, 12, 14 */
+    VramRect vram;                          /* 16 */
+    DrArea fullArea[2], area[2]; DrOffset noOffset[2], offset[2]; /* 20, 38, 50, 68 */
+    DrMode mode[2]; Sprt sprt[2]; TilePrim1 dot[2]; /* 80, 90, B8 */
+    VRAMOverlay();
+    ~VRAMOverlay();
+    void Draw();
+    u8 IsKeyColour();
+};
+
+/* The password at the end of a world: five symbols, and a probe that tells
+   whether the place is in sight. */
+struct PasswordSign : Entity {
+    SpawnDef *spawn; SignTop *parts[5]; VRAMOverlay *overlay; u8 hit, dead; /* 100, 104, 118, 11C */
+    void Tick();
+    void Place();
+    void Flush();
+    PasswordSign(SpawnDef *s);
+    ~PasswordSign();
+};
+/* One symbol of a password, nearer or further than the level. */
+struct SignTop : Entity {
+    s32 nearness; Point at; u8 gone, spins; /* 100, 104, 108 */
+    void Tick();
+    s32 OnEvent(u16 ev, s32 arg, Entity *from);
+    SignTop(u32 sprite, u32 depth, s16 px, s16 py, u8 spin);
+};
+/* A turning star of eight points, drawn round the player and round halos. */
+struct Star : Drawable {
+    PolyG3 points[2][8]; DrMode mode[2];    /* 10, 1D0 */
+    u8 size, innerW, innerH, outerW, outerH, dropY, seed, moving; /* 1E0 */
+    void Draw();
+    Star(s32 small);
+    void Start() { size = 0x20; }
+    void SetMoving(u8 on) { moving = on; }
+};
+
+/* A picture made of level tiles. */
+/* Strips of quads between two rows of points, one of which can belong to a
+   different layer: backX and backY place it. */
+struct Rope : SpriteContext {
+    PolyGT4 *quads[2]; s16 backX, backY;    /* 3C, 44 */
+    u16 *lengths; Point *back; s32 backCount; Point *front; s16 count; /* 48 .. 58 */
+    u8 step, backFar, measure, lit;         /* 5A */
+    Rope(u8 far, s32 frontPath, s32 backPath, s16 depthKey, s16 w, s16 h, u8 bits);
+    void Draw();
+    virtual ~Rope();
+    void SetBackX(s16 x) { backX = x; }
+    void SetBackY(s16 y) { backY = y; }
+    void SetLit(u8 on) { lit = on; }
+};
+
+struct Ribbon : SpriteContext {
+    PolyGT4 *quads[2]; s16 backX, backY;    /* 3C, 44 */
+    Point *back; s32 backCount; Point *front; s16 count; u8 step, backFar, lit; /* 48 .. 58 */
+    Ribbon(u8 far, s32 frontPath, s32 backPath, s16 depthKey, s16 w, s16 h, u8 bits);
+    void Draw();
+    virtual ~Ribbon();
+    void SetBackX(s16 x) { backX = x; }
+    void SetBackY(s16 y) { backY = y; }
+    void SetLit(u8 on) { lit = on; }
+};
+/* Goes just behind a rope and draws everything queued up to there. */
+struct RopeBack : Drawable { RopeBack(s16 z); void Draw(); };
+/* A rope or ribbon hung along a path; it takes the place of the usual sprite. */
+struct PathEntity : Entity {
+    PathDef *def; RopeBack *back; u8 isRope, gone; /* 100, 104, 108 */
+    void Tick();
+    void Place();
+    void Flush();
+    u8 Outside();
+    void MakeStrip();
+    PathEntity(PathDef *d);
+    ~PathEntity();
+};
+
+/* Covers the screen with one colour, blended. */
+struct Shade : Drawable {
+    TilePrim tile[2]; DrMode mode[2]; u8 r, g, b, blend; /* 10, 30, 40 */
+    void SetColour(u8 red, u8 green, u8 blue) { r = red; g = green; b = blue; }
+    Shade(u8 red, u8 green, u8 blue, u8 how, s16 z);
+    void Draw();
+};
+/* A sprite on a layer of its own, gone when its animation ends. */
+struct LayerSprite : ScreenSprite {
+    u8 done;                                /* 34 */
+    LayerSprite(StripFrame *frames, Point pos, s16 z, u8 flag);
+    s32 OnEvent(u16 ev, s32 arg, Entity *from);
+    void Flush();
+};
+/* A piece that rushes out of the screen towards the player. */
+struct Shrapnel : Entity {
+    u16 left; s32 vx, vy; Point at; s32 nearness; /* 100, 104, 108, 10C, 110 */
+    void Tick();
+    void Slow(s32 *v) {
+        if (*v < 0) {
+            *v += 0x200;
+            if (*v > 0) *v = 0;
+        } else if (*v > 0) {
+            *v -= 0x200;
+            if (*v < 0) *v = 0;
+        }
+    }
+    Shrapnel(s32 depth, s16 px, s16 py, s32 dx, s32 dy);
+};
+
+/* For Debris: a motion picked at random. */
+enum { RANDOM_MOTION = 0x7FFFFFFF };
+/* Thrown up, it falls, growing until it nearly fills the screen and shrinking away. */
+struct Debris : Entity {
+    s32 vx, vy, gravity;                    /* 100, 104, 108 */
+    Debris(u32 sprite, s16 x, s16 y, s32 scale, s32 vx = RANDOM_MOTION, s32 vy = RANDOM_MOTION, s32 gravity = RANDOM_MOTION);
+    void Tick();
+    void Move();
+};
+/* Followed by its (cols + 1) by (rows + 1) corners. */
+struct Mesh { u8 cols, unused, rows; s16 w, h; };
+/* A sprite bent out of shape, as a mesh of quads whose corners move. */
+struct WarpedGrid : SpriteContext {
+    Point *corners; u16 frames;             /* 3C, 40 */
+    DrArea areaBack[2], area[2]; DrOffset moveBack[2], move[2]; /* 44, 5C, 74, 8C */
+    DrMode mode[2]; Sprt copy[2]; TilePrim clear[2]; /* A4, B4, DC */
+    PolyFT4 *quads[2]; u8 cols, rows, count; /* FC, 104 */
+    WarpedGrid(s16 z, void *mesh, u16 n);
+    void Draw();
+    virtual ~WarpedGrid();
+};
+struct TileSet : Placed {
+    SpawnDef *def; u8 gone;                  /* 78, 7C */
+    void MakeContext(s16 z);
+    void Tick();
+    TileSet(SpawnDef *d, s16 z, u8 onPath, s32 depth);
+    void Flush();
+};
+/* A still copy of someone's current frame. */
+struct Afterimage : Placed {
+    Entity *master; u32 image; u8 life, solid, frame; /* 78, 7C, 80 */
+    void Tick();
+    void Flush();
+    Afterimage(Entity *of);
+};
+
+/* Fades where it is. */
+struct Ghost : Afterimage {
+    u8 shade;                               /* 84 */
+    void Tick();
+    Ghost(Entity *of);
+};
+/* Drifts up, turning. */
+struct Spark : Afterimage {
+    u8 colour[3];                           /* 84 */
+    void Tick();
+    Spark(Entity *of);
+};
+/* A ring of light that spreads out; smaller things make coarser ones. */
+struct Ripple : Drawable {
+    PolyG3 spokes[2][16]; DrMode mode[2];   /* 10, 390 */
+    s16 radius, speed, growth; u8 seed, moving; /* 3A0, 3A6 */
+    void Draw();
+    Ripple(u8 size);
+    void SetGrowing(u8 on) { moving = on; }
+};
+struct SmokeRing : EntityBase {
+    s32 unused; Ripple *ring; Point at; u8 left, done; /* 20, 24, 28 */
+    void Tick();
+    SmokeRing(s16 px, s16 py, s16 unused, s32 scale);
+    ~SmokeRing();
+    void Flush();
+    void Place();
+};
+
+/* A cone of light. */
+struct Beam : Drawable {
+    PolyG3 halves[2][2]; DrMode mode[2]; s16 angle; /* 10, 80, 90 */
+    void Draw();
+    Beam();
+    void SetAngle(s16 a) { angle = a; }
+};
+
+struct EnemaTrail : EntityBase {
+    s16 spin; u8 done; Beam *beam; Point at; s16 angle, left; /* 1C, 20, 24, 28 */
+    void Tick();
+    EnemaTrail(s16 px, s16 py, s16 turn, s16 speed, s16 time);
+    ~EnemaTrail();
+    void Flush();
+    void Place();
+};
+/* The ring left by a Universe Enema: it wobbles, and may keep growing. */
+struct Ring : Particle {
+    u8 grows; s32 size;                     /* 108, 10C */
+    void Tick();
+    Ring(Point pos, s32 scale, u8 grow);
+};
+
+struct EnemaFade : EntityBase {
+    Shade *shade; s16 left, level; u8 done; /* 1C, 20, 22, 24 */
+    void Tick();
+    s32 OnEvent(u16 ev, s32 arg, Entity *from);
+    EnemaFade();
+    ~EnemaFade();
+    void Flush();
+};
+/* The flash of the Universe Enema: starts at four times size. */
+struct EnemaShock : Particle {
+    u8 raiseIn;                             /* 108 */
+    void Tick();
+    s32 OnEvent(u16 ev, s32 arg, Entity *from);
+    EnemaShock(Point pos, s32 scale);
+};
+struct PathDef {
+    s32 look, path; Rect area; Point at; s32 parallaxX, parallaxY; u16 z; /* 00 .. 1C */
+    s32 backPath; Rect backArea; Point backAt; s32 backParallaxX, backParallaxY; u32 backZ; /* 20 .. 38 */
+    s32 shown;                              /* 3C */
+};
+/* Fades the screen out. */
+struct ScreenFade : EntityBase {
+    Shade *shade; s16 unused, level;           /* 1C, 20, 22 */
+    void Tick();
+    ScreenFade();
+    ~ScreenFade();
+};
+#endif

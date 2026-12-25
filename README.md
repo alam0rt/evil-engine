@@ -1,0 +1,56 @@
+# Evil Engine
+
+Skullmonkeys (PlayStation, 1998) as a program for the PC. **It does not contain the game: you need
+your own disc.** Drop an image of it on the window, and it plays.
+
+This is an alpha, for Linux.
+
+- **Klassic** is the game as it was. **ReSkullpted** and the options add to it: a wide view, smooth motion,
+  a better camera, saved games, replays and ghosts, a level editor, white phantoms of your deaths and more.
+  Each is a mod in [mods/](mods/README.md), and can be left out.
+- The European, French, German and US discs play. The Japanese one does not yet.
+
+## Playing
+
+Take `evil-engine-linux.tar.gz` from the releases, unpack it, start `skullmonkeys`, and drop a disc image on the
+window: `.bin`, `.cue`, `.iso` or `.img`. A raw image (`.bin`) is best, an `.iso` lacks part of the sound.
+
+The program is a 32-bit one. SDL is inside, but the system has to have the 32-bit C library and OpenGL driver;
+Steam needs them too. If it says "No such file or directory", they are missing:
+
+    Debian, Ubuntu    sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install libc6:i386 libgl1:i386 libgl1-mesa-dri:i386
+    Fedora            sudo dnf install glibc.i686 mesa-libGL.i686 mesa-dri-drivers.i686
+
+Keys, settings, saves and languages: [port/README.md](port/README.md).
+
+## Known problems
+
+- Linux only. Windows is planned; macOS has no 32-bit programs, so that will take longer.
+- A replay plays the same only with the version of the program that recorded it. The file says which.
+
+## Building
+
+With Nix: `nix develop`, then
+
+    make                  # to try things out
+    make run
+    make test             # checks that need no copy of the game
+    make release          # as players get it
+    make check-game GAME=path/to/GAME.BLB      # plays every level by chance, and again from the recording
+
+Without Nix it takes CMake, Ninja, Python 3.11, gcc with 32-bit support and a 32-bit SDL2;
+[build.yml](.github/workflows/build.yml) has the packages for Debian.
+
+## Where the code comes from
+
+| | |
+|---|---|
+| `src/cxx`, `include`, `symbol_addrs.txt` | The game's own code, reconstructed in C++ from the program on the disc until it compiled to the same bytes. No original source was used. Made in [breaking-the-mold](https://github.com/alam0rt/breaking-the-mold); **copied, never changed here**. `GAME_SOURCE` names the commit, `tools/sync_game.py` copies a newer one. |
+| `port` | What takes the place of the PlayStation: picture, sound, input, files. |
+| `mods` | Everything that changes the game or adds to it. |
+
+Notes in the code that name files in `docs/` mean those of breaking-the-mold.
+
+The Godot project that was here before is on the branch `legacy`.
+
+This is a fan project, and has nothing to do with the makers of Skullmonkeys or the owners of its rights.

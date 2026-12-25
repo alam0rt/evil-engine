@@ -1,0 +1,35 @@
+/*
+ * The screen after each level.
+ */
+#ifndef RESULTS_HH
+#define RESULTS_HH
+#include "game.hh"
+
+/* One decimal place of a counter. */
+struct ResultDigit : Entity {
+    u16 *value, place; u8 showZero;         /* 100, 104, 106 */
+    void Tick();
+    ResultDigit(u16 *counter, u16 unit, s16 x, s16 y, u8 zero);
+};
+/* Counts what was found into the total, and gives the password. After the last
+ * level it is the ending instead. */
+struct ResultsScreen : Entity {
+    Pad *pad; Entity *letters[12];          /* 100, 104 */
+    u8 lettersShown, letterCount;           /* 134 */
+    /* What the digits on the screen show. The first column counts down to 0 as
+     * it is added to the total. */
+    u16 secretPoints, secretsFound, secrets, levelsDone, levels; /* 136 .. 13E */
+    u16 lifePoints, levelPoints, total, newTotal; /* 140 .. 146 */
+    u8 wait, done, step, unused, ending;      /* 148 .. 14C */
+    s32 sound; u16 delay;                   /* 150, 154 */
+    ResultsScreen(Pad *p, u8 last);
+    void Tick();
+    void Reveal();
+    void Pause();
+    void AddSecrets();
+    void AddLevels();
+    void AddLives();
+    void SlideOut();
+    void Skip();
+};
+#endif
