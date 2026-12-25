@@ -564,7 +564,7 @@ static int clip(int v) { return v < -32768 ? -32768 : v > 32767 ? 32767 : v; }
 
 U8 *adpcm_make(const short *in, int count, int loops, size_t *size) {
     int blocks = (count + 27) / 28 + (loops ? 0 : 1), b, i, p1 = 0, p2 = 0;
-    U8 *out = calloc((size_t)blocks, 16);
+    U8 *out = count > 0 ? calloc((size_t)blocks, 16) : NULL;
     if (!out) return NULL;
     for (b = 0; b < blocks; b++) {
         U8 *to = out + b * 16;
@@ -687,11 +687,10 @@ int zip_each(const U8 *file, size_t size, int (*got)(void *, const char *, const
         if (open > ZIP_BYTES || (!pass && (sum += open) > ZIP_BYTES)) { snprintf(why, WHY, "is larger than %d MB when unpacked", ZIP_BYTES >> 20); return 0; }
         files += !pass;
         /* Unpacked in the first pass as well, so that nothing of a damaged one is kept. */
-        data = malloc(open + 1);
+        data = calloc(open + 1, 1);
         if (!data) return 0;
         if (way == 0) memcpy(data, from, open);
         if ((way == 8 && inflate_raw(from, packed, data, open) != (long)open) || crc32_of(data, open) != le32(e + 16)) { free(data); return 0; }
-        data[open] = 0;
         if (pass && !got(with, name, data, open)) { free(data); snprintf(why, WHY, "cannot be written"); return 0; }
         free(data);
     }
