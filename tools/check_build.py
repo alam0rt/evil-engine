@@ -3,7 +3,8 @@
 
     tools/check_build.py PORT [--release]
 
-The small tests in C; and that the program starts, opens a window and says that there is no game.
+The small tests in C; and that the program starts, opens a window and says that there is no game,
+also where sound cannot be started.
 --release: also that it needs only libraries every system has, and can use the
 usual ways to picture and sound.
 """
@@ -79,7 +80,7 @@ def main():
             if subprocess.run([f'{tmp}/t', *(files_for_formats(tmp) if test == FORMATS else [])]).returncode:
                 bad.append(test)
         env = {k: v for k, v in os.environ.items() if not k.startswith(('PORT_', 'SKULLMONKEYS_'))}
-        env.update(SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', PORT_MAX_FRAMES='10', HOME=tmp, XDG_DATA_HOME=tmp)
+        env.update(SDL_VIDEODRIVER='offscreen', SDL_AUDIODRIVER='none', PORT_MAX_FRAMES='10', HOME=tmp, XDG_DATA_HOME=tmp)
         with open(f'{tmp}/log', 'w+') as f:
             try:
                 code = subprocess.run([port], cwd=tmp, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=f, timeout=30).returncode

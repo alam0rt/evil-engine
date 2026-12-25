@@ -81,6 +81,11 @@ int port_window_refresh(void) {
     return mode.refresh_rate;
 }
 
+/* The game can be played without it: say what is missing and go on. */
+static void start_optional(Uint32 part, const char *what) {
+    if (SDL_InitSubSystem(part) != 0) port_log("%s could not be started, going on without: %s", what, SDL_GetError());
+}
+
 static int host_sdl_init(void) {
 #if defined(__linux__) && defined(SDL_HINT_VIDEODRIVER)
     /* A native file manager's drops may never reach an Xwayland window.
@@ -89,10 +94,12 @@ static int host_sdl_init(void) {
         SDL_SetHintWithPriority(SDL_HINT_VIDEODRIVER, "wayland,x11", SDL_HINT_DEFAULT);
     }
 #endif
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         port_log("SDL_Init failed: %s", SDL_GetError());
         return -1;
     }
+    start_optional(SDL_INIT_AUDIO, "sound");
+    start_optional(SDL_INIT_GAMECONTROLLER, "controllers");
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
