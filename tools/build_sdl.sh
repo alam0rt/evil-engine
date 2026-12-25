@@ -14,6 +14,8 @@ trap 'rm -rf "$work"' EXIT
 curl -fsSL -o "$work/sdl.tar.gz" "https://github.com/libsdl-org/SDL/releases/download/release-$VERSION/SDL2-$VERSION.tar.gz"
 echo "$SHA256  $work/sdl.tar.gz" | sha256sum -c -
 tar xzf "$work/sdl.tar.gz" -C "$work"
+# Debian keeps what describes the 32-bit libraries here.
+export PKG_CONFIG_PATH="${PKG_CONFIG_PATH:-/usr/lib/i386-linux-gnu/pkgconfig}"
 cmake -S "$work/SDL2-$VERSION" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER="${CC:-gcc}" -DCMAKE_C_FLAGS=-m32 -DCMAKE_ASM_FLAGS=-m32 -DCMAKE_CXX_FLAGS=-m32 \
     -DCMAKE_INSTALL_PREFIX="$to" -DCMAKE_INSTALL_LIBDIR=lib \

@@ -40,8 +40,6 @@ jobs:
           path: build-sdl
           key: sdl-debian12-${{ hashFiles('tools/build_sdl.sh', 'tools/debian_packages.sh') }}
       - name: Build
-        env:
-          PKG_CONFIG_PATH: /usr/lib/i386-linux-gnu/pkgconfig
         run: make release VERSION=${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
       - name: Check
         run: python3 tools/check_build.py build-release/skullmonkeys --release

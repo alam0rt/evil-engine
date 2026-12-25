@@ -29,11 +29,16 @@ def main():
                 bad.append(test)
         env = {k: v for k, v in os.environ.items() if not k.startswith(('PORT_', 'SKULLMONKEYS_'))}
         env.update(SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', PORT_MAX_FRAMES='10', HOME=tmp, XDG_DATA_HOME=tmp)
-        run = subprocess.run([port], cwd=tmp, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
-        log = run.stdout + run.stderr
+        with open(f'{tmp}/log', 'w+') as f:
+            try:
+                code = subprocess.run([port], cwd=tmp, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=f, timeout=30).returncode
+            except subprocess.TimeoutExpired:
+                code = 'never'
+            f.seek(0)
+            log = f.read()
         print(log)
-        if run.returncode != 1 or 'context up' not in log or 'there is no copy of the game' not in log:
-            bad.append(f'start without a game: exit {run.returncode}')
+        if code != 1 or 'context up' not in log or 'there is no copy of the game' not in log:
+            bad.append(f'start without a game: exit {code}')
         version = subprocess.run([port, '--version'], capture_output=True, text=True).stdout.strip()
         if not version or version == 'unknown':
             bad.append('no version')
