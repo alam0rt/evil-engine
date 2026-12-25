@@ -135,6 +135,8 @@ add_executable(skullmonkeys
 )
 
 target_link_libraries(skullmonkeys PRIVATE port_fallback)
+target_link_options(skullmonkeys PRIVATE -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map)
+set_target_properties(skullmonkeys PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/exports.map)
 
 # An import hashes a whole disc, which takes far too long at -O0.
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/spec/sha256.c PROPERTIES COMPILE_OPTIONS "-O2")

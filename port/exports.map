@@ -1,0 +1,5 @@
+/* Nothing of the program is for others. The game has a rand, setjmp and csin of its own; seen from
+ * outside, the graphics driver and PulseAudio call those instead of the C library's, and draw from
+ * the game's luck. Not -fvisibility=hidden: with that the compiler no longer lets port/decomp
+ * replace a function that is called in its own file. */
+{ local: *; };

@@ -42,6 +42,10 @@ def main():
         version = subprocess.run([port, '--version'], capture_output=True, text=True).stdout.strip()
         if not version or version == 'unknown':
             bad.append('no version')
+    # What it has in common with the C library must not be seen by other libraries, see port/exports.map.
+    listed = subprocess.run(['nm', '-D', '--defined-only', port], capture_output=True, text=True, check=True).stdout
+    seen = {l.split()[-1].split('@')[0] for l in listed.splitlines()} - {'__bss_start', '_edata', '_end', '_IO_stdin_used'}
+    bad += [f'other libraries can see {name}' for name in sorted(seen) if name[:2] != '__']
     if '--release' in sys.argv:
         needs = set(re.findall(r'NEEDED.*\[(.*)\]', subprocess.run(['readelf', '-d', port], capture_output=True, text=True).stdout))
         print('needs', *sorted(needs))
