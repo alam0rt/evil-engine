@@ -176,11 +176,12 @@ else()
     message(STATUS "SDL2 not found: building windowless (link + HAL-abort probe only)")
 endif()
 
-# OpenGL (32-bit libGL). host GL is loaded via SDL_GL_GetProcAddress at runtime,
-# so an explicit link is optional; add it when the loader library is available.
+# CMake looks for OpenGL where the 64-bit one is; the compiler itself knows the 32-bit folders.
 find_package(OpenGL QUIET)
-if(OpenGL_OpenGL_FOUND OR OPENGL_FOUND)
+if(OPENGL_FOUND)
     target_link_libraries(skullmonkeys PRIVATE ${OPENGL_LIBRARIES})
+elseif(SDL2_FOUND)
+    target_link_libraries(skullmonkeys PRIVATE GL)
 endif()
 
 # math + dl are cheap and often needed by the decomp/libc glue.
