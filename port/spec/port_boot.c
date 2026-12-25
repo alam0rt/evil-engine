@@ -67,7 +67,7 @@ void port_pace_frame(void) {
 #endif
 
 const char *g_portNamedGame;                /* on the command line */
-const char *g_portJobFile;
+const char *g_portJobFile, *g_portJobFrom;
 int g_portJob, g_portJobResult = 2;
 
 /* Bring up every HAL backend + the BLB heap. Returns 0 on success. */

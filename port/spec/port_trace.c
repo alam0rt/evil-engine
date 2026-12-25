@@ -23,6 +23,9 @@
  *                             default: 0x8009DC40:0x1A0 (bare GameState object,
  *                             the pre-arena behavior; `make port-trace` always
  *                             sets the env from its REGION var, default full).
+ *   PORT_TRACE_SUMS=<path>    check sums instead: a line for each step, the same in
+ *                             every build that plays the same game (sums_frame below)
+ *   PORT_TRACE_SUMS_AT=<n>    in that step, also the memory itself, to <path>.ram
  * ========================================================================== */
 #include <stdint.h>
 #include <stdio.h>
@@ -30,6 +33,7 @@
 #include <string.h>
 
 #include "port_hal.h"
+#include "port_runtime.h"
 
 /* GameState backing object: weak storage in _autoglobals.c, or a strong C def
  * once the boot path is converted. Same 0x1A0 layout as PS1 0x8009DC40. */
@@ -48,6 +52,8 @@ static unsigned       g_frame = 0;
 static unsigned       g_base  = GS_ADDR;  /* region base (PSX address) */
 static unsigned       g_size  = GS_SIZE;  /* region size in bytes      */
 static unsigned char *g_buf   = NULL;     /* staging copy of the region */
+static FILE          *g_sums  = NULL;     /* PORT_TRACE_SUMS */
+static unsigned       g_sums_at;
 
 /* ---- host->PSX pointer translation (arena plan Tier 3, generalized) -------
  * Generated table (_autoaddrmap.c): one {host symbol, PSX address} pair per
@@ -218,8 +224,11 @@ static const unsigned char *region_bytes(void) {
 static void port_trace_init(void) {
     const char *fifo = getenv("PORT_TRACE_FIFO");
     const char *dir  = getenv("PORT_TRACE_OUT");
+    const char *sums = getenv("PORT_TRACE_SUMS"), *at = getenv("PORT_TRACE_SUMS_AT");
     g_init = 1;
-    if (!fifo && !dir) return;
+    if (sums && *sums) g_sums = fopen(sums, "w");
+    if (at) g_sums_at = (unsigned)strtoul(at, NULL, 10);
+    if (g_sums || (!fifo && !dir)) return;
 
     parse_region(getenv("PORT_TRACE_REGION"));
     xlat_init();
@@ -248,11 +257,64 @@ static void port_trace_init(void) {
     }
 }
 
+/* ---- check sums, for tools/check_mods.py ----------------------------------
+ * Two builds of the port have their functions in different places. Whatever may be the address of
+ * something in the program counts as the same, so that the rest of the game's memory can be
+ * compared; run it without random addresses (personality ADDR_NO_RANDOMIZE). */
+#define PROGRAM_FROM 0x56000000u
+#define PROGRAM_TO   0x60000000u
+/* The free pieces of the heap: one more if a mod lends the game memory (mods/evil-engine, lend.cc). */
+#define PIECES_FROM  0x8009AB10u
+#define PIECES_TO    0x8009AE40u
+enum { SUM_BLOCKS = 32, BLOCK_WORDS = PSX_RAM_SIZE / 4 / SUM_BLOCKS };
+
+static unsigned g_notes = 2166136261u;      /* all that was played so far */
+
+void port_trace_note(unsigned address, unsigned pitch, int left, int right) {
+    unsigned v[4] = { address, pitch, (unsigned)left, (unsigned)right };
+    int i;
+    for (i = 0; i < 4; i++) g_notes = (g_notes ^ v[i]) * 16777619u;
+}
+
+static unsigned sum_words(const unsigned *w, unsigned n) {
+    const unsigned *from = port_psx2host(PIECES_FROM), *to = port_psx2host(PIECES_TO);
+    unsigned sum = 2166136261u;
+    for (; n--; w++) {
+        unsigned v = *w;
+        if ((v >= PROGRAM_FROM && v < PROGRAM_TO) || (w >= from && w < to)) v = PROGRAM_FROM;
+        sum = (sum ^ v) * 16777619u;
+    }
+    return sum;
+}
+
+/* Step, GameState, chance, notes, sound memory, then each 64 KB of the memory. */
+static void sums_frame(void) {
+    const unsigned *ram = (const unsigned *)port_psx2host(PSX_RAM_BASE);
+    int i;
+    g_frame++;
+    fprintf(g_sums, "%u %08x %08x %08x %08x", g_frame, sum_words((const unsigned *)g_GameStateBase, GS_SIZE / 4),
+            port_rand_seed(), g_notes, port_spu_memory_sum());
+    for (i = 0; i < SUM_BLOCKS; i++) fprintf(g_sums, " %08x", sum_words(ram + i * BLOCK_WORDS, BLOCK_WORDS));
+    fputc('\n', g_sums);
+    fflush(g_sums);
+    if (g_frame == g_sums_at) {
+        char path[600];
+        FILE *f;
+        snprintf(path, sizeof path, "%s.ram", getenv("PORT_TRACE_SUMS"));
+        f = fopen(path, "wb");
+        if (!f) return;
+        fwrite(g_GameStateBase, 1, GS_SIZE, f);
+        fwrite(ram, 1, PSX_RAM_SIZE, f);
+        fclose(f);
+    }
+}
+
 /* Call once per port frame. */
 void port_trace_frame(void) {
     const unsigned char *bytes;
 
     if (!g_init) port_trace_init();
+    if (g_sums) sums_frame();
     if (g_mode == 0) return;
     g_frame++;
     bytes = region_bytes();

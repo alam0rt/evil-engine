@@ -1,6 +1,7 @@
-"""Going straight to the menu, see include/intro.h, and what mods are told of, see include/events.h.
+"""Going straight to the menu, see include/intro.h, what mods are told of, see include/events.h, and what they
+put in the place of something on the disc, see include/assets.h.
 """
-HEADERS = ['intro.h', 'events.h', 'play.h', 'memory.h']
+HEADERS = ['intro.h', 'events.h', 'play.h', 'memory.h', 'assets.h']
 PATCHES = [
     ('gamestate.cc', '        stage = 1;\n        u8 mode;\n        do {\n',
      '        stage = 1;\n        u8 mode;\n        evil_skip_intro(&level);\n        do {\n', 1),
@@ -77,4 +78,11 @@ PATCHES = [
     ('player.cc', 'if (SCREEN->HasRoom()) {', 'if (port_more_has_room(SCREEN->HasRoom(), SCREEN->unitsLeft)) {', 4),
     ('shots.cc', '&& SCREEN->HasRoom())', '&& port_more_has_room(SCREEN->HasRoom(), SCREEN->unitsLeft))', 1),
     ('gamestate.cc', '    if (hold) FreeFromHeap(g_pScreen, hold, spare, 1);\n', '    if (hold) FreeFromHeap(g_pScreen, hold, spare, 1);\n    evil_lend_memory();\n', 1),
+    # The layers between the disc and the game: include/assets.h.
+    ('level_data.cc', '        if (header->stepKind[this->step] != STEP_LEVEL) LoadStage(1, 1);\n        return 1;\n',
+     '        evil_level_loaded(this);\n        if (header->stepKind[this->step] != STEP_LEVEL) LoadStage(1, 1);\n        return 1;\n', 1),
+    ('level_data.cc', '        case 700: demo = data; demoSize = size; break;\n        }\n    }\n}',
+     '        case 700: demo = data; demoSize = size; break;\n        }\n    }\n    evil_stage_loaded(this);\n}', 1),
+    ('sprite_lookup.cc', 'extern "C" void *LookupSpriteById(u32 id) {\n',
+     'extern "C" void *LookupSpriteById(u32 id) { return evil_sprite(id); }\nextern "C" void *evil_disc_sprite(unsigned id) {\n', 1),
 ]

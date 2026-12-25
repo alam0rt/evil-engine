@@ -44,6 +44,11 @@ void *feel_dust(void) {
     return sprite;
 }
 
+/* A number of its own, so nothing on the disc has it. */
+static void *dust_layer(unsigned id, void *below) { (void)below; return id == FEEL_DUST ? feel_dust() : 0; }
+static const EvilLayer k_dust = { "modern feel", EVIL_FROM_MOD, .sprite = dust_layer };
+static const EvilLayer *const k_layers[] = { &k_dust, 0 };
+
 static int key(int sym) {
     if (sym != SDLK_F9) return 0;
     if (evil_locked()) {
@@ -77,4 +82,4 @@ static const char *rule(void) {
     return feel_wanted() ? k[feel_double_jump() != 0][feel_weight()] : 0;
 }
 
-const EvilMod evil_modern_feel = { .name = "modern-feel", .settings = k_settings, .settingCount = 3, .key = key, .event = event, .rule = rule };
+const EvilMod evil_modern_feel = { .name = "modern-feel", .settings = k_settings, .settingCount = 3, .key = key, .event = event, .rule = rule, .layers = k_layers };

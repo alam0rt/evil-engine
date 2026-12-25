@@ -9,23 +9,74 @@ usual ways to picture and sound.
 """
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TESTS = {'port/tests/pad_taps_test.c': 'port/include', 'mods/better-enemies/tests/turning_test.c': 'mods/better-enemies/include'}
+FORMATS = 'mods/own-files/tests/formats_test.c'
+TESTS = {'port/tests/pad_taps_test.c': 'port/include', 'mods/better-enemies/tests/turning_test.c': 'mods/better-enemies/include',
+         FORMATS: 'mods/own-files/include mods/evil-engine/include'}
 SYSTEM = {'libc.so.6', 'libm.so.6', 'libGL.so.1', 'libdl.so.2', 'libpthread.so.0', 'librt.so.1', 'ld-linux.so.2',
           'libOpenGL.so.0', 'libGLX.so.0'}
 FINDS = ['libX11.so', 'libwayland-client.so', 'libasound.so', 'libpulse', 'libudev.so']
+
+
+def files_for_formats(tmp):
+    """Pictures and archives as other programs write them, and what is to come of each."""
+    w, h, red, args = 7, 5, (255, 0, 0), []
+
+    def png(name, kind, depth, line, *more, filters=(0, 1, 2, 3, 4)):
+        def chunk(name, data):
+            return struct.pack('>I', len(data)) + name + data + struct.pack('>I', zlib.crc32(name + data))
+        rows, before, step = b'', bytes(len(line(0))), max(1, {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[kind] * depth // 8)
+        for y in range(h):
+            now, f = line(y), filters[y % len(filters)]
+            out = bytearray()
+            for i, v in enumerate(now):
+                a, b, c = now[i - step] if i >= step else 0, before[i], before[i - step] if i >= step else 0
+                p = a + b - c
+                near = min((abs(p - a), 0, a), (abs(p - b), 1, b), (abs(p - c), 2, c))[2]
+                out.append((v - (0, a, b, (a + b) // 2, near)[f]) & 255)
+            rows += bytes([f]) + bytes(out)
+            before = now
+        with open(f'{tmp}/{name}.png', 'wb') as f:
+            f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, depth, kind, 0, 0, 0)) + b''.join(chunk(*m) for m in more)
+                    + chunk(b'IDAT', zlib.compress(rows, 9)) + chunk(b'IEND', b''))
+        args.extend((f'{tmp}/{name}.png', 'png'))
+
+    first = [(x, y) == (0, 0) for y in range(h) for x in range(w)]
+    png('rgba', 6, 8, lambda y: b''.join(bytes((*red, 0 if first[y * w + x] else 255)) for x in range(w)))
+    png('rgba16', 6, 16, lambda y: b''.join(struct.pack('>4H', 65535, 0, 0, 0 if first[y * w + x] else 65535) for x in range(w)))
+    png('rgb', 2, 8, lambda y: b''.join(bytes((1, 2, 3) if first[y * w + x] else red) for x in range(w)), (b'tRNS', bytes((0, 1, 0, 2, 0, 3))))
+    png('palette', 3, 8, lambda y: bytes(0 if first[y * w + x] else 1 for x in range(w)), (b'PLTE', bytes(3) + bytes(red)), (b'tRNS', b'\0'))
+    png('palette4', 3, 4, lambda y: bytes((0 if first[y * w + x] else 1) << 4 | 1 for x in range(0, w, 2)), (b'PLTE', bytes(3) + bytes(red)), (b'tRNS', b'\0'), filters=(0,))
+    for name, files, want in (('good', {'sprites/12345678/00.png': bytes(5), 'mod.txt': b'0123456789' * 10000}, 'zip'),
+                              ('up', {'a.png': b'1', '../../b.png': b'2'}, 'bad'), ('deep', {'a/b/c/d/e.png': b'1'}, 'bad'), ('none', {}, 'bad')):
+        with zipfile.ZipFile(f'{tmp}/{name}.zip', 'w', zipfile.ZIP_DEFLATED) as z:
+            for file, data in files.items():
+                z.writestr(file, data)
+        args += [f'{tmp}/{name}.zip', want]
+    with zipfile.ZipFile(f'{tmp}/huge.zip', 'w', zipfile.ZIP_DEFLATED) as z:       # 300 MB out of nothing
+        with z.open('a.png', 'w') as f:
+            for _ in range(300):
+                f.write(bytes(1 << 20))
+    args += [f'{tmp}/huge.zip', 'bad']
+    with open(f'{tmp}/tone.wav', 'wb') as f:
+        f.write(b'RIFF' + struct.pack('<I', 236) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 2, 44100, 176400, 4, 16) + b'data' + struct.pack('<I', 200) + bytes(200))
+    return args + [f'{tmp}/tone.wav', 'any']
 
 
 def main():
     port, bad = os.path.abspath(sys.argv[1]), []
     with tempfile.TemporaryDirectory() as tmp:
         for test, include in TESTS.items():
-            subprocess.run([os.environ.get('CC', 'gcc'), f'-I{ROOT}/{include}', f'{ROOT}/{test}', '-o', f'{tmp}/t'], check=True)
-            if subprocess.run([f'{tmp}/t']).returncode:
+            strict = ['-g', '-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all'] if test == FORMATS else []
+            subprocess.run([os.environ.get('CC', 'gcc'), *strict, *(f'-I{ROOT}/{i}' for i in include.split()), f'{ROOT}/{test}', '-o', f'{tmp}/t'], check=True)
+            if subprocess.run([f'{tmp}/t', *(files_for_formats(tmp) if test == FORMATS else [])]).returncode:
                 bad.append(test)
         env = {k: v for k, v in os.environ.items() if not k.startswith(('PORT_', 'SKULLMONKEYS_'))}
         env.update(SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', PORT_MAX_FRAMES='10', HOME=tmp, XDG_DATA_HOME=tmp)

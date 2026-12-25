@@ -35,6 +35,10 @@ typedef struct StageZone { short l, t, r, b; unsigned kind; int arg; } StageZone
 
 enum { STAGE_LAYERS = 32, STAGE_OBJECTS = 2000, STAGE_ZONES = 500 };
 
+/* A sprite that a thing of this map needs and its level does not have. */
+typedef struct StageNeed { unsigned id, sum; char discs[64]; } StageNeed;
+enum { STAGE_NEEDS = 128 };
+
 typedef struct Stage {
     char id[5], name[21];
     int  level, stage;                      /* the level's place in the header; stage from 1 */
@@ -51,6 +55,8 @@ typedef struct Stage {
     int zoneCount;
     StageZone zones[STAGE_ZONES];
     short zoneFrom[STAGE_ZONES];
+    int needCount;
+    StageNeed needs[STAGE_NEEDS];
 } Stage;
 
 typedef struct StageLevel { char id[5], name[21]; int number, stages; } StageLevel;
@@ -66,6 +72,7 @@ const unsigned char *stage_asset(const unsigned char *file, unsigned number, uns
 const unsigned char *stage_sprite(const Stage *s, unsigned id);
 
 const char *stage_path(const char *id, int stage);      /* where its file is or would be */
+const char *stage_file(const char *id, int stage);      /* the one that counts: that, or one of a mod; NULL = none */
 int    stage_load(Stage *s, const char *path);          /* applies a file; the number of lines not understood, -1 = no file */
 int    stage_save(const Stage *s, const Stage *disc, const char *path);
 
@@ -75,6 +82,8 @@ void   stage_view(const Stage *s, StageView *view);
 /* For a stage that the game loads: 1 = use the view. */
 int    stage_for_game(const char *id, int stage, StageView *view);
 int  stage_is_changed(void);                /* the one that the game loaded last */
+unsigned stage_sum(void);                   /* of its file; 0 = the editor's own */
+void *stage_needed_sprite(unsigned id);     /* of its needs */
 /* The editor's stage goes before any file. NULL = none. start: tiles, or -1. */
 void   stage_set_live(const Stage *s, int startX, int startY);
 

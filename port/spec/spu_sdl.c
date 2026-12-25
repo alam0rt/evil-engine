@@ -65,7 +65,8 @@ typedef struct {
 } PortVoice;
 
 static PortVoice     s_voice[SPU_NUM_VOICES + 1];  /* the last is for the port's own UI */
-static unsigned char s_spu_ram[SPU_RAM_SIZE];
+static unsigned char s_spu_ram[SPU_RAM_SIZE] __attribute__((aligned(4)));
+static int           s_spu_changed = 1;         /* since port_spu_memory_sum */
 static unsigned int  s_xfer_addr;
 static short         s_cd_vol_l = 0x7FFF, s_cd_vol_r = 0x7FFF;
 static int           s_master_vol = 0x3FFF;
@@ -396,6 +397,7 @@ void SpuSetKey(int on_off, int voice_bits) {
     for (v = 0; v < SPU_NUM_VOICES; v++) {
         if (voice_bits & (1 << v)) {
             if (on_off) {
+                port_trace_note(s_voice[v].start_addr, s_voice[v].pitch, s_voice[v].vol_l, s_voice[v].vol_r);
                 spu_key_on(&s_voice[v]);
             } else {
                 s_voice[v].keyed = 0;
@@ -516,6 +518,7 @@ unsigned long SpuWrite(const unsigned char *src, unsigned long size) {
     }
     SPU_LOCK();
     memcpy(s_spu_ram + s_xfer_addr, src, (size_t)n);
+    s_spu_changed = 1;
     SPU_UNLOCK();
     s_xfer_addr += (unsigned int)n;
     return n;
@@ -524,6 +527,16 @@ unsigned long SpuWrite(const unsigned char *src, unsigned long size) {
 /* symbol_addrs names the upload entry SpuRead; same transfer, same direction. */
 unsigned long SpuRead(const unsigned char *src, unsigned long size) {
     return SpuWrite(src, size);
+}
+
+unsigned port_spu_memory_sum(void) {            /* for port_trace.c */
+    const unsigned *w = (const unsigned *)(const void *)s_spu_ram;
+    static unsigned sum;
+    unsigned i;
+    if (!s_spu_changed) return sum;
+    for (i = 0, sum = 2166136261u; i < SPU_RAM_SIZE / 4; i++) sum = (sum ^ w[i]) * 16777619u;
+    s_spu_changed = 0;
+    return sum;
 }
 
 long SpuIsTransferCompleted(long mode) { (void)mode; return 1; }

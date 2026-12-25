@@ -155,10 +155,14 @@ void game_files_dropped(const char *path) {
 }
 
 void game_files_take_drop(void) {
+    static int tried;
+    const char *test = tried ? NULL : getenv("PORT_DROP");      /* as if it had been dropped */
     int i;
+    tried = 1;
+    if (test) game_files_dropped(test);
     if (!s_drops) return;
     port_spu_set_paused(1);
-    for (i = 0; i < s_drops; i++) game_files_import(s_dropped[i], NULL);
+    for (i = 0; i < s_drops; i++) if (!g_portHooks.drop || !g_portHooks.drop(s_dropped[i])) game_files_import(s_dropped[i], NULL);
     s_drops = 0;
     port_spu_set_paused(port_pad_paused());
 }

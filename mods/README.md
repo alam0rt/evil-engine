@@ -19,6 +19,7 @@ keys and a say in each frame (`evil-engine/include/evil.h`).
 | `wide-view` | wide windows show more of the level; zooming out | F10, F6 |
 | `smooth-motion` | pictures between two steps of the game; far layers glide by less than a pixel | F7 |
 | `level-editor` | changes a level while playing | F8 |
+| [`own-files`](own-files/README.md) | your own pictures, sounds and tiles from a folder, and mods that are only files | |
 | `modern-feel` | Klaymen moves like in a modern platformer | F9 |
 | `better-enemies` | fixes in how the enemies behave | |
 | `camera` | a smoother camera that stays calm while Klaymen jumps and turns | |
@@ -93,6 +94,14 @@ static void event(const EvilEvent *e) {
 const EvilMod evil_my_mod = { .name = "my-mod", .event = event };
 ```
 
+## Instead of what is on the disc
+
+A mod that has something to put in the place of a part of a stage, a sprite or a sound lists a layer in
+`EvilMod.layers` (`evil-engine/include/assets.h`). It needs no change to the game's code. The game's request goes
+through all of them, from the lowest to the highest: disc, code of a mod, files (`own-files`), maps, the level editor.
+The dust of `modern-feel`, the maps of `arena` and `atmosphere` and the stage files come in this way.
+`PORT_LOG_ASSETS=1` logs who gave what.
+
 ## Klassic, ReSkullpted and custom games
 
 New Game asks for one of the first two (`evil-engine/include/play.h`). Klassic is the game as on the
@@ -137,6 +146,7 @@ the canals, and smooth motion.
 ## Checking
 
 `PORT_CC=... python3 tools/check_mods.py` builds the port without mods, with all, and with
-each one alone, and plays the same input through all of them with the mods off. The state
-of the game in every step and the picture have to be the same.
+each one alone, and plays the same input through all of them with the mods off. In every step all of
+the game's memory, its chance and its sounds have to be the same, and so do the pictures. It says in which
+step something differs, and where; and it spoils a copy of the game, to see that it would notice.
 `--only my-mod` leaves out the other mods by themselves.

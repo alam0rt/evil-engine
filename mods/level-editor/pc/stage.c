@@ -10,6 +10,9 @@
 #include <direct.h>
 #endif
 
+#include "crc32.h"
+#include "disc_assets.h"
+#include "editor.h"
 #include "evil.h"
 #include "host_options.h"
 #include "own_stage.h"
@@ -31,7 +34,7 @@ static U32 get32(const U8 *p) { return get16(p) | get16(p + 2) << 16; }
 
 /* ---- the disc ------------------------------------------------------------- */
 
-enum { LEVEL_BYTES = 0x70, HEADER_LEVELS = 0xF31 };
+enum { LEVEL_BYTES = 0x70, HEADER_LEVELS = 0xF31, TILES = 4096 };
 
 static U8 *read_sectors(U32 sector, U32 count) {
     U8 *data = count ? calloc(count + 1, 2048) : NULL;      /* zeros after it end any list */
@@ -101,6 +104,25 @@ const U8 *stage_sprite(const Stage *s, unsigned id) {
         }
     }
     return NULL;
+}
+
+static void add_need(Stage *s, const StageNeed *need) {
+    int i;
+    for (i = 0; i < s->needCount; i++) if (s->needs[i].id == need->id) return;
+    if (i < STAGE_NEEDS) s->needs[s->needCount++] = *need;
+}
+/* What its things ask for, its level lacks and some disc has. */
+static void all_needs(Stage *s) {
+    int i, k;
+    for (i = 0; i < s->objectCount; i++) for (k = 0; k < g_objectSpriteCount; k++) {
+        const ObjectSprite *o = &g_objectSprites[k];
+        StageNeed need = { o->sprite, 0, "" };
+        const U8 *file;
+        if (o->type != s->objects[i].type || o->layer != (s->objects[i].layer & 15) || stage_sprite(s, o->sprite)) continue;
+        if (!(file = evil_find_sprite(o->sprite, 0))) continue;
+        need.sum = evil_sprite_sum(file, o->sprite);
+        add_need(s, &need);
+    }
 }
 
 Stage *stage_open(int level, int stage) {
@@ -243,6 +265,15 @@ const char *stage_path(const char *id, int stage) {
     return path;
 }
 
+const char *stage_file(const char *id, int stage) {
+    char name[16];
+    struct stat st;
+    const char *path = stage_path(id, stage);
+    if (path && stat(path, &st) == 0) return path;
+    snprintf(name, sizeof(name), "%.4s-%d.txt", id, stage);
+    return g_evilFindFile && !evil_checking() ? g_evilFindFile("stages", name) : NULL;
+}
+
 static int read_object(const char *text, StageObject *o) {
     int v[13];
     if (sscanf(text, "%d %d %d %d %d %d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6],
@@ -268,25 +299,46 @@ static void write_object(FILE *f, const StageObject *o) {
 int stage_load(Stage *s, const char *path) {
     static char line[8192];
     U8 gone[STAGE_OBJECTS] = { 0 }, zoneGone[STAGE_ZONES] = { 0 };
-    int bad = 0, i, n, total = s->header.bigTiles + s->header.smallTiles + s->header.movingTiles;
+    int bad = 0, i, n, still = s->header.bigTiles + s->header.smallTiles, total = still + s->header.movingTiles, sumCount = -1, missing = 0;
+    static unsigned sums[TILES];            /* of this disc's tiles */
+    static short number[TILES];             /* what the file's are here: 0 = as it says, -1 = not on this disc */
     FILE *f = path ? fopen(path, "r") : NULL;
     if (!f) return -1;
+    memset(number, 0, sizeof(number));
     while (fgets(line, sizeof(line), f)) {
         char *p = line, id[8] = "";
         int a, b, c, used = 0, ok = 0;
+        unsigned long own;
+        unsigned sum;
+        StageNeed need = { 0 };
         if (line[0] == '#' || line[0] == '\n' || line[0] == '\r') continue;
         if (sscanf(line, "stage %7s %d", id, &a) == 2) {
             ok = strcmp(id, s->id) == 0 && a == s->stage;
         } else if (sscanf(line, "start %d %d", &a, &b) == 2) {
             ok = a >= 0 && b >= 0 && a < s->header.width && b < s->header.height;
             if (ok) { s->header.startX = (short)a; s->header.startY = (short)b; }
+        } else if (sscanf(line, "tile %lx moving %d", &own, &a) == 2) {
+            ok = own > 0 && own < TILES;
+            if (ok) number[own] = (short)(a >= 0 && a < s->header.movingTiles ? still + a + 1 : -1);
+        } else if (sscanf(line, "tile %lx %8x", &own, &sum) == 2) {
+            ok = own > 0 && own < TILES;
+            if (sumCount < 0) sumCount = evil_tile_sums(s->tileFile, (const U8 *)&s->header, sums, TILES);
+            for (i = 0; i < sumCount && sums[i] != sum; i++) { }
+            if (ok) number[own] = (short)(i < sumCount ? i + 1 : -1);
+        } else if (sscanf(line, "need sprite %8x %8x %63[^\r\n]", &need.id, &need.sum, need.discs) >= 1) {
+            ok = need.id != 0 && s->needCount < STAGE_NEEDS;
+            if (ok) add_need(s, &need);
         } else if (sscanf(line, "tiles %d %d %d :%n", &a, &b, &c, &used) == 3 && used) {
             ok = a >= 0 && a < s->layerCount && b >= 0 && c >= 0 && c < s->layers[a].b;
             for (p += used; ok && *p; b++) {
                 char *end;
                 unsigned long v = strtoul(p, &end, 16);
                 if (end == p) break;
-                if (b >= s->layers[a].r || (int)(v & 0xFFF) > total) ok = 0;
+                n = number[v & 0xFFF];
+                if (n > 0) v = (v & 0xF000) | (unsigned long)n;
+                if (b >= s->layers[a].r) ok = 0;
+                else if (n < 0) missing++;                          /* what is there stays */
+                else if ((int)(v & 0xFFF) > total) ok = 0;
                 else s->cells[a][c * s->layers[a].r + b] = (U16)v;
                 p = end;
             }
@@ -322,6 +374,10 @@ int stage_load(Stage *s, const char *path) {
         }
     }
     fclose(f);
+    if (missing) {
+        port_log("stage: %s: %d tiles are not on this disc", path, missing);
+        bad++;
+    }
     for (i = n = 0; i < s->objectCount; i++) {
         if (gone[i]) continue;
         s->objects[n] = s->objects[i];
@@ -355,6 +411,9 @@ int stage_save(const Stage *s, const Stage *disc, const char *path) {
     char part[1300];
     int i, x, y, changes = 0, ok;
     U8 kept[STAGE_OBJECTS] = { 0 }, zoneKept[STAGE_ZONES] = { 0 };
+    static unsigned sums[TILES];
+    static Stage all;
+    U8 named[TILES] = { 0 };
     FILE *f;
 
     if (!path) return 0;
@@ -369,6 +428,27 @@ int stage_save(const Stage *s, const Stage *disc, const char *path) {
     if (s->header.startX != disc->header.startX || s->header.startY != disc->header.startY) {
         fprintf(f, "start %d %d\n", s->header.startX, s->header.startY);
         changes++;
+    }
+    /* What the numbers below mean, since they differ between the discs: a check sum of the tile. */
+    if (evil_tile_sums(s->tileFile, (const U8 *)&s->header, sums, TILES) || s->header.movingTiles) {
+        int still = s->header.bigTiles + s->header.smallTiles, total = still + s->header.movingTiles, k;
+        for (i = 0; i < s->layerCount; i++) for (k = 0; k < s->layers[i].r * s->layers[i].b; k++) {
+            int tile = s->cells[i][k] & 0xFFF;
+            if (s->cells[i][k] == disc->cells[i][k] || !tile || tile > total || named[tile]) continue;
+            named[tile] = 1;
+            if (tile > still) fprintf(f, "tile %x moving %d\n", tile, tile - still - 1);
+            else fprintf(f, "tile %x %08x\n", tile, sums[tile - 1]);
+        }
+    }
+    /* What the things need that the level does not have: a sprite, how it looks, and discs that have it. */
+    all = *s;                               /* shares all of it */
+    all_needs(&all);
+    for (i = 0; i < all.needCount; i++) {
+        StageNeed *need = &all.needs[i];
+        char now[64];
+        if (!need->sum) need->sum = evil_sprite_sum(evil_find_sprite(need->id, 0), need->id);
+        evil_sprite_discs(need->id, need->sum, now, sizeof(now));
+        fprintf(f, "need sprite %08x %08x %s\n", need->id, need->sum, now[0] ? now : need->discs);
     }
     /* Runs of changed tiles: layer, column, row, then each tile and colour (hex). */
     for (i = 0; i < s->layerCount; i++) {
@@ -442,6 +522,9 @@ int stage_save(const Stage *s, const Stage *disc, const char *path) {
 /* ---- for the game --------------------------------------------------------- */
 
 static const Stage *s_live;
+static StageNeed s_needs[STAGE_NEEDS];      /* of the one that is played */
+static int s_needCount;
+static unsigned s_sum;
 static int s_start_x = -1, s_start_y;
 
 void stage_set_live(const Stage *s, int startX, int startY) {
@@ -491,6 +574,39 @@ void stage_view(const Stage *s, StageView *view) {
     *view = old;
 }
 
+static unsigned file_sum(const char *path) {
+    static char line[8192];
+    FILE *f = fopen(path, "r");
+    unsigned sum = 0;
+    while (f && fgets(line, sizeof(line), f)) {
+        if (line[0] != '#') sum = crc32_more(sum, (const U8 *)line, strcspn(line, "\r\n"));
+    }
+    if (f) fclose(f);
+    return sum ? sum : 1;
+}
+/* 0 = something is not to be had, and the player was told. */
+static int take_needs(const Stage *s, const char *what) {
+    int i;
+    s_needCount = 0;
+    for (i = 0; i < s->needCount; i++) {
+        const StageNeed *n = &s->needs[i];
+        if (stage_sprite(s, n->id)) continue;
+        if (!evil_find_sprite(n->id, n->sum)) {
+            port_log("stage: %s: no disc has sprite %08x", what, n->id);
+            evil_tell("%s NEEDS A DISC THAT IS NOT IN YOUR LIBRARY%s%s. IT IS PLAYED WITHOUT ITS CHANGES", what, n->discs[0] ? ": " : "", n->discs);
+            return 0;
+        }
+        s_needs[s_needCount++] = *n;
+    }
+    return 1;
+}
+void *stage_needed_sprite(unsigned id) {
+    int i;
+    for (i = 0; i < s_needCount; i++) if (s_needs[i].id == id) return evil_find_sprite(id, s_needs[i].sum);
+    return NULL;
+}
+unsigned stage_sum(void) { return s_sum; }
+
 static int find_for_game(const char *id, int stage, StageView *view) {
     StageLevel levels[32];
     const char *path;
@@ -499,6 +615,10 @@ static int find_for_game(const char *id, int stage, StageView *view) {
     enum { NO_TELEPORTER = 0x1000 };
 
     if (s_live && strcmp(s_live->id, id) == 0 && s_live->stage == stage) {
+        static Stage all;
+        all = *s_live;
+        all_needs(&all);
+        take_needs(&all, id);
         stage_view(s_live, view);
         if (s_start_x >= 0) {       /* "play from here": once, and at once */
             StageHeader *h = view->header;
@@ -509,14 +629,15 @@ static int find_for_game(const char *id, int stage, StageView *view) {
         }
         return 1;
     }
-    path = stage_path(id, stage);
+    path = stage_file(id, stage);
     if (!path || !(f = fopen(path, "r"))) return 0;
     fclose(f);
     count = stage_levels(levels, 32);
     for (i = 0; i < count; i++) if (strcmp(levels[i].id, id) == 0) {
         Stage *s = stage_open(i, stage);
         if (!s) return 0;
-        if (stage_load(s, path) >= 0) {
+        if (stage_load(s, path) >= 0 && take_needs(s, id)) {
+            s_sum = file_sum(path);
             stage_view(s, view);
             port_log("stage: %s", path);
             stage_close(s);
@@ -528,5 +649,11 @@ static int find_for_game(const char *id, int stage, StageView *view) {
 }
 
 static int s_changed;
-int stage_for_game(const char *id, int stage, StageView *view) { return s_changed = !evil_classic() && find_for_game(id, stage, view); }
+int stage_for_game(const char *id, int stage, StageView *view) {
+    s_needCount = 0;
+    s_sum = 0;
+    s_changed = !evil_classic() && find_for_game(id, stage, view);
+    if (!s_changed) s_needCount = 0;
+    return s_changed;
+}
 int stage_is_changed(void) { return s_changed; }

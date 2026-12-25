@@ -92,7 +92,7 @@ int port_view_forced(void) {
 
 int host_options_scripted(void) {
     static const char *const k_test_vars[] = {
-        "PORT_MAX_FRAMES", "PORT_AUTOINPUT", "PORT_CAPTURE", "PORT_TRACE_FIFO", "PORT_TRACE_OUT",
+        "PORT_MAX_FRAMES", "PORT_AUTOINPUT", "PORT_CAPTURE", "PORT_TRACE_FIFO", "PORT_TRACE_OUT", "PORT_TRACE_SUMS",
     };
     size_t i;
     for (i = 0; i < sizeof(k_test_vars) / sizeof(k_test_vars[0]); i++) {
