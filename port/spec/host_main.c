@@ -87,6 +87,15 @@ static void start_optional(Uint32 part, const char *what) {
     if (SDL_InitSubSystem(part) != 0) port_log("%s could not be started, going on without: %s", what, SDL_GetError());
 }
 
+static const char k_no_start[] =
+    "Skullmonkeys cannot use the screen of this computer.\n"
+    "It is a 32-bit program: please check that the 32-bit system libraries are\n"
+    "installed. README.md says which.";
+static const char k_no_window[] =
+    "Skullmonkeys cannot open its window, because OpenGL does not work.\n"
+    "It is a 32-bit program: please install the 32-bit graphics driver too.\n"
+    "README.md says how.";
+
 static int host_sdl_init(void) {
 #if defined(__linux__) && defined(SDL_HINT_VIDEODRIVER)
     /* A native file manager's drops may never reach an Xwayland window.
@@ -96,7 +105,7 @@ static int host_sdl_init(void) {
     }
 #endif
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
-        port_log("SDL_Init failed: %s", SDL_GetError());
+        port_fail(k_no_start, "SDL_Init failed: %s", SDL_GetError());
         return -1;
     }
     start_optional(SDL_INIT_AUDIO, "sound");
@@ -110,15 +119,15 @@ static int host_sdl_init(void) {
         (port_view_forced() ? port_view_forced() : g_portJob == PORT_JOB_CHECK ? HOST_H * 16 / 9 : HOST_W) * g_host_options.window_scale, HOST_H * g_host_options.window_scale,
         SDL_WINDOW_OPENGL | (g_portJob ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN) | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (!g_window) {
-        port_log("SDL_CreateWindow failed: %s", SDL_GetError());
+        port_fail(k_no_window, "SDL_CreateWindow failed: %s", SDL_GetError());
         return -1;
     }
     g_glctx = SDL_GL_CreateContext(g_window);
     if (!g_glctx) {
-        port_log("SDL_GL_CreateContext failed: %s", SDL_GetError());
+        port_fail(k_no_window, "SDL_GL_CreateContext failed: %s", SDL_GetError());
         return -1;
     }
-    if (port_gl_load() != 0) return -1;
+    if (port_gl_load(k_no_window) != 0) return -1;
     SDL_SetWindowMinimumSize(g_window, HOST_W, HOST_H);
     port_gpu_set_vsync(g_host_options.vsync && !g_portJob);   /* the boot loop paces to 50 Hz */
     if (g_host_options.fullscreen && !g_portJob) set_fullscreen(1);

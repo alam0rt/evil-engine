@@ -22,6 +22,7 @@ EGL or `libGL.so.1` cannot be loaded:
 
     Debian, Ubuntu    sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install libc6:i386 libgl1:i386 libgl1-mesa-dri:i386
     Fedora            sudo dnf install glibc.i686 mesa-libGL.i686 mesa-dri-drivers.i686
+    Arch              sudo pacman -S lib32-glibc lib32-mesa        # with [multilib] enabled in /etc/pacman.conf
 
 Keys, settings, saves and languages: [port/README.md](port/README.md).
 

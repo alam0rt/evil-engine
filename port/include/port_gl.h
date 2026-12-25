@@ -37,8 +37,8 @@ PORT_GL_NEEDED(PORT_GL_POINTER)
 PORT_GL_OPTIONAL(PORT_GL_POINTER)
 #undef PORT_GL_POINTER
 
-/* Once there is a context. Not 0: something is missing, and the log says what. */
-int port_gl_load(void);
+/* Once there is a context. Not 0: something is missing, and the player was told (port_fail with this text). */
+int port_gl_load(const char *plain);
 
 #define glBegin                  pglBegin
 #define glBindTexture            pglBindTexture

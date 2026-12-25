@@ -111,6 +111,15 @@ def main():
         print(log)
         if code != 1 or 'context up' not in log or 'there is no copy of the game' not in log:
             bad.append(f'start without a game: exit {code}')
+        # As a player starts it, but without a desktop: it has to give up, and not wait for one with a message box.
+        env = {k: v for k, v in env.items() if k not in ('DISPLAY', 'WAYLAND_DISPLAY', 'PORT_MAX_FRAMES')}
+        env['SDL_VIDEODRIVER'] = 'x11'
+        try:
+            r = subprocess.run([port], cwd=tmp, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+            if r.returncode != 1 or 'SDL_Init failed' not in r.stderr:
+                bad.append(f'start without a desktop: exit {r.returncode}\n{r.stderr}')
+        except subprocess.TimeoutExpired:
+            bad.append('start without a desktop: never ends')
         version = subprocess.run([port, '--version'], capture_output=True, text=True).stdout.strip()
         if not version or version == 'unknown':
             bad.append('no version')

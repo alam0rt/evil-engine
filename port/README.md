@@ -27,6 +27,8 @@ settings remembers it; Options, Game files can import it later.
 - In the repository, `disks/blb/GAME.BLB` and the images in `disks/` are found by themselves.
 - `SKULLMONKEYS_DISC=path` or `SKULLMONKEYS_BLB=path` is for one run, and is not remembered.
 - A test (`host_options_scripted`) never asks: without a game it ends with 1.
+- An error that ends the program is written to stderr, and shown in a message box if a player can see it: not in a
+  test, with `--check`, `--verify`, `--export` or `PORT_FAST`, with the SDL drivers `offscreen` and `dummy`, or without a desktop.
 
 | Key | |
 |---|---|

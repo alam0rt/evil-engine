@@ -9,7 +9,7 @@
 PORT_GL_NEEDED(POINTER)
 PORT_GL_OPTIONAL(POINTER)
 
-int port_gl_load(void) {
+int port_gl_load(const char *plain) {
     char missing[512];
     int length = 0;
     missing[0] = 0;
@@ -20,7 +20,7 @@ int port_gl_load(void) {
     PORT_GL_NEEDED(NEED)
     PORT_GL_OPTIONAL(FIND)
     if (!length) return 0;
-    port_log("The OpenGL driver lacks what the game needs:%s", missing);
+    port_fail(plain, "The OpenGL driver lacks what the game needs:%s", missing);
     return -1;
 }
 #endif
