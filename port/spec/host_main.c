@@ -20,6 +20,7 @@
 #include "port_runtime.h"
 #include "port_hal.h"
 #include "host_options.h"
+#include "log_file.h"
 #include "view.h"
 
 /* SDL is used ONLY when CMake found the (32-bit) SDL2 library AND added it to
@@ -191,6 +192,7 @@ int main(int argc, char **argv) {
                         "skullmonkeys --check [game]        do the mods that are on change the game? 0 = none does\n");
         return 2;
     }
+    log_file_open(PORT_VERSION);
     port_log("Skullmonkeys PC port %s starting.", PORT_VERSION);
 
     host_options_load();

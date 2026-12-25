@@ -4,7 +4,7 @@
     tools/check_build.py PORT [--release]
 
 The small tests in C; and that the program starts, opens a window and says that there is no game,
-also where sound cannot be started.
+also where sound cannot be started; and that a crash is in the log file.
 --release: also that it needs only libraries every system has, and can use the
 usual ways to picture and sound.
 """
@@ -12,10 +12,12 @@ import ctypes
 import os
 import re
 import resource
+import signal
 import struct
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 import zlib
 
@@ -23,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FORMATS = 'mods/own-files/tests/formats_test.c'
 FILES = 'port/tests/files_test.c'
 TESTS = {'port/tests/pad_taps_test.c': 'port/include', FILES: 'port/include', 'mods/better-enemies/tests/turning_test.c': 'mods/better-enemies/include',
-         FORMATS: 'mods/own-files/include mods/evil-engine/include'}
+         'port/tests/log_file_test.c': 'port/include', FORMATS: 'mods/own-files/include mods/evil-engine/include'}
 SYSTEM = {'libc.so.6', 'libm.so.6', 'libdl.so.2', 'libpthread.so.0', 'librt.so.1', 'ld-linux.so.2'}
 FINDS = ['libX11.so', 'libwayland-client.so', 'libasound.so', 'libpulse', 'libudev.so']
 
@@ -92,6 +94,46 @@ def files_for_formats(tmp):
     return args + [f'{tmp}/tone.wav', 'any']
 
 
+def crash(port, tmp):
+    """As a player starts it, and it waits for a disc: a crash is in the log file with the functions it was in, the
+    program still ends by that signal, and the next start keeps the file."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('PORT_', 'SKULLMONKEYS_')) and k not in ('DISPLAY', 'WAYLAND_DISPLAY')}
+    env.update(SDL_VIDEODRIVER='offscreen', SDL_AUDIODRIVER='none', HOME=tmp, XDG_DATA_HOME=tmp)
+    folder, text = f'{tmp}/skullmonkeys', ''
+    for number in (signal.SIGSEGV, signal.SIGABRT):
+        with subprocess.Popen([port], cwd=tmp, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0))) as p:
+            try:
+                for _ in range(200):
+                    time.sleep(0.1)
+                    if p.poll() is not None:
+                        break
+                    if os.path.exists(f'{folder}/skullmonkeys.log'):
+                        with open(f'{folder}/skullmonkeys.log') as f:
+                            if 'there is no copy of the game' in f.read():
+                                break
+                p.send_signal(number)
+                code = p.wait(20)
+            except subprocess.TimeoutExpired:
+                code = 'never'
+            finally:
+                p.kill()
+        if code != -number:
+            return [f'crash: ends with {code} and not by signal {number}']
+        with open(f'{folder}/skullmonkeys.log') as f:
+            text = f.read()
+        entry = text[text.find('CRASH: '):]
+        places = re.findall(r'skullmonkeys\+(0x[0-9a-f]+)', entry)
+        names = subprocess.run(['addr2line', '-f', '-e', port, *places], capture_output=True, text=True).stdout.split('\n')[::2] if places else []
+        print(entry, *names)
+        if f'CRASH: signal {int(number)} ' not in entry or 'main' not in names or not entry.endswith('  end\n'):
+            return ['crash: the log file does not say where it was']
+        if tmp in text:
+            return ['the log file has the home folder in it']
+    with open(f'{folder}/skullmonkeys.old.log') as f:
+        return [] if 'CRASH: signal 11 ' in f.read() else ['the log file of the crash before is lost']
+
+
 def main():
     port, bad = os.path.abspath(sys.argv[1]), []
     with tempfile.TemporaryDirectory() as tmp:
@@ -112,6 +154,8 @@ def main():
         print(log)
         if code != 1 or 'context up' not in log or 'there is no copy of the game' not in log:
             bad.append(f'start without a game: exit {code}')
+        if os.path.exists(f'{tmp}/skullmonkeys/skullmonkeys.log'):
+            bad.append('a test wrote a log file')
         # As a player starts it, but without a desktop: it has to give up, and not wait for one with a message box.
         env = {k: v for k, v in env.items() if k not in ('DISPLAY', 'WAYLAND_DISPLAY', 'PORT_MAX_FRAMES')}
         env['SDL_VIDEODRIVER'] = 'x11'
@@ -124,6 +168,7 @@ def main():
         version = subprocess.run([port, '--version'], capture_output=True, text=True).stdout.strip()
         if not version or version == 'unknown':
             bad.append('no version')
+        bad += crash(port, tmp)
     # What it has in common with the C library must not be seen by other libraries, see port/exports.map.
     listed = subprocess.run(['nm', '-D', '--defined-only', port], capture_output=True, text=True, check=True).stdout
     seen = {l.split()[-1].split('@')[0] for l in listed.splitlines()} - {'__bss_start', '_edata', '_end', '_IO_stdin_used'}

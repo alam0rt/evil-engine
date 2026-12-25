@@ -109,6 +109,7 @@ if(PORT_SANITIZE)
     # defines the result, the same as on a PlayStation. Shifts that are too far are still found.
     add_compile_options(-fno-sanitize=shift-base)
     add_link_options(-fsanitize=${PORT_SANITIZE})
+    add_compile_definitions(PORT_SANITIZED=1)      # they describe crashes themselves
 endif()
 
 # --- sources -----------------------------------------------------------------

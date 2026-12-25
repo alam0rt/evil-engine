@@ -13,6 +13,7 @@
 #include "port_runtime.h"
 #include "port_hooks.h"
 #include "host_options.h"
+#include "log_file.h"
 
 #if defined(PORT_HAVE_SDL2)
 #  include <signal.h>
@@ -37,12 +38,13 @@ static void __attribute__((constructor)) port_stub_mode_init(void) {
 }
 
 void port_log(const char *fmt, ...) {
+    char line[2048];
     va_list ap;
     va_start(ap, fmt);
-    fputs("[port] ", stderr);
-    vfprintf(stderr, fmt, ap);
-    fputc('\n', stderr);
+    vsnprintf(line, sizeof(line), fmt, ap);
     va_end(ap);
+    fprintf(stderr, "[port] %s\n", line);
+    log_file_line(line);
 }
 
 /* A box waits until somebody closes it, so it is only for a player at a desktop: not for a test or
@@ -69,14 +71,15 @@ static int player_can_see(void) {
 static void show_box(const char *plain, const char *technical) {
 #if defined(PORT_HAVE_SDL2)
     static int once;                /* an error while it is open does not open another */
-    char text[2048];
+    const char *log = log_file_name();
+    char text[4096];
     if (once || !player_can_see()) return;
     once = 1;
     /* SDL turns these into an event that nobody reads now: Ctrl+C and timeout would do nothing. */
     signal(SIGINT, SIG_DFL);
     signal(SIGTERM, SIG_DFL);
     port_spu_set_paused(1);         /* or the last notes sound until it is closed */
-    snprintf(text, sizeof(text), "%s\n\n%s", plain, technical);
+    snprintf(text, sizeof(text), log ? "%s\n\n%s\n\nWhat happened before is in the file\n%s" : "%s\n\n%s", plain, technical, log);
     /* With the game's window as its parent it is not hidden behind a fullscreen picture. */
     if (SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Skullmonkeys", text, SDL_GL_GetCurrentWindow()) != 0) {
         port_log("no message box: %s", SDL_GetError());
@@ -103,7 +106,7 @@ void port_panic(const char *fmt, ...) {
     va_start(ap, fmt);
     vsnprintf(line, sizeof(line), fmt, ap);
     va_end(ap);
-    fprintf(stderr, "[port] PANIC: %s\n", line);
+    port_log("PANIC: %s", line);
     show_box("Something went wrong in the game, and it has to stop.\n"
              "If it happens again, please report it with the line below at\n"
              "https://github.com/alam0rt/evil-engine/issues", line);
