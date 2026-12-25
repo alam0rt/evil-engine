@@ -199,9 +199,7 @@ void port_game_boot_init(void) {
         D_800A60BC++;
     }
     for (i = 0; (u8)i < LevelData_MovieCount(ctx); i++) {
-        g_DebugMenuItemNames[g_TotalMenuItems] =
-            (char *)LevelData_MovieId(ctx, (u8)i);
-        g_TotalMenuItems++;
+        g_TotalMenuItems++;     /* the names are for the debug menu, which the port does not have */
         D_800A60BE++;
     }
 

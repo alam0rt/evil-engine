@@ -23,6 +23,7 @@ WAYS = ['2000', '2000', '2000', '8000', '4000']         # mostly to the right
 BUTTONS = ['40', '40', '40', '20', '80']
 MODS = {'PORT_FEEL': '1', 'PORT_CAMERA': '1', 'PORT_BETTER_ENEMIES': '1', 'PORT_WATER': '15', 'PORT_CLEAN': '15'}
 KINDS = {'plain': {}, 'mods': MODS, 'wide': {'PORT_VIEW': '568'}, 'far': {'PORT_VIEW': '900', **MODS}, 'pauses': {}}
+PATIENCE = 1        # --patience
 
 
 def buttons(seed, steps, pauses):
@@ -44,7 +45,7 @@ def run(port, log, steps, **settings):
     env = {k: v for k, v in os.environ.items() if not k.startswith('PORT_')}
     env.update(SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', PORT_FAST='1', PORT_MAX_FRAMES=str(steps), **settings)
     with open(log, 'w') as f:
-        code = subprocess.run(['timeout', '60', port], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=f).returncode
+        code = subprocess.run(['timeout', str(60 * PATIENCE), port], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=f).returncode
     with open(log, errors='replace') as f:
         return code, [l.strip() for l in f if 'replay:' in l]
 
@@ -100,13 +101,14 @@ def commands(port, out):
         f.write('wide = 0\nphantoms = 1\n')         # the first changes the game, and is known to
     bad = []
     for want, *args in ((0, '--check'), (0, '--verify', f'{out}/ghost.replay'), (1, '--verify', f'{out}/spoilt.replay')):
-        done = subprocess.run(['timeout', '100', port, *args], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        done = subprocess.run(['timeout', str(100 * PATIENCE), port, *args], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
         if done.returncode != want:
             bad.append(f'{" ".join(args)}: exit {done.returncode} and not {want}\n{done.stdout}')
     return bad
 
 
 def main():
+    global PATIENCE
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('port')
     ap.add_argument('--levels', default='2,3,4,5,6,7,8,9,11,13,16,17,18')
@@ -114,7 +116,9 @@ def main():
     ap.add_argument('--steps', type=int, default=2000)
     ap.add_argument('--jobs', type=int, default=min(6, os.cpu_count() or 1))
     ap.add_argument('--out')
+    ap.add_argument('--patience', type=int, default=1, help='how many times longer a run may take, for slow builds')
     args = ap.parse_args()
+    PATIENCE = args.patience
     port, levels = os.path.abspath(args.port), [int(l) for l in args.levels.split(',')]
     with tempfile.TemporaryDirectory() as temp:
         out = os.path.abspath(args.out or temp)

@@ -100,6 +100,17 @@ add_compile_options(
     $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
 )
 
+# --- to find mistakes: make check-sanitize -------------------------------------
+set(PORT_SANITIZE "" CACHE STRING "for gcc's -fsanitize, such as address,undefined")
+if(PORT_SANITIZE)
+    # Going on after a finding shows the others too; tools/check_sanitize.py fails for any.
+    add_compile_options(-O1 -fsanitize=${PORT_SANITIZE} -fsanitize-recover=all -fno-omit-frame-pointer)
+    # Negative numbers shifted left: how the game makes its fixed point numbers, everywhere. gcc
+    # defines the result, the same as on a PlayStation. Shifts that are too far are still found.
+    add_compile_options(-fno-sanitize=shift-base)
+    add_link_options(-fsanitize=${PORT_SANITIZE})
+endif()
+
 # --- sources -----------------------------------------------------------------
 file(GLOB SPEC_SRC       CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/spec/*.c)
 # decomp/ holds the generated weak stub/global TUs at the top level AND the

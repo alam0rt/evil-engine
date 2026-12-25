@@ -104,3 +104,24 @@ title menu are theirs. Code in `port/` must not refer to a mod; it offers hooks
 ## Building
 
 See [the first page](../README.md).
+
+### With gcc's sanitizers
+
+`make check-sanitize GAME=path/to/GAME.BLB` builds with ASan and UBSan into `build-sanitize`, and plays the
+replay checks with it (each level by chance, as it was, with mods and in the wide view), and those of the player's
+own files and maps. Any report is a failure. `build-sanitize/checks` has the output of
+each run with the whole reports (`output.N`) and what it was started with (`run.N`). At home only, not on GitHub. `JOBS=3` keeps some of
+the computer free.
+
+To start the program by hand, take `skullmonkeys` in that folder and not the one above it: with random addresses
+ASan sometimes prints without end, and whatever collects that fills the memory.
+
+- One build has both, and the PlayStation's memory is at its usual address, 0x80000000.
+- **What the game takes from its own memory is not checked.** That memory is one block for ASan, so writing
+  past an object into the next one, or using one that was deleted, is not seen. Globals, the stack and what
+  the port takes with `malloc` are checked; so is whatever leaves the block for an address with nothing there.
+- Memory that is read before anything was written to it is not found, nor are leaks (switched off: the graphics driver has many).
+- SDL and the driver are not built with it. The driver is Mesa's, if there is one: with NVIDIA's, ASan ends the program at times.
+  The checks have no sound output, films, imports of discs or menus.
+- Only one kind is off, `shift-base`: shifting a negative number left is how the game makes its fixed point
+  numbers, and gcc defines what comes out.

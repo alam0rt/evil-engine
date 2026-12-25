@@ -8,8 +8,10 @@ also where sound cannot be started.
 --release: also that it needs only libraries every system has, and can use the
 usual ways to picture and sound.
 """
+import ctypes
 import os
 import re
+import resource
 import struct
 import subprocess
 import sys
@@ -23,6 +25,25 @@ TESTS = {'port/tests/pad_taps_test.c': 'port/include', 'mods/better-enemies/test
          FORMATS: 'mods/own-files/include mods/evil-engine/include'}
 SYSTEM = {'libc.so.6', 'libm.so.6', 'libdl.so.2', 'libpthread.so.0', 'librt.so.1', 'ld-linux.so.2'}
 FINDS = ['libX11.so', 'libwayland-client.so', 'libasound.so', 'libpulse', 'libudev.so']
+
+
+def limits():
+    """With random addresses a program with ASan sometimes prints without end instead of starting: none of
+    those, and no file larger than 20 MB."""
+    ctypes.CDLL(None).personality(0x0040000)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (20 << 20, 20 << 20))
+
+
+def run_test(program, args, log):
+    """Into a file first, so that nobody has to collect more than that."""
+    with open(log, 'w+', errors='replace') as f:
+        try:
+            code = subprocess.run([program, *args], stdin=subprocess.DEVNULL, stdout=f, stderr=f, timeout=60, preexec_fn=limits).returncode
+        except subprocess.TimeoutExpired:
+            code = 'never'
+        f.seek(0)
+        print(f.read(20000), end='', flush=True)
+    return code
 
 
 def files_for_formats(tmp):
@@ -76,7 +97,7 @@ def main():
         for test, include in TESTS.items():
             strict = ['-g', '-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all'] if test == FORMATS else []
             subprocess.run([os.environ.get('CC', 'gcc'), *strict, *(f'-I{ROOT}/{i}' for i in include.split()), f'{ROOT}/{test}', '-o', f'{tmp}/t'], check=True)
-            if subprocess.run([f'{tmp}/t', *(files_for_formats(tmp) if test == FORMATS else [])]).returncode:
+            if run_test(f'{tmp}/t', files_for_formats(tmp) if test == FORMATS else [], f'{tmp}/said'):
                 bad.append(test)
         env = {k: v for k, v in os.environ.items() if not k.startswith(('PORT_', 'SKULLMONKEYS_'))}
         env.update(SDL_VIDEODRIVER='offscreen', SDL_AUDIODRIVER='none', PORT_MAX_FRAMES='10', HOME=tmp, XDG_DATA_HOME=tmp)

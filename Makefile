@@ -2,6 +2,7 @@
 # make release     the program as players get it, with SDL inside
 # make test        checks that need no copy of the game
 # make check-game  the others; GAME=path/to/GAME.BLB
+# make check-sanitize  plays with gcc's sanitizers; GAME=path/to/GAME.BLB, JOBS=how many at once
 # make check-psx   which mods run on a PlayStation; LAB=breaking-the-mold, built; DISC=image; needs pcsx-redux
 CC32  ?= $(shell command -v port-cc || echo gcc)
 MODS  ?= all
@@ -35,9 +36,20 @@ check-game: all
 	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_files.py $(BUILD)/skullmonkeys
 	python3 tools/check_stages.py $(BUILD)/skullmonkeys "$(abspath $(GAME))"
 
+# The same with gcc's sanitizers, for mistakes that do not show; what they find and what not: port/README.md.
+# Nix adds options to the compiler that hide some of them, NIX_HARDENING_ENABLE takes those out.
+.PHONY: check-sanitize
+check-sanitize: export NIX_HARDENING_ENABLE =
+check-sanitize:
+	@test -n "$(GAME)" || { echo "make check-sanitize GAME=path/to/GAME.BLB"; exit 2; }
+	$(CMAKE) -B $(BUILD)-sanitize -DCMAKE_BUILD_TYPE=Debug -DPORT_SANITIZE=address,undefined
+	cmake --build $(BUILD)-sanitize $(if $(JOBS),-j$(JOBS))
+	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_sanitize.py $(BUILD)-sanitize/skullmonkeys \
+	    --out $(BUILD)-sanitize/checks $(if $(JOBS),--jobs $(JOBS))
+
 check-psx:
 	@test -n "$(LAB)" -a -n "$(DISC)" || { echo "make check-psx LAB=path/to/breaking-the-mold DISC=image"; exit 2; }
 	python3 tools/check_psx.py "$(LAB)" --disc "$(DISC)" $(if $(EMULATOR),--emulator "$(EMULATOR)")
 
 clean:
-	rm -rf $(BUILD) $(BUILD)-release $(BUILD)-psx $(SDL)
+	rm -rf $(BUILD) $(BUILD)-release $(BUILD)-psx $(BUILD)-sanitize $(SDL)

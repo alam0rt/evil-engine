@@ -39,6 +39,7 @@ With Nix: `nix develop`, then
     make test             # checks that need no copy of the game
     make release          # as players get it
     make check-game GAME=path/to/GAME.BLB      # plays every level by chance, and again from the recording
+    make check-sanitize GAME=path/to/GAME.BLB  # the same with gcc's sanitizers, see port/README.md
     make check-psx LAB=path/to/breaking-the-mold DISC=path/to/image    # which mods run on a PlayStation
 
 Without Nix it takes CMake, Ninja, Python 3.11, gcc with 32-bit support and a 32-bit SDL2;
