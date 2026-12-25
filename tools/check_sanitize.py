@@ -11,7 +11,6 @@ import argparse
 import glob
 import os
 import re
-import shutil
 import subprocess
 import sys
 
@@ -90,8 +89,10 @@ def main():
     ap.add_argument('--only', default='replays,files,stages')
     args = ap.parse_args()
     out, only = os.path.abspath(args.out), args.only.split(',')
-    shutil.rmtree(out, ignore_errors=True)
-    os.makedirs(out)
+    os.makedirs(out, exist_ok=True)
+    for old in glob.glob(f'{glob.escape(out)}/run.*') + glob.glob(f'{glob.escape(out)}/output.*'):
+        if re.fullmatch(r'(run|output)\.\d+', os.path.basename(old)):     # only what this made before
+            os.remove(old)
     program = launcher(os.path.abspath(args.port), out)
     checks = {'replays': ['check_replays.py', program, '--kinds', 'plain,mods,wide', '--patience', '10', '--jobs', str(args.jobs)],
               'files': ['check_files.py', program], 'stages': ['check_stages.py', program, os.environ['SKULLMONKEYS_BLB']]}
