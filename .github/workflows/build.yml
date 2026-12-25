@@ -30,7 +30,10 @@ jobs:
   # Debian 12, so that the program also runs on systems that are some years old.
   linux:
     runs-on: ubuntu-latest
-    container: debian:12
+    container:
+      image: debian:12
+      # Without this a 32-bit program cannot open a socket there, and waits for PulseAudio for ever.
+      options: --security-opt seccomp=unconfined
     steps:
       - uses: actions/checkout@v7
       - name: Tools and 32-bit libraries
