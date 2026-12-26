@@ -34,6 +34,9 @@ PATCHES = [
     # low in every second step. The layers and the water have port/decomp for it.
     ('effects.cc', '        at.x = 0;\n        at.y = page << 8;\n', '        at.x = 0;\n        at.y = 0;\n', 1),
     ('drawable.cc', '        at.x = 0;\n        at.y = page << 8;\n', '        at.x = 0;\n        at.y = 0;\n', 1),
+    # MidGrid finds one array of the stack behind another. A compiler of today puts them where it likes.
+    ('drawable.cc', '(Sprt16 *)o[44];', 'tail[j];', 1),
+    ('drawable.cc', 'o = (DrMode **)(j * 4 + (s32)head);', 'o = &head[j];', 1),
     # ShapeList encodes negative offsets for the console. SetDrawOffset takes signed shorts here.
     ('drawable.cc', '        if (drawX < 0) at.x = drawX - 0x8000;\n'
                     '        else at.x = drawX;\n'
