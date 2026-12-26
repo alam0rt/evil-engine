@@ -36,14 +36,16 @@ vtable written out, and an `@symbol` line in a comment for each compiler name.
 - `compare_runs.py OLD NEW`: plays the demo of all 20 levels in two builds and
   compares RAM after each frame. Use the default 400 frames; crashes were missed
   at 40. Demos do not reach every function, bosses in particular.
+  The usual build will do, with `SDL_VIDEODRIVER=offscreen PORT_FAST=1`; `PORT_AUTOINPUT` gives both the same buttons.
 
 ## C that stays in port/decomp although C++ exists
 
 | Function | Reason |
 |---|---|
 | `World_LoadHeader` | Calls the port's own hooks |
-| `gfx/render_core.c`, `sound/`, `gamecd/` | Replace console hardware: screen, sound, CD |
+| `gfx/render_core.c`, `gamecd/` | Replace console hardware: screen, sound, CD |
 | `WarpedGrid_Draw` | Framebuffer offset differs |
-| `tilemap_scroll`, `SmallGrid_Draw`, `MidGrid_Draw` | Output differed; probably the 24-bit ordering table links, not studied one by one |
+| `tilemap_scroll`, `SmallGrid_Draw`, `MidGrid_Draw` | The console's packets: `setlen` writes into the top byte of a link, which is a whole pointer here; offsets below 0 are written with 0x8000 taken off, and the port takes them as they are; the second picture is 256 lines down; the wide view. Not studied one by one |
 | `tilemap_prims` | The `MidGrid` constructor relies on two stack arrays being adjacent |
-| `tile_vram`, `layer_render_ctx` | A few bytes the C leaves alone are zeroed; not explained yet |
+| `layer_render_ctx`, `sound/InitSPUDefaults.c` | None: the memory is the same without them in 300 steps of levels 2, 5, 8, 13 and 17. To be deleted |
+| `tile_vram` | The same but for one unused byte in each `AnimatedPalette`: the C writes `active` (offset 0x14) as 16 bits, and so clears the byte after it |
