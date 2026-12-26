@@ -1,16 +1,13 @@
 /* =============================================================================
  * port_boot.c  --  PC-port game boot / frame driver (TARGET_PC)
  * =============================================================================
- * Provides the strong port_game_main() that host_main() hands off to. It brings
+ * Provides the port_game_main() that main() in host_main.c hands off to. It brings
  * up every HAL backend + the BLB heap, then runs the game boot spine
  * (port_game_boot_init) and drives the game frame loop (port_game_boot_frame),
  * weaving in SDL present / input / 50 Hz pacing between iterations.
  *
- * During Phase 2 bring-up the boot / frame path calls into functions that are
- * still only asm (generated weak stubs) -- the first such call aborts with its
- * name, which is the next conversion task. Set PORT_HAL_HARNESS=1 to run the
- * old HAL-only smoke loop instead (no game code), useful for isolating backend
- * issues. See docs/plans/pc-port.md CP-2.1.
+ * PORT_HAL_HARNESS=1 runs a loop without any game code instead, to look for
+ * mistakes in the backends alone.
  * ========================================================================== */
 #include "port_runtime.h"
 #include "port_hal.h"
@@ -18,9 +15,7 @@
 
 #include <stdlib.h>
 
-#if defined(PORT_HAVE_SDL2)
-#  include <SDL2/SDL.h>
-#endif
+#include <SDL2/SDL.h>
 
 #include "disc.h"
 #include "game_files.h"
@@ -28,7 +23,6 @@
 
 #define FAST_FORWARD  4
 
-#if defined(PORT_HAVE_SDL2)
 /* Sleep until the next frame is due. The due times are 20 ms apart whatever the
  * frame itself took, and however long the swap waited for the monitor: a fixed
  * sleep after the swap gave 30 frames a second on a 60 Hz display. */
@@ -64,7 +58,6 @@ void port_pace_frame(void) {
     if (g_portDue > now) SDL_Delay((Uint32)((g_portDue - now) * 1000 / freq));
 }
 
-#endif
 
 const char *g_portNamedGame;                /* on the command line */
 const char *g_portJobFile, *g_portJobFrom;
@@ -103,17 +96,13 @@ static void port_hal_harness(unsigned frame_cap) {
         port_bios_fire_vsync();
         port_bios_advance_frame();
         if (frame_cap && port_bios_vblank_count() >= frame_cap) break;
-#if defined(PORT_HAVE_SDL2)
         port_pace_frame();
-#endif
     }
 }
 
 int port_game_main(void) {
     const char *cap_env = getenv("PORT_MAX_FRAMES");
-#if defined(PORT_HAVE_SDL2)
     int shown;
-#endif
     unsigned frame_cap = cap_env ? (unsigned)strtoul(cap_env, 0, 10) : 0;
 
     port_log("Skullmonkeys game boot starting.");
@@ -127,8 +116,6 @@ int port_game_main(void) {
         goto done;
     }
 
-    /* Boot prologue: aborts (with the function name) at the first still-asm
-     * boot callee -- that name is the next Phase-2 conversion task. */
     port_game_boot_init();
     port_log("game boot prologue complete; entering frame loop.");
 
@@ -138,33 +125,27 @@ int port_game_main(void) {
         game_files_take_drop();     /* also while another window has the focus */
         if (g_portHooks.loop) g_portHooks.loop();
         if (port_pad_quit_requested()) break;
-#if defined(PORT_HAVE_SDL2)
         if (port_pad_paused()) {
             if (port_pad_take_redraw()) port_gpu_redraw();
             SDL_Delay(PORT_FRAME_MS);
             continue;
         }
-#endif
 
         music_pump();
         port_gpu_begin_frame();
-        port_game_boot_frame();     /* one game frame (may abort until converted) */
+        port_game_boot_frame();     /* one game frame */
         /* Fire the registered VSync ISR (Screen_Init installs
          * TriggerBufferSwapIfReady): if the frame is ready it runs
          * Screen_Swap -> DrawOTag, rendering the OT to the GL back
          * buffer, which port_gpu_present then swaps to screen. */
         port_bios_fire_vsync();
         port_trace_frame();         /* optional GameState dump (PORT_TRACE_* env) */
-#if defined(PORT_HAVE_SDL2)
         shown = g_portHooks.show && g_portHooks.show();
         if (!shown)
-#endif
             port_gpu_present();
         port_bios_advance_frame();
         if (frame_cap && port_bios_vblank_count() >= frame_cap) break;
-#if defined(PORT_HAVE_SDL2)
         if (!shown) port_pace_frame();
-#endif
     }
 
 done:
@@ -175,5 +156,3 @@ done:
     port_heap_shutdown();
     return 0;
 }
-
-

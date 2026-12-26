@@ -9,9 +9,8 @@
  * Since the PSX-mirror arena (port_heap.c, docs/plans/psx-mirror-arena.md),
  * the port's heap + level data + sub-heap live at their PSX offsets inside one
  * arena, so any slice of PSX RAM can be dumped byte-comparably. The GameState
- * object itself still lives outside the arena (a weak blob in _autoglobals.c
- * until the Tier 2 defsym work), so it is overlaid into the dump at its PSX
- * address 0x8009DC40.
+ * object itself lives outside the arena (decomp/boot/static_game_state.c), so
+ * it is overlaid into the dump at its PSX address 0x8009DC40.
  *
  * No-op unless PORT_TRACE_FIFO or PORT_TRACE_OUT is set -> zero cost normally.
  *   PORT_TRACE_FIFO=<path>    stream FRM1 records to a pipe (pair with `consume`)
@@ -23,6 +22,9 @@
  *                             default: 0x8009DC40:0x1A0 (bare GameState object,
  *                             the pre-arena behavior; `make port-trace` always
  *                             sets the env from its REGION var, default full).
+ *   PORT_TRACE_MAP=<path>     of tools/trace_map.py for this very program: pointers
+ *                             to its functions and variables are written as the
+ *                             PlayStation's, to compare with a dump from there
  *   PORT_TRACE_SUMS=<path>    check sums instead: a line for each step, the same in
  *                             every build that plays the same game (sums_frame below)
  *   PORT_TRACE_SUMS_AT=<n>    in that step, also the memory itself, to <path>.ram
@@ -35,8 +37,7 @@
 #include "port_hal.h"
 #include "port_runtime.h"
 
-/* GameState backing object: weak storage in _autoglobals.c, or a strong C def
- * once the boot path is converted. Same 0x1A0 layout as PS1 0x8009DC40. */
+/* Same 0x1A0 layout as PS1 0x8009DC40. */
 extern unsigned char g_GameStateBase[];
 
 #define PSX_RAM_BASE 0x80000000u
@@ -56,39 +57,44 @@ static FILE          *g_sums  = NULL;     /* PORT_TRACE_SUMS */
 static unsigned       g_sums_at;
 
 /* ---- host->PSX pointer translation (arena plan Tier 3, generalized) -------
- * Generated table (_autoaddrmap.c): one {host symbol, PSX address} pair per
- * symbol_addrs.txt entry in the PS-EXE range. At init we keep the entries
- * that resolved to real host storage OUTSIDE the mirrored arena (functions,
- * weak stubs, weak blobs, strong globals) and sort them by host address; at
- * dump time every aligned 4-byte word equal to such a host address is
- * rewritten to its PSX value. With the arena mirrored at 0x80000000, data
- * pointers into the arena are already PSX-true, so after this pass the only
- * host-address residue is interior pointers (symbol+offset) and stale bytes
- * in freed blocks. PORT_TRACE_RAW=1 disables the pass. */
-typedef struct { char *host; unsigned int size; unsigned int psx; } PortAddrMapEntry;
-extern PortAddrMapEntry g_port_addrmap[];
-extern unsigned int g_port_addrmap_len;
+ * PORT_TRACE_MAP has a line for each symbol of symbol_addrs.txt that this
+ * program has: PSX address, size there, and how far it is from g_GameStateBase
+ * here. At init we sort them by host address; at dump time every aligned
+ * 4-byte word equal to such a host address is rewritten to its PSX value.
+ * With the arena mirrored at 0x80000000, data pointers into the arena are
+ * already PSX-true, so after this pass the only host-address residue is stale
+ * bytes in freed blocks. Without a map nothing is rewritten. */
+typedef struct { uintptr_t host; unsigned int size; unsigned int psx; } PortAddrMapEntry;
 
 static PortAddrMapEntry *g_xlat     = NULL;
 static unsigned          g_xlat_len = 0;
 
 static int xlat_cmp(const void *a, const void *b) {
-    uintptr_t ha = (uintptr_t)((const PortAddrMapEntry *)a)->host;
-    uintptr_t hb = (uintptr_t)((const PortAddrMapEntry *)b)->host;
+    uintptr_t ha = ((const PortAddrMapEntry *)a)->host;
+    uintptr_t hb = ((const PortAddrMapEntry *)b)->host;
     return ha < hb ? -1 : ha > hb ? 1 : 0;
 }
 
 static void xlat_init(void) {
-    unsigned i, n = 0;
-    if (getenv("PORT_TRACE_RAW")) return;
-    g_xlat = (PortAddrMapEntry *)malloc(g_port_addrmap_len * sizeof *g_xlat);
-    if (!g_xlat) return;
-    for (i = 0; i < g_port_addrmap_len; i++) {
-        uintptr_t h = (uintptr_t)g_port_addrmap[i].host;
-        if (h == 0) continue;
-        if (h - (uintptr_t)PSX_RAM_BASE < PSX_RAM_SIZE) continue; /* in-arena */
-        g_xlat[n++] = g_port_addrmap[i];
+    const char *path = getenv("PORT_TRACE_MAP");
+    unsigned i, n = 0, room = 0, psx, size;
+    int from;
+    FILE *f;
+    if (!path || !*path) return;
+    f = fopen(path, "r");
+    if (!f) port_panic("trace: cannot read PORT_TRACE_MAP=%s", path);
+    while (fscanf(f, "%x %x %d", &psx, &size, &from) == 3) {
+        if (n == room) {
+            room = room ? room * 2 : 4096;
+            g_xlat = (PortAddrMapEntry *)realloc(g_xlat, room * sizeof *g_xlat);
+            if (!g_xlat) port_panic("trace: no memory for PORT_TRACE_MAP");
+        }
+        g_xlat[n].host = (uintptr_t)g_GameStateBase + from;
+        g_xlat[n].size = size;
+        g_xlat[n++].psx = psx;
     }
+    if (!n || !feof(f)) port_panic("trace: %s is not of tools/trace_map.py", path);
+    fclose(f);
     g_xlat_len = n;
     qsort(g_xlat, n, sizeof *g_xlat, xlat_cmp);
     /* Symbol sizes come from symbol_addrs.txt PSX-gap heuristics; in HOST
@@ -96,14 +102,13 @@ static void xlat_init(void) {
      * host start. Interior pointers (symbol+offset) then translate to
      * psx+offset without one symbol's range swallowing another's base. */
     for (i = 0; i + 1 < n; i++) {
-        uintptr_t next = (uintptr_t)g_xlat[i + 1].host;
-        uintptr_t here = (uintptr_t)g_xlat[i].host;
+        uintptr_t next = g_xlat[i + 1].host;
+        uintptr_t here = g_xlat[i].host;
         if (here + g_xlat[i].size > next) {
             g_xlat[i].size = (unsigned)(next - here);
         }
     }
-    port_log("trace: host->PSX pointer map: %u/%u symbols resolved",
-             n, g_port_addrmap_len);
+    port_log("trace: host->PSX pointer map: %u symbols", n);
 }
 
 static void xlat_apply(unsigned char *buf, unsigned size) {
@@ -120,20 +125,20 @@ static void xlat_apply(unsigned char *buf, unsigned size) {
             continue;
         }
         /* cheap reject: outside the whole mapped host span */
-        if (v < (uintptr_t)g_xlat[0].host ||
-            v >= (uintptr_t)g_xlat[g_xlat_len - 1].host +
+        if (v < g_xlat[0].host ||
+            v >= g_xlat[g_xlat_len - 1].host +
                  g_xlat[g_xlat_len - 1].size) {
             continue;
         }
         /* greatest entry with host <= v */
         while (lo < hi) {
             unsigned mid = (lo + hi) / 2;
-            if ((uintptr_t)g_xlat[mid].host <= v) lo = mid + 1; else hi = mid;
+            if (g_xlat[mid].host <= v) lo = mid + 1; else hi = mid;
         }
         if (lo == 0) continue;
         e = lo - 1;
-        if (v - (uintptr_t)g_xlat[e].host < g_xlat[e].size) {
-            w[i] = g_xlat[e].psx + (unsigned)(v - (uintptr_t)g_xlat[e].host);
+        if (v - g_xlat[e].host < g_xlat[e].size) {
+            w[i] = g_xlat[e].psx + (unsigned)(v - g_xlat[e].host);
         }
     }
 }

@@ -2,7 +2,6 @@
 #ifndef PORT_GPU_PARTS_H
 #define PORT_GPU_PARTS_H
 #include "surface.h"
-#if defined(PORT_HAVE_SDL2)
 #include "port_gl.h"
 
 typedef struct GpuPlace {
@@ -16,5 +15,4 @@ GpuPlace gpu_place(void);
 GLuint field_program(const char *fragment);     /* 0 = it cannot be used            */
 void bind_field(SurfaceTable *t);
 void blend_for_abe(int abe, unsigned tpage);    /* (0, 0) = as everything expects it */
-#endif
 #endif

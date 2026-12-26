@@ -4,7 +4,21 @@ src/cxx stays as the original was, and what a mod changes is in that mod's own
 patches.py (see mods/README.md). Each entry is (file, old text, new text, how often
 the old text occurs); translate.py stops if a count is wrong, so an edit in
 src/cxx cannot silently undo a change.
+
+REPLACED are the functions that the port has instead. They are left out here, so that there is one of each in the
+program: the linker stops if the port's is missing, or if one that is not in this list is there twice. Each entry is
+(file, function as its definition names it, why); with None for the function the whole file is left out.
 """
+import re
+
+REPLACED = [
+    ('movie.cc', None, 'spec/films.c: the original drives the console\'s drive and film decoder, and waits in loops of its own, '
+                       'where SDL has to run here. The rest of the file is only for these three: PlayMovieFromCD, '
+                       'PlayMovieFromBLBSectors, DisplayLoadingScreen'),
+    ('cd.cc', 'CdSeekWithRetry', 'nothing calls it, and it starts a stream from the drive (CdRead2), which the port does not have'),
+    ('menu.cc', 'OptionsMenu::OptionsMenu', 'extra/load_game.cc: with "Load game"'),
+    ('hud.cc', 'PlayerState::LevelDone', 'extra/load_game.cc: the results screen saves the game'),
+]
 HEADERS = ['view.h', 'port_saves.h', 'port_hal.h', 'port_hooks.h']
 PATCHES = [
     # main() in two parts, before its loop and once through it: the port has its own work between two steps
@@ -147,6 +161,22 @@ PATCHES = [
      ' : mode == STEP_LEVEL ? "level" : "picture", level.StepId());\n            switch (mode) {\n', 1),
     ('gamestate.cc', 'void GameState::ShowLoadingPicture() {\n', 'void GameState::ShowLoadingPicture() {\n    port_log("order: short loading picture");\n', 1),
 ]
+
+
+def leave_out(name, text, replaced):
+    """The text without the functions in the list. Before any change to it: one of a mod inside such a function
+    would do nothing, and like this it no longer fits."""
+    for file, function, _ in replaced:
+        if file != name:
+            continue
+        if function is None:
+            return re.sub(r'[^\n]', '', text)
+        # Up to a closing bracket at the start of a line, or on the same line.
+        text, n = re.subn(rf'^(?=\S)[^\n;{{}}]*(?<![\w:~]){re.escape(function)}\([^;{{}}]*\{{(?:[^\n]*\}}|.*?^\}})$',
+                          lambda m: '\n' * m[0].count('\n'), text, flags=re.M | re.S)
+        if n != 1:
+            raise ValueError(f'port/cxx/patches.py: REPLACED: {n} definitions of {function} in {name} instead of one')
+    return text
 
 
 def apply(name, text, changes, where):

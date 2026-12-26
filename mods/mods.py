@@ -103,6 +103,8 @@ def game_files():
     found = {}
     with open(path) as f:
         exec(compile(f.read(), path, 'exec'), found)
+    for file in files:
+        files[file] = found['leave_out'](file, files[file], found['REPLACED'])
     for file, old, new, _ in found['PATCHES']:
         files[file] = files[file].replace(old, new)
     return files

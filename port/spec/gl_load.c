@@ -1,7 +1,6 @@
 /* gl_load.c -- finds the functions of OpenGL (port_gl.h). */
 #include "port_gl.h"
 
-#if defined(PORT_HAVE_SDL2)
 #include <stdio.h>
 #include "port_runtime.h"
 
@@ -23,4 +22,3 @@ int port_gl_load(const char *plain) {
     port_fail(plain, "The OpenGL driver lacks what the game needs:%s", missing);
     return -1;
 }
-#endif

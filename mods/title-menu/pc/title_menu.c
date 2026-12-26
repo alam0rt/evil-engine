@@ -21,13 +21,8 @@
 #include "native_art.h"
 #include "title_strings.h"
 
-#if defined(PORT_HAVE_SDL2)
-#  include <SDL2/SDL.h>
-#  include "port_gl.h"
-#  define TITLE_USE_GL 1
-#else
-#  define TITLE_USE_GL 0
-#endif
+#include <SDL2/SDL.h>
+#include "port_gl.h"
 
 /* ---- the levels ----------------------------------------------------------- */
 
@@ -1009,7 +1004,6 @@ static int hold(unsigned pressed) {
 
 /* ---- drawing -------------------------------------------------------------- */
 
-#if TITLE_USE_GL
 static struct { GLuint tex; int w; } s_glyphs[128], s_plain[128];
 static int U;                               /* pixels of the window to one of a letter */
 
@@ -1396,10 +1390,8 @@ static void draw_menu(int w, int h) {
     draw_help(help, X, vh - L->foot - (HELP_LINES - 1) * L->helpRow,
               vw - X - (s_playing ? L->beside * 3 / 5 : x));       /* the counters on the right are narrower */
 }
-#endif
 
 void port_title_draw(void) {
-#if TITLE_USE_GL
     static int loaded;
     int w, h;
     if (!(g_titleTouring || g_titlePaused) || !port_gpu_direct_begin(&w, &h)) return;
@@ -1412,50 +1404,33 @@ void port_title_draw(void) {
     if (s_fade > 0) shade(0, h, w, s_fade / 100.0f, s_fade / 100.0f);
     if (!(s_out && s_ask != TITLE_SCENE && s_fade >= 100)) draw_menu(w, h);
     port_gpu_direct_end();
-#endif
 }
 
 /* ---- pages of other mods --------------------------------------------------- */
 int port_title_page_begin(TitlePage *page) {
     if (!port_title_over_begin(page)) return 0;
-#if TITLE_USE_GL
     GLint window[4];
     glGetIntegerv(GL_VIEWPORT, window);
     shade(0, window[3], window[2], 0.45f, 0.75f);
-#endif
     return 1;
 }
 int port_title_over_begin(TitlePage *page) {
-#if TITLE_USE_GL
     int w, h;
     if (!port_gpu_direct_begin(&w, &h)) return 0;
     prepare_text(w, h);
     *page = (TitlePage){ w / U, h / U, L->x + L->cursor, L->row };
     return 1;
-#else
-    (void)page;
-    return 0;
-#endif
 }
 void port_title_page_text(int x, int line, const char *t, float light) {
-#if TITLE_USE_GL
     text(x, line, t, light);
-#endif
 }
 void port_title_page_note(int x, int line, const char *t, int width) {
-#if TITLE_USE_GL
     draw_help(t, x, line, width);
-#endif
 }
 int port_title_page_width(const char *t) {
-#if TITLE_USE_GL
     return text_width(t);
-#else
-    return 0;
-#endif
 }
 void port_title_page_ink(double x, double y, double unit, const char *t, unsigned rgb, float alpha) {
-#if TITLE_USE_GL
     glEnable(GL_TEXTURE_2D);
     glColor4f((rgb >> 16 & 255) / 255.0f, (rgb >> 8 & 255) / 255.0f, (rgb & 255) / 255.0f, alpha);
     for (; *t; t++) {
@@ -1477,12 +1452,9 @@ void port_title_page_ink(double x, double y, double unit, const char *t, unsigne
         }
         x += step_of(c, t[1] & 127) * unit;
     }
-#endif
 }
 void port_title_page_end(void) {
-#if TITLE_USE_GL
     port_gpu_direct_end();
-#endif
 }
 
 /* A custom game has ended: what the records say, and what comes next. */

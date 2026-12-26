@@ -1,5 +1,5 @@
-# The port's own C++ and that of the mods: written like src/cxx and translated in the same way, but
-# its definitions are ordinary ones, so they replace the game's.
+# The port's own C++ and that of the mods: written like src/cxx and translated in the same way.
+# What it has instead of the game's own is in REPLACED in ../patches.py.
 set(EXTRA_OUT_DIR ${CMAKE_CURRENT_BINARY_DIR}/translated)
 file(GLOB EXTRA_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cc)
 list(APPEND EXTRA_SOURCES ${MOD_GAME_SRC})

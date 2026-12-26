@@ -184,7 +184,7 @@ def main():
             sys.exit(f'no mod {", ".join(sorted(unknown))}')
         sets = {n: w for n, w in sets.items() if n in ('none', 'all', *only)}
     failed = 0
-    for name, wanted in sets.items():           # one by one: it writes port/decomp/_auto*.c
+    for name, wanted in sets.items():
         if (ok := configure(name, wanted, out, cc)) is not True:
             sys.exit(f'{name}: cannot configure\n{ok}')
     with ThreadPoolExecutor(2) as pool:

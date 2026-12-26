@@ -6,8 +6,7 @@
  *   1. asserts the 32-bit ABI the game structs/vtables/assets assume,
  *   2. neutralises the decomp's MIPS-specific matching artifacts
  *      (register pins, scheduling barriers) so the shared code parses on x86,
- *   3. turns INCLUDE_ASM into a no-op (the symbols are resolved from the
- *      generated weak stub TU, or from real functional-C bodies once written).
+ *   3. turns INCLUDE_ASM into a no-op.
  *
  * The MIPS byte-match build never defines TARGET_PC and never sees this file,
  * so `make check` is completely unaffected.  See port/README.md.
@@ -42,13 +41,8 @@
 
 /* --- 3. INCLUDE_ASM becomes a no-op on PC --------------------------------- */
 /* Defined here (before common.h / include_asm.h) so their #ifndef guards skip
- * the asm-emitting versions. Each shelved function's symbol is satisfied by a
- * weak stub in port/decomp/_autostubs.c, overridden as real bodies land. */
+ * the asm-emitting versions. A function that has nothing else is the linker's error. */
 #define INCLUDE_ASM(FOLDER, NAME)
 #define INCLUDE_RODATA(FOLDER, NAME)
-
-/* --- misc ----------------------------------------------------------------- */
-/* Trap for any HAL/game function that is still an unimplemented stub. */
-void port_stub(const char *fn);
 
 #endif /* PORT_CONFIG_H */
