@@ -481,6 +481,10 @@ def main():
     if sys.argv[3:]:
         paths = {n: p for n, p in paths.items() if n.endswith('.hh')}
         paths.update({os.path.basename(p): p for p in sys.argv[3:]})
+    else:
+        missing = {file for file, _, _ in patches.REPLACED} - set(paths)
+        if missing:
+            sys.exit(f'port/cxx/patches.py: REPLACED: there is no {", ".join(sorted(missing))}')
     names = sorted(paths)
     headers = include_order(src, [n for n in names if n.endswith('.hh')])
     shared, shared_methods, inside = {}, {}, {}
@@ -497,6 +501,8 @@ def main():
         text = read(path, names)
         try:
             needed = []
+            if paths[name] == os.path.join(src, name):
+                text = patches.leave_out(name, text, patches.REPLACED)
             for where, listed, wanted in changes:
                 changed = patches.apply(name, text, listed, where)
                 if changed != text:

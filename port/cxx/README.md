@@ -17,39 +17,48 @@ code uses, `support.cc` the few functions it needs.
 
 ## Which body is used
 
-C++ definitions are weak. A C function of the same name in `port/decomp` wins.
-Delete the C function to switch to the C++.
+There is one body of each function in the program. What the port has instead of the game's own is in the list
+`REPLACED` in `patches.py`, with the reason, and the translator leaves it out. These all stop the build:
+
+- a function in the list that the file does not have (the translator);
+- one that is in the program twice, because the list does not name it (the linker: `multiple definition`);
+- one that is called and nowhere in the program, C or C++, function or variable (`undefined reference`).
+
+A mod changes a function with its `patches.py` instead; inside one of the list that no longer fits, and stops too.
+Only names that the C library also has can go wrong silently: `tools/check_build.py` looks for those.
 
 `patches.py` lists the few lines of src/cxx that the port needs different. The
 translator puts them in, and stops if a line is no longer found.
 
 `extra/` has C++ that only the port has (`load_game.cc`: the page with the saved
 games). It is written against the headers in `src/cxx` and translated the same way,
-but its definitions are ordinary ones, so they win too. A new class there needs a
+and what it has in place of the game's functions is in `REPLACED` too. A new class there needs a
 vtable written out, and an `@symbol` line in a comment for each compiler name.
 
 ## Checks
 
 - `check_layout.py` (in breaking-the-mold, which has the old compiler): every class size and field offset, cc1plus against the host.
-- `check_functions.py BINARY`: functions whose name got lost and that link to
-  zeroed memory. Run it after renaming; the demos do not reach them all.
 - `compare_runs.py OLD NEW`: plays the demo of all 20 levels in two builds and
   compares RAM after each frame. Use the default 400 frames; crashes were missed
   at 40. Demos do not reach every function, bosses in particular.
-  The usual build will do, with `SDL_VIDEODRIVER=offscreen PORT_FAST=1`; `PORT_AUTOINPUT` gives both the same buttons.
+  `PORT_AUTOINPUT` gives both the same buttons.
+- `tools/trace_map.py BINARY > MAP`: with `PORT_TRACE_MAP=MAP` a memory dump (`port/spec/port_trace.c`) has the
+  PlayStation's pointers to functions and variables, to compare it with one from there.
 
 ## What still replaces C++
 
-Three functions, all in `port/spec/films.c`, and none in `port/decomp`:
+None of it is in `port/decomp`:
 
 | Function | Reason |
 |---|---|
 | `PlayMovieFromCD` | The original waits for the drive and the console's film decoder sector by sector. The port has its own decoder and reads ahead |
-| `PlayMovieFromBLBSectors`, `DisplayLoadingScreen` | They unpack with the same decoder, and wait in a loop of their own for time to pass; here SDL has to run meanwhile |
+| `PlayMovieFromBLBSectors`, `DisplayLoadingScreen` | They unpack with the same decoder, and wait in a loop of their own for time to pass; here SDL has to run meanwhile. With these three, `port/spec/films.c` is in place of the whole `movie.cc` |
+| `OptionsMenu`'s constructor, `PlayerState::LevelDone` | `extra/load_game.cc`: "Load game", and saving on the results screen |
+| `CdSeekWithRetry` | Left out: nothing calls it, and it needs the drive |
 
 What else is C in `port/decomp`:
 
-- `boot/`: what `patches.py` adds to `main()`; the static `GameState`, which the PlayStation's start-up code makes.
+- `boot/`: what `patches.py` adds to `main()`; the static `GameState`, which the PlayStation's start-up code makes, and a variable outside its program.
 - `layer/wide_layers.c`: the wide and zoomed view.
 - `blbacc/DecodeRLESpriteCore.c`, `mem/`: assembly in the original, and not in `src/cxx`.
-- `data/` and `_auto*.c`: generated tables, and memory for names that nothing defines.
+- `data/`: generated tables.
