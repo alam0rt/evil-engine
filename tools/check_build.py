@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Checks that need no copy of the game; the others are in README.md.
 
-    tools/check_build.py PORT [--release]
+    tools/check_build.py PORT [--release] [--symbols FILE]
 
 The small tests in C; and that the program starts, opens a window and says that there is no game,
 also where sound cannot be started; and that a crash is in the log file.
 --release: also that it needs only libraries every system has, and can use the
 usual ways to picture and sound.
+--symbols: where the names of its functions are, if PORT has none.
 """
+import argparse
 import ctypes
 import os
 import re
@@ -20,6 +22,8 @@ import tempfile
 import time
 import zipfile
 import zlib
+
+import crash_names
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FORMATS = 'mods/own-files/tests/formats_test.c'
@@ -94,7 +98,7 @@ def files_for_formats(tmp):
     return args + [f'{tmp}/tone.wav', 'any']
 
 
-def crash(port, tmp):
+def crash(port, symbols, tmp):
     """As a player starts it, and it waits for a disc: a crash is in the log file with the functions it was in, the
     program still ends by that signal, and the next start keeps the file."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(('PORT_', 'SKULLMONKEYS_')) and k not in ('DISPLAY', 'WAYLAND_DISPLAY')}
@@ -123,10 +127,12 @@ def crash(port, tmp):
         with open(f'{folder}/skullmonkeys.log') as f:
             text = f.read()
         entry = text[text.find('CRASH: '):]
-        places = re.findall(r'skullmonkeys\+(0x[0-9a-f]+)', entry)
-        names = subprocess.run(['addr2line', '-f', '-e', port, *places], capture_output=True, text=True).stdout.split('\n')[::2] if places else []
-        print(entry, *names)
-        if f'CRASH: signal {int(number)} ' not in entry or 'main' not in names or not entry.endswith('  end\n'):
+        try:
+            names = '\n'.join(crash_names.named(entry, symbols))
+        except ValueError as e:
+            return [f'crash: {e}']
+        print(names)
+        if f'CRASH: signal {int(number)} ' not in entry or ', build ' not in entry or not re.search(r'  main\b', names) or not entry.endswith('  end\n'):
             return ['crash: the log file does not say where it was']
         if tmp in text:
             return ['the log file has the home folder in it']
@@ -135,7 +141,12 @@ def crash(port, tmp):
 
 
 def main():
-    port, bad = os.path.abspath(sys.argv[1]), []
+    args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    args.add_argument('port', type=os.path.abspath)
+    args.add_argument('--release', action='store_true')
+    args.add_argument('--symbols', type=os.path.abspath)
+    args = args.parse_args()
+    port, bad = args.port, []
     with tempfile.TemporaryDirectory() as tmp:
         for test, include in TESTS.items():
             strict = ['-g', '-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all'] if test in (FORMATS, FILES) else []
@@ -168,12 +179,12 @@ def main():
         version = subprocess.run([port, '--version'], capture_output=True, text=True).stdout.strip()
         if not version or version == 'unknown':
             bad.append('no version')
-        bad += crash(port, tmp)
+        bad += crash(port, args.symbols or port, tmp)
     # What it has in common with the C library must not be seen by other libraries, see port/exports.map.
     listed = subprocess.run(['nm', '-D', '--defined-only', port], capture_output=True, text=True, check=True).stdout
     seen = {l.split()[-1].split('@')[0] for l in listed.splitlines()} - {'__bss_start', '_edata', '_end', '_IO_stdin_used'}
     bad += [f'other libraries can see {name}' for name in sorted(seen) if name[:2] != '__']
-    if '--release' in sys.argv:
+    if args.release:
         needs = set(re.findall(r'NEEDED.*\[(.*)\]', subprocess.run(['readelf', '-d', port], capture_output=True, text=True).stdout))
         print('needs', *sorted(needs))
         bad += [f'needs {lib}' for lib in sorted(needs - SYSTEM)]

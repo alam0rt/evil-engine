@@ -30,6 +30,8 @@ jobs:
   # Debian 12, so that the program also runs on systems that are some years old.
   linux:
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
     container:
       image: debian:12
       # Without this a 32-bit program cannot open a socket there, and waits for PulseAudio for ever.
@@ -43,22 +45,27 @@ jobs:
           path: build-sdl
           key: sdl-debian12-${{ hashFiles('tools/build_sdl.sh', 'tools/debian_packages.sh') }}
       - name: Build
-        run: make release VERSION=${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
-      - name: Check
-        run: python3 tools/check_build.py build-release/skullmonkeys --release
+        run: make release VERSION="$VERSION"
       - name: Pack
+        run: tools/pack_release.sh build-release/skullmonkeys dist
+      # What is in the package, and not what it was made from.
+      - name: Check
         run: |
-          mkdir -p dist/evil-engine
-          strip -o dist/evil-engine/skullmonkeys build-release/skullmonkeys
-          cp README.md dist/evil-engine/
-          tar czf dist/evil-engine-linux.tar.gz -C dist evil-engine
-          cd dist && sha256sum evil-engine-linux.tar.gz | tee SHA256SUMS
+          python3 tools/check_build.py dist/evil-engine/skullmonkeys --release --symbols dist/skullmonkeys.debug
+          [ "$(dist/evil-engine/skullmonkeys --version)" = "$VERSION" ]
       - uses: actions/upload-artifact@v7
         with:
           name: evil-engine-linux
           path: |
             dist/evil-engine-linux.tar.gz
             dist/SHA256SUMS
+          retention-days: 90
+      # Apart, so that nobody who only wants to play has to load them.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: evil-engine-linux-symbols
+          path: dist/skullmonkeys.debug
+          retention-days: 90
 
   # A tag makes a draft: it is published by hand, after somebody has played it.
   release:
@@ -70,9 +77,18 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: evil-engine-linux
+          pattern: evil-engine-linux*
           path: dist
-      - env:
+          merge-multiple: true
+      - name: Both are whole
+        run: cd dist && sha256sum -c SHA256SUMS
+      - name: Draft
+        env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --draft --prerelease --title "$TAG" --generate-notes
+          NOTES: |
+            To play, take `evil-engine-linux.tar.gz` and your own disc; README.md in it says how.
+            `skullmonkeys.debug` is only for finding out where a crash was.
+        run: |
+          gh release create "$TAG" dist/evil-engine-linux.tar.gz dist/skullmonkeys.debug dist/SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "$TAG" --notes "$NOTES" --generate-notes

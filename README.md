@@ -48,7 +48,7 @@ With Nix: `nix develop`, then
     make check-psx LAB=path/to/breaking-the-mold DISC=path/to/image    # which mods run on a PlayStation
 
 Without Nix it takes CMake, Ninja, Python 3.11, gcc with 32-bit support and a 32-bit SDL2;
-[debian_packages.sh](tools/debian_packages.sh) has the packages for Debian. GitHub only does the quick
+[debian_packages.sh](https://github.com/alam0rt/evil-engine/blob/main/tools/debian_packages.sh) has the packages for Debian. GitHub only does the quick
 checks and the release; what plays the game is run at home.
 
 ## Where the code comes from
