@@ -63,6 +63,17 @@ PATCHES = [
                     '    if (drawY + base < 0) xy[1] = drawY + (base - 0x8000);\n    else xy[1] = drawY + base;\n'
                     '    SetDrawOffset(&move[b], xy);\n    ::Queue(move[b]);\n}\n',
      '    xy[0] = drawX;\n    xy[1] = drawY;\n    SetDrawOffset(&move[b], xy);\n    ::Queue(move[b]);\n    port_view_repeat(this);\n}\n', 1),
+    # With the wide view BigGrid's packets are made anew in each frame (port/decomp/layer/wide_layers.c).
+    ('drawable.cc', 'void BigGrid::Queue() {\n', 'void BigGrid::Queue() {\n    if (port_view_wide_grid(this)) return;\n', 1),
+    ('drawable.cc', '    xy[0] = 0;\n    xy[1] = b << 8;\n    SetDrawOffset(&reset[b], xy);\n',
+     '    xy[0] = 0;\n    xy[1] = 0;\n    SetDrawOffset(&reset[b], xy);\n', 1),
+    ('drawable.cc', '    if (drawX < 0) xy[0] = drawX - 0x8000;\n    else xy[0] = drawX;\n'
+                    '    if (drawY + (b << 8) < 0) xy[1] = drawY + ((b << 8) - 0x8000);\n    else xy[1] = drawY + (b << 8);\n',
+     '    xy[0] = drawX;\n    xy[1] = drawY;\n', 1),
+    # A link has no length in its top byte here: it is a whole pointer. What it leads to does no harm.
+    ('drawable.cc', '                setlen(d, 0);\n', '', 1),
+    # Beside the layer it looked into the map all the same. A map that is not on the disc has nothing there.
+    ('drawable.cc', 'if (!*cell) skip = 1;', 'if (!skip && !*cell) skip = 1;', 1),
     # SmallGrid queues the rows or columns that are on the screen, and those that come round again a second
     # time. The wide view shows more of them, and the renderer makes the copies: all are queued here, once,
     # and the rest of the function is not reached.
