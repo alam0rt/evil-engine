@@ -94,6 +94,12 @@ static void event(const EvilEvent *e) {
 const EvilMod evil_my_mod = { .name = "my-mod", .event = event };
 ```
 
+## Files
+
+What a mod keeps for the player it writes with `safe_open` and `safe_close` (`port/include/port_files.h`), so that a
+full disk or a power failure does not cost the old file. They wait for the disk: not while something moves. Folders are
+made and listed with what is in there too.
+
 ## Instead of what is on the disc
 
 A mod that has something to put in the place of a part of a stage, a sprite or a sound lists a layer in

@@ -7,13 +7,13 @@
  * folders, and a raw one is preferred because its sound is complete.
  * ========================================================================== */
 #include <ctype.h>
-#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
 #include "disc.h"
+#include "port_files.h"
 #include "port_runtime.h"
 #include "library.h"
 
@@ -168,16 +168,16 @@ int disc_open(void) {
     }
     if (strrchr(blb, '/')) snprintf(beside, sizeof(beside), "%.*s", (int)(strrchr(blb, '/') - blb), blb);
     for (i = 0; i < sizeof(folders) / sizeof(folders[0]) && !disc_is_raw(); i++) {
-        DIR *d = folders[i][0] ? opendir(folders[i]) : NULL;
-        struct dirent *e;
+        Folder *d = folders[i][0] ? folder_open(folders[i]) : NULL;
+        const char *name;
         if (!d) continue;
-        while (!disc_is_raw() && (e = readdir(d)) != NULL) {
+        while (!disc_is_raw() && (name = folder_next(d)) != NULL) {
             char path[1400];
-            if (!is_image(e->d_name)) continue;
-            snprintf(path, sizeof(path), "%s/%s", folders[i], e->d_name);
+            if (!is_image(name)) continue;
+            snprintf(path, sizeof(path), "%s/%s", folders[i], name);
             if (!s_file || !disc_is_raw()) try_image(path);
         }
-        closedir(d);
+        folder_close(d);
     }
     if (!s_file) port_log("disc: no image of the disc found, so no films and no music (set SKULLMONKEYS_DISC)");
     return s_file != NULL;

@@ -9,12 +9,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
 #include "host_options.h"
 #include "library_store.h"
+#include "port_files.h"
 #include "port_runtime.h"
 #include "sha256.h"
 
@@ -32,14 +32,8 @@ void store_path(char *out, const char *hash, int receipt) {
     snprintf(out, STORE_PATH, "%s/%s%s%s", store_dir(), receipt ? "" : "objects/", hash, receipt ? ".txt" : "");
 }
 
-static int make_dir(const char *path) {
-#if defined(_WIN32)
-    return mkdir(path) == 0 || errno == EEXIST;
-#else
-    return mkdir(path, 0755) == 0 || errno == EEXIST;
-#endif
-}
-
+/* Not port_files.h: the name of a file is its checksum, which is only known afterwards. Nor does an import wait for
+ * the disk (fsync), 500 MB of it: the checksums show what a power failure has damaged. */
 static FILE *temporary(char *path) {
     int fd;
     FILE *f;
@@ -52,13 +46,6 @@ static FILE *temporary(char *path) {
         remove(path);
     }
     return f;
-}
-
-static int put_in_place(const char *from, const char *to) {
-#if defined(_WIN32)
-    remove(to);                         /* rename does not replace a file there */
-#endif
-    return rename(from, to) == 0;
 }
 
 /* ---- checksums -------------------------------------------------------------- */
@@ -94,9 +81,9 @@ static int matches(const Asset *a) {
 
 int store_has(const Asset *a) {
     char path[STORE_PATH];
-    struct stat s;
+    FileLook now;
     store_path(path, a->hash, 0);
-    return stat(path, &s) == 0 && (unsigned long long)s.st_size == a->count * a->stride;
+    return file_look(path, &now) != FILE_NONE && now.size == a->count * a->stride;
 }
 
 int store_verify(const Receipt *r) {
@@ -173,7 +160,7 @@ static int publish(const Receipt *r, const char *cue, const char *cue_hash) {
          fseek(f, end, SEEK_SET) == 0 && fprintf(f, "Receipt SHA-256: %s\n", hash) > 0;
     if (fclose(f)) ok = 0;
     store_path(path, v->sha256, 1);
-    if (ok && put_in_place(tmp, path)) return 1;
+    if (ok && file_replace(tmp, path)) return 1;
     remove(tmp);
     return 0;
 }
@@ -302,7 +289,7 @@ static int extract(Import *s, Asset *a) {
         sha256_end(&s->object, a->hash);
         store_path(path, a->hash, 0);
         /* One that is there already is read, not trusted: importing again repairs. */
-        if (!matches(a)) ok = put_in_place(tmp, path);
+        if (!matches(a)) ok = file_replace(tmp, path);
     }
     remove(tmp);
     return ok;
@@ -388,7 +375,7 @@ GameCheck store_import(const char *path, const char *cue, Receipt *r) {
     }
     v->playable = check == GAME_GOOD;
     store_path(place, "", 0);
-    if (!make_dir(store_dir()) || !make_dir(place) || !unpack(f, r, image.stride)) check = GAME_IMPORT_FAILED;
+    if (!folder_make(place) || !unpack(f, r, image.stride)) check = GAME_IMPORT_FAILED;
     fclose(f);
     if (check == GAME_IMPORT_FAILED) {
         port_log("library: cannot import %s: %s", path, strerror(errno));
@@ -401,7 +388,10 @@ GameCheck store_import(const char *path, const char *cue, Receipt *r) {
     /* Dropping the .bin again must not lose what the receipt says of its .cue. */
     prior = malloc(sizeof(*prior));
     if (!cue && prior && store_load(v->sha256, prior)) *r = *prior;
-    else if (!publish(r, cue, cue_hash)) check = GAME_IMPORT_FAILED;
+    else if (!publish(r, cue, cue_hash)) {
+        port_log("library: cannot write the receipt of %s: %s", path, strerror(errno));
+        check = GAME_IMPORT_FAILED;
+    }
     free(prior);
     return check;
 }

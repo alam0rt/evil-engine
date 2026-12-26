@@ -8,7 +8,6 @@
  * again, its pixels are simply written over: wherever the game is, also in the middle of unpacking,
  * what it reads fits.
  * ========================================================================== */
-#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +17,7 @@
 #include "evil.h"
 #include "formats.h"
 #include "own_files.h"
+#include "port_files.h"
 #include "port_runtime.h"
 
 enum { LIST = 12, FRAME = 36, PNG_BYTES = 16 << 20 };
@@ -54,17 +54,17 @@ static int frame_of(const char *name) {
 }
 
 static unsigned stamp_of(const char *folder) {
-    DIR *d = opendir(folder);
-    struct dirent *e;
+    Folder *d = folder_open(folder);
+    const char *name;
     unsigned sum = 1;
     char path[1500];
     if (!d) return 0;
-    while ((e = readdir(d))) {
-        if (frame_of(e->d_name) < 0) continue;
-        snprintf(path, sizeof(path), "%s/%s", folder, e->d_name);
-        sum += own_stamp(path) * 31u + crc32_of((const U8 *)e->d_name, strlen(e->d_name));
+    while ((name = folder_next(d))) {
+        if (frame_of(name) < 0) continue;
+        snprintf(path, sizeof(path), "%s/%s", folder, name);
+        sum += own_stamp(path) * 31u + crc32_of((const U8 *)name, strlen(name));
     }
-    closedir(d);
+    folder_close(d);
     return sum;
 }
 
@@ -73,8 +73,8 @@ static void fill(Own *o) {
     U16 *want = malloc((o->total + 1) * sizeof(U16)), palette[256];
     U8 *numbers = malloc(o->total + 1), *own = calloc((size_t)o->frames, 1), fixed[256] = { 0 };
     size_t *start = malloc((size_t)(o->frames + 1) * sizeof(size_t));
-    DIR *d = opendir(o->folder);
-    struct dirent *e;
+    Folder *d = folder_open(o->folder);
+    const char *name;
     char path[1500], why[WHY];
     size_t i, at;
     int k, lost;
@@ -86,13 +86,13 @@ static void fill(Own *o) {
         if (k < o->frames) at += (size_t)(wide(o->table + k * FRAME) * high(o->table + k * FRAME));
     }
     for (i = 0; i < o->total; i++) want[i] = palette[o->was[i]];
-    while (d && (e = readdir(d))) {
+    while (d && (name = folder_next(d))) {
         size_t size;
         U8 *data, *image;
         int w, h;
-        k = frame_of(e->d_name);
+        k = frame_of(name);
         if (k < 0) continue;
-        snprintf(path, sizeof(path), "%s/%s", o->folder, e->d_name);
+        snprintf(path, sizeof(path), "%s/%s", o->folder, name);
         if (k >= o->frames) {
             snprintf(why, sizeof(why), "there are only frames 0 to %d", o->frames - 1);
             own_say(path, why);
@@ -122,7 +122,7 @@ static void fill(Own *o) {
     }
     memcpy(o->file + o->paletteAt, palette, sizeof(palette));
 out:
-    if (d) closedir(d);
+    folder_close(d);
     free(want);
     free(numbers);
     free(own);

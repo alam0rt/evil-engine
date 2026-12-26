@@ -3,11 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/stat.h>
-#ifdef _WIN32
-#include <direct.h>
-#define mkdir(path, mode) _mkdir(path)
-#endif
 
 #include "disc_assets.h"
 #include "evil.h"
@@ -15,6 +10,7 @@
 #include "library.h"
 #include "native_art.h"
 #include "own_files.h"
+#include "port_files.h"
 #include "port_runtime.h"
 
 U8 *own_tiles_sheet(const char *id, int stage, int *w, int *h, unsigned *mark);
@@ -52,7 +48,7 @@ static void sprites(const U8 *block) {
         int k, w, h;
         if (again(id) || !evil_sprite_open(list + get32(list + 4 + i * 12 + 8), id, &p)) continue;
         name_of(folder, sizeof(folder), "sprites", id);
-        mkdir(folder, 0755);
+        folder_make(folder);
         for (k = 0; k < p.frames; k++) {
             U8 *image;
             evil_frame_size(p.table, k, &w, &h);
@@ -105,10 +101,9 @@ int own_export(const char *to, const char *from) {
     header = art_read_source(g_ownRelease, 0, 2);
     if (!header || !to || !*to) return 0;
     snprintf(s_to, sizeof(s_to), "%s", to);
-    mkdir(s_to, 0755);
     for (i = 0; i < 3; i++) {
         snprintf(path, sizeof(path), "%s/%s", s_to, k_kinds[i]);
-        mkdir(path, 0755);
+        folder_make(path);
     }
     s_done = malloc(MOST * sizeof(unsigned));
     if (!s_done) return 0;
