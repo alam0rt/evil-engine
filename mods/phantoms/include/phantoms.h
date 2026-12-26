@@ -24,6 +24,7 @@ typedef struct Mark {
     int level, stage, own;                  /* own: made here, not by a friend */
     int message;                            /* 0 = a death */
     Message says;
+    char made[40];                          /* the version of the program that made it; empty = not known */
     int x, y;                               /* the stain: where he last stood before he died */
     ReplayLook *looks;                      /* a message has one */
     int count;
