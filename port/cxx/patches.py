@@ -5,8 +5,21 @@ patches.py (see mods/README.md). Each entry is (file, old text, new text, how of
 the old text occurs); translate.py stops if a count is wrong, so an edit in
 src/cxx cannot silently undo a change.
 """
-HEADERS = ['view.h', 'port_saves.h', 'port_hal.h']
+HEADERS = ['view.h', 'port_saves.h', 'port_hal.h', 'port_hooks.h']
 PATCHES = [
+    # main() in two parts, before its loop and once through it: the port has its own work between two steps
+    # (port/spec/port_boot.c). The host does not make the static objects of the PlayStation's program.
+    ('main.cc', 'int main() {\n', 'extern "C" void port_game_boot_init() {\n', 1),
+    ('main.cc', '    PadInit(0);\n', '    port_boot_globals();\n    PadInit(0);\n', 1),
+    ('main.cc', '    g_pPlayerState->Reset();\n', '    g_pPlayerState->Reset();\n    port_boot_level();\n', 1),
+    ('main.cc', '    u8 skip = 0;\n', '', 1),
+    ('main.cc', '    for (;;) {\n        TickCDStreamBuffer();\n        if (!skip) {\n',
+     '}\nextern "C" void port_game_boot_frame() {\n    {\n        TickCDStreamBuffer();\n'
+     '        if (g_portHooks.frame) g_portHooks.frame();\n        {\n', 1),
+    ('main.cc', '        RunMode(g_pGameState);\n', '        RunMode(g_pGameState);\n        port_trace_step(g_pGameState);\n', 1),
+    ('main.cc', '        skip = 0;\n', '', 1),
+    # The debug menu has room for 30 levels and films, and the disc has 39. Only the levels are listed here.
+    ('main.cc', '        g_DebugMenuItemNames[g_TotalMenuItems] = data->MovieId(i);\n', '', 1),
     # The layers tell the port how they repeat; see port_view_note_layer. Without it the renderer
     # leaves out the copies of those that do.
     ('world.cc', 'l->SetScrollX(def->scrollX);',

@@ -71,9 +71,12 @@ unsigned port_spu_memory_sum(void);
 unsigned port_rand_seed(void);
 
 /* ---- game_boot.c (port/decomp/boot) -------------------------------------- */
-void port_game_boot_init(void);          /* converted main() boot prologue      */
-void port_game_boot_frame(void);         /* one converted main() frame iteration */
-void port_demo_prestart(void *gs);       /* PORT_DEMO; for cxx/patches.py       */
+void port_game_boot_init(void);          /* the game's main() up to its loop    */
+void port_game_boot_frame(void);         /* and once through that; cxx/patches.py */
+void port_boot_globals(void);            /* these four are for cxx/patches.py   */
+void port_boot_level(void);              /* PORT_LEVEL, PORT_STAGE              */
+void port_trace_step(void *gs);          /* PORT_TRACE_GS, PORT_TRACE_PLAYER    */
+void port_demo_prestart(void *gs);       /* PORT_DEMO                           */
 
 #ifdef __cplusplus
 }
