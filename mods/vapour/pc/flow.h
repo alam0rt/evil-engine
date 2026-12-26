@@ -46,6 +46,7 @@ typedef struct FlowStep {
     const FlowFire *fires;
     int   fireCount;
     float lift;                         /* hot air gets faster by that much         */
+    float hang;                         /* and air with soot slower, once it is cool */
     float cool, thin;                   /* what stays of heat and of soot           */
 } FlowStep;
 

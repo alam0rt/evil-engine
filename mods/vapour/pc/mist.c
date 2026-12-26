@@ -175,7 +175,8 @@ static void near_by(const VapourField *f, FlowStep *s, FlowPush *push) {
         s->fireCount = f->place->fires ? stoke(f, fires) : 0;
         s->lift = 0.16f / spacing;
         s->cool = 0.955f;
-        s->thin = 0.965f;
+        s->thin = 0.987f;
+        s->hang = 0.09f;
         flow_step(s);
         mist.fumes.changed = 1;
     }

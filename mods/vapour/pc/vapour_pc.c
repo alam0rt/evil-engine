@@ -79,8 +79,8 @@ static const char k_mist[] =
     "  gl_FragColor = vec4(vapour(p, uLight.w, uLight.rgb, air) * min(1.0 + air.z, 1.0), 1.0);\n"
     "}\n";
 
-/* Hot air bends the light that goes through it, by how much its heat changes from here to there. Smoke is dark, in
- * whole pixels of the game, and stays with the level. */
+/* Hot air bends the light that goes through it, by how much its heat changes from here to there. Smoke covers
+ * what is behind it, in whole pixels of the game, and stays with the level; fire below it lights it. */
 static const char k_haze[] =
     "#version 120\n"
     "uniform sampler2D uScene, uFumes;\n"
@@ -99,7 +99,8 @@ static const char k_haze[] =
     "  vec2 at = gl_TexCoord[0].xy, uv = gl_TexCoord[0].zw, one = 1.0/uTint.xy;\n"
     "  vec2 level = at + uFrom.xy;\n"
     "  vec2 dot = floor(level) + 0.5;\n"
-    "  vec2 there = texture2D(uFumes, uv + (dot-level)/uTint.z*one).xy;\n"
+    "  vec2 low = uv + (dot-level)/uTint.z*one;\n"
+    "  vec2 there = texture2D(uFumes, low).xy;\n"
     "  float heat = texture2D(uFumes, uv).x;\n"
     "  if (heat < 0.01 && there.y < 0.02) discard;\n"
     "  vec2 slope = vec2(texture2D(uFumes, uv+vec2(one.x,0)).x - texture2D(uFumes, uv-vec2(one.x,0)).x,\n"
@@ -110,10 +111,19 @@ static const char k_haze[] =
     "  bend = clamp(bend, -4.0, 4.0);\n"
     "  vec2 from = (at + uShown.xy + bend) / uShown.zw;\n"
     "  vec3 seen = texture2D(uScene, vec2(from.x, 1.0-from.y)).rgb;\n"
-    "  float wisp = 0.62*cloud(dot*0.085+vec2(0,t*0.085)) + 0.38*cloud(dot*0.21+vec2(3,t*0.17));\n"
-    "  float thick = there.y * smoothstep(0.18, 0.75, wisp + there.y*0.35);\n"
-    "  vec3 colour = mix(vec3(0.150,0.138,0.140), vec3(0.42,0.20,0.08), min(there.x*there.x,1.0)*0.6);\n"
-    "  gl_FragColor = vec4(mix(seen, colour, clamp(thick*1.15, 0.0, 0.8)), 1.0);\n"
+    "  vec2 q = dot*0.060 + vec2(0, t*0.05);\n"
+    "  q += 0.55*vec2(cloud(q*1.7+vec2(t*0.012,0)), cloud(q*1.7+vec2(5.2,t*0.015)));\n"        /* curls in curls */
+    "  float puff = 0.55*cloud(q) + 0.30*cloud(q*2.3+3.1) + 0.15*cloud(q*4.9);\n"
+    "  float above = 0.55*cloud(q-vec2(0,0.35)) + 0.30*cloud((q-vec2(0,0.35))*2.3+3.1) + 0.15*cloud(q*4.9);\n"
+    "  float cover = 1.0 - exp(-3.2*there.y*(0.12 + 1.9*smoothstep(0.30, 0.72, puff)));\n"
+    "  float glow = 0.0, shape = clamp(0.5 + 2.2*(puff - above), 0.0, 1.0);\n"                                /* the flame is below it */
+    "  glow += 0.30*texture2D(uFumes, low + vec2(0,6)/uTint.z*one).x;\n"
+    "  glow += 0.28*texture2D(uFumes, low + vec2(0,16)/uTint.z*one).x;\n"
+    "  glow += 0.24*texture2D(uFumes, low + vec2(0,30)/uTint.z*one).x;\n"
+    "  glow += 0.18*texture2D(uFumes, low + vec2(0,48)/uTint.z*one).x;\n"
+    "  vec3 colour = mix(vec3(0.19,0.20,0.23), vec3(0.31,0.265,0.235), smoothstep(0.0,0.12,glow)) * (0.6 + 0.8*shape);\n"
+    "  colour += vec3(0.50,0.17,0.03) * smoothstep(0.12,0.85,glow) * (1.25 - 0.8*shape);\n"
+    "  gl_FragColor = vec4(mix(seen, colour, cover*0.80), 1.0);\n"
     "}\n";
 
 static void haze(const VapourField *f, const Mist *mist, void *ot, int buffer) {
@@ -137,9 +147,11 @@ static void haze(const VapourField *f, const Mist *mist, void *ot, int buffer) {
 static VapourField as_set(const VapourField *source) {
     VapourField field = *source;
     int i;
-    field.r = source->r * s_light / 100;
-    field.g = source->g * s_light / 100;
-    field.b = source->b * s_light / 100;
+    /* That was set for Soar Head. A place among the walls has its own strength. */
+    int light = source->place->among ? 100 : s_light;
+    field.r = source->r * light / 100;
+    field.g = source->g * light / 100;
+    field.b = source->b * light / 100;
     field.count = 0;
     for (i = 0; i < source->count; i++) {
         Puff p = source->puffs[i];

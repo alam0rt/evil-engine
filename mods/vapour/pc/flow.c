@@ -229,7 +229,7 @@ static void burn(const FlowFire *f) {
         if (down < 0.15f) w *= down / 0.15f;
         if (heat[i] < f->heat * w) heat[i] = f->heat * w;
         if (nextY[i] > -f->up) nextY[i] += (-f->up - nextY[i]) * w * 0.5f;
-        if (down < 0.4f) soot[i] += (1 - soot[i]) * f->soot * w;
+        if (down < 0.5f) soot[i] += (1 - soot[i]) * f->soot * w * (1 - 2 * down);
     }
 }
 
@@ -247,6 +247,11 @@ static void fires(const FlowStep *s) {
         float *out = fumes + (y * W + x) * 4;
         i = at(x, y);
         nextY[i] -= heat[i] * s->lift;
+        if (soot[i] > 0) {              /* a plume mixes with the still air: once it is cool it hangs there */
+            float slow = 1 - s->hang * fminf(soot[i] * 5, 1) * (1 - fminf(heat[i] * 2, 1));
+            nextX[i] *= slow;
+            nextY[i] *= slow;
+        }
         out[0] = heat[i];
         out[1] = soot[i];
         if (heat[i] + soot[i] < 0.01f) continue;
