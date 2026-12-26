@@ -46,6 +46,10 @@ PATCHES = [
     ('level_data.cc', '    if (header->stepKind[step] == STEP_CREDITS) {\n', '    if (step < header->stepCount && header->stepKind[step] == STEP_CREDITS) {\n', 1),
     # A platform that follows a path, in a stage without any.
     ('clayball.cc', 'Point *path, s16 count, s16 ticks) {\n', 'Point *path, s16 count, s16 ticks) {\n    if (count <= 0) { out->x = 0; out->y = 0; return; }\n', 1),
+    # What the old compiler let pass, and Clang does not: void * without a cast.
+    ('gamestate.cc', 'UploadAudioToSPU(level->Sounds(), level->SoundPalette(),', 'UploadAudioToSPU((u32 *)level->Sounds(), (u16 *)level->SoundPalette(),', 1),
+    ('level_data.cc', 'AssetList *list = primary;', 'AssetList *list = (AssetList *)primary;', 1),
+    ('world.cc', 'u32 n = level.MovingTile(i) - 1;', 'u32 n = (u32)level.MovingTile(i) - 1;', 1),
 ]
 
 

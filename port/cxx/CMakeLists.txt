@@ -40,4 +40,4 @@ set_target_properties(game_cxx PROPERTIES CXX_STANDARD 14 CXX_EXTENSIONS ON)
 # the end of its destructor, such as the final vtable pointer.
 target_compile_options(game_cxx PRIVATE
     -fno-lifetime-dse
-    -fpermissive -w -fno-threadsafe-statics -fno-toplevel-reorder)
+    -w -fno-threadsafe-statics $<$<CXX_COMPILER_ID:GNU>:-fpermissive -fno-toplevel-reorder>)

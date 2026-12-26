@@ -94,7 +94,7 @@ add_compile_options(
     $<$<COMPILE_LANGUAGE:C>:-Wno-incompatible-pointer-types>
     $<$<COMPILE_LANGUAGE:C>:-Wno-int-conversion>
     $<$<COMPILE_LANGUAGE:C>:-Wno-implicit-function-declaration>
-    $<$<COMPILE_LANGUAGE:C>:-Wno-builtin-declaration-mismatch>
+    $<$<COMPILE_LANG_AND_ID:C,GNU>:-Wno-builtin-declaration-mismatch>
     $<$<COMPILE_LANGUAGE:C>:-Wno-implicit-int>
     $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>   # no C++ runtime is linked
     $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>

@@ -1,7 +1,7 @@
 /* =============================================================================
  * psyq_pc.h  --  PC reimplementation of the PSY-Q SDK type/prototype surface
  * =============================================================================
- * The shared game headers (via common.h's __has_include) and src/*.c expect the
+ * The shared game headers (via common.h's __has_include) and the game's C expect the
  * PSY-Q library headers (LIBGPU/LIBGTE/LIBSPU/LIBCD/LIBETC/LIBPAD/LIBAPI). Those
  * proprietary headers are not committed. This single header reconstructs the
  * subset the codebase touches, with the ORIGINAL 32-bit layouts (the port is
@@ -11,7 +11,7 @@
  * The thin LIB*.H files next to this one just `#include "psyq_pc.h"` so the
  * __has_include probes in include/common.h succeed.
  *
- * Prototypes here are implemented by the SPEC/HAL layer in port/spec/*.c
+ * Prototypes here are implemented by the SPEC/HAL layer in port/spec
  * (gpu_gl.c, gte.c, spu_sdl.c, cd_files.c, pad_sdl.c, bios.c).
  * ========================================================================== */
 #ifndef PSYQ_PC_H
@@ -132,7 +132,7 @@ typedef struct { u_long voice; u_long mask; short volume; short volmode;
  * hard "conflicting types" error.
  *
  * So we expose only the TYPES above (which the shared game headers need), and
- * let each TU's own extern stand. The SPEC/HAL layer (port/spec/*.c) provides
+ * let each TU's own extern stand. The SPEC/HAL layer (port/spec) provides
  * the strong DEFINITIONS. Because the port is 32-bit, every HAL return is 4
  * bytes (int / long / pointer are interchangeable in cdecl), so a caller that
  * saw an implicit-int or a slightly-different local decl is still ABI-correct.

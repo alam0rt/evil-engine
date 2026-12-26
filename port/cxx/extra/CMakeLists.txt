@@ -23,4 +23,4 @@ target_include_directories(game_cxx_extra BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_
 set_target_properties(game_cxx_extra PROPERTIES CXX_STANDARD 14 CXX_EXTENSIONS ON)
 target_compile_options(game_cxx_extra PRIVATE     # as for the game's own files
     -fno-lifetime-dse
-    -fpermissive -w -fno-threadsafe-statics -fno-toplevel-reorder)
+    -w -fno-threadsafe-statics $<$<CXX_COMPILER_ID:GNU>:-fpermissive -fno-toplevel-reorder>)
