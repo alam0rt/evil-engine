@@ -44,6 +44,25 @@ PATCHES = [
                     '        if ((s32)(drawY + down) < 0) { s32 to = down - 0x8000; at.y = drawY + to; }\n'
                     '        else at.y = drawY + down;\n',
      '        at.x = drawX;\n        at.y = drawY;\n', 1),
+    # The layers: the same two changes. Whether one is in the picture goes by the wide and zoomed view, and
+    # the renderer draws the copies of those that repeat (port_view_repeat).
+    ('drawable.cc', 'void MidGrid::Draw() {\n'
+                    '    if (!wrapX) {\n'
+                    '        if (-drawX >> 4 >= area.l + area.r) return;\n'
+                    '        if (-drawX + SCREEN->w - 1 >> 4 < area.l) return;\n'
+                    '    }\n'
+                    '    if (!wrapY) {\n'
+                    '        if (-drawY >> 4 >= area.t + area.b) return;\n'
+                    '        if (-drawY + SCREEN->h - 1 >> 4 < area.t) return;\n'
+                    '    }\n'
+                    '    u8 b = Buffer();\n    u16 xy[2];\n    xy[0] = 0;\n    s32 top = b << 8;\n    xy[1] = top;\n',
+     'void MidGrid::Draw() {\n'
+     '    if (port_view_layer_out(this, area.l, area.r, area.t, area.b, wrapX, wrapY)) return;\n'
+     '    u8 b = Buffer();\n    u16 xy[2];\n    xy[0] = 0;\n    xy[1] = 0;\n', 1),
+    ('drawable.cc', '    if (drawX < 0) xy[0] = drawX - 0x8000;\n    else xy[0] = drawX;\n    s32 base = b << 8;\n'
+                    '    if (drawY + base < 0) xy[1] = drawY + (base - 0x8000);\n    else xy[1] = drawY + base;\n'
+                    '    SetDrawOffset(&move[b], xy);\n    ::Queue(move[b]);\n}\n',
+     '    xy[0] = drawX;\n    xy[1] = drawY;\n    SetDrawOffset(&move[b], xy);\n    ::Queue(move[b]);\n    port_view_repeat(this);\n}\n', 1),
     # Glenn Yntis standing idle: a result that nothing sets. On a PlayStation it is what register t0
     # holds, and all that send events call the handler through t0: its own address, so never 0. So
     # he takes no notice of anything but shots.
