@@ -2,7 +2,6 @@
 #include "gpu_parts.h"
 #include "view.h"
 
-#if defined(PORT_HAVE_SDL2)
 enum { ADDED = 1 << 5, PER_PIXEL = 2 };
 
 static void sheet(const GpuPlace *at, const LightPacket *p) {
@@ -115,7 +114,3 @@ static void dots_draw(const OwnPacket *own) {
 
 void SetLightField(LightPacket *p) { SetOwn(&p->own, light_draw); }
 void SetDots(DotPacket *p) { SetOwn(&p->own, dots_draw); }
-#else
-void SetLightField(LightPacket *p) { SetOwn(&p->own, NULL); }
-void SetDots(DotPacket *p) { SetOwn(&p->own, NULL); }
-#endif

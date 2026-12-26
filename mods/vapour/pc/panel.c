@@ -101,7 +101,6 @@ int panel_key(int sym) {
     return 1;
 }
 
-#if defined(PORT_HAVE_SDL2)
 static void box(float x, float y, float w, float h) {
     glVertex2f(x, y);
     glVertex2f(x + w, y);
@@ -198,6 +197,3 @@ void panel_draw(void) {
     }
     port_gpu_direct_end();
 }
-#else
-void panel_draw(void) { }
-#endif
