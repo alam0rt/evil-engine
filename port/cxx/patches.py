@@ -20,6 +20,8 @@ PATCHES = [
     # the picture, and a sprite that the level does not have.
     ('effects.cc', '    Entity::Place();\n    s16 sx, sy;\n    if (def->backParallaxX', '    Entity::Place();\n    if (!def) return;\n    s16 sx, sy;\n    if (def->backParallaxX', 1),
     ('entity.cc', '    if (!pixels) return;\n    if (!drawAlways && IsOffScreen()) return;', '    if (!pixels || !sprite.frames) return;\n    if (!drawAlways && IsOffScreen()) return;', 1),
+    # The same when its picture changes. One whose pictures are all in video memory has none then.
+    ('entity.cc', 'void Entity::LoadFrame() {\n    Frame *f;\n', 'void Entity::LoadFrame() {\n    if (sharedPixels ? !frames.Count() : !sprite.frames) return;\n    Frame *f;\n', 1),
     # The PlayStation draws in two halves of its memory in turn, 256 lines apart, and these put the
     # origin back to theirs. Here there is one picture: all that is drawn after it was that much too
     # low in every second step. The layers and the water have port/decomp for it.
