@@ -1,22 +1,24 @@
-"""Collect visible sprite motion during placement. Queue the mist behind the platforms."""
+"""Where a place with vapour starts, what moves in it, and where it is drawn, see include/vapour.h."""
 HEADERS = ['vapour.h']
 PATCHES = [
-    ('world.cc', '            AddLayer(l);', '            AddLayer(l);\n            if (i < 2) vapour_clouds[i] = l->grid;', 3),
+    ('world.cc', 'void World::MakeLayers() {\n', 'void World::MakeLayers() {\n    vapour_stage(level.Level(), level.Stage());\n', 1),
+    ('world.cc', '            AddLayer(l);', '            AddLayer(l);\n            vapour_layer(i, l->grid);', 3),
     ('world.cc', 'void World::PlaceEntities() {',
      'void World::PlaceEntities() {\n    vapour_begin(this);', 1),
     ('entity.cc', '    if (sharedPixels) {',
      '    if (vapour_collect && ctx->visible) vapour_sprite(this);\n    if (sharedPixels) {', 1),
     ('world.cc', 'void World::Render() {',
-     'void World::Render() {\n    int mist = vapour_depth(this), hideClouds = mist;', 1),
+     'void World::Render() {\n    int vapour = vapour_depth(this);', 1),
     # Keep the original grids up to date, including their tile packet caches.
-    # Only unlink the two cloud strips from this picture.
+    # Only unlink those that this place hides from this picture.
     ('world.cc', 'l->item->Draw();', '''{
-        if (mist && l->item->z <= mist) { vapour_draw(); mist = 0; }
-        if (hideClouds && (l->item == vapour_clouds[0] || l->item == vapour_clouds[1])) {
+        if (vapour && l->item->z <= vapour) { vapour_draw(); vapour = 0; }
+        if (vapour_hides(l->item)) {
             u32 *ot = SCREEN->frame->ot;
             u32 head = *ot;
             l->item->Draw();
             *ot = head;
         } else l->item->Draw();
     }''', 1),
+    ('world.cc', '}\n/* Something asks to be taken out:', '    if (vapour) vapour_draw();      /* nothing was behind it */\n}\n/* Something asks to be taken out:', 1),
 ]

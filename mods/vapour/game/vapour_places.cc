@@ -1,0 +1,21 @@
+#include "asset_names.hh"
+#include "vapour.h"
+
+#define COUNT(list) (sizeof(list) / sizeof(list[0]))
+
+static const VapourCue soarHead[] = {
+    /* The yellow bird brings its wings down on 3..5 of 10. */
+    { SPR_OBJECT_FLIGHTY_BIRD_FLY, 4, 12, 0 },
+    /* The chute opens wide on 3, then settles. While gliding the
+     * wings stay spread and the body leaves a steady wake. */
+    { SPR_KLAY_FLIGHTY_CHUTE_OPEN, 4, 18, 20 },
+    { SPR_SMALL_BIRD_FLY_01, VAPOUR_DROPS, 6, 0 },
+    { SPR_OBJECT_BALL_COLLECT_ONE, VAPOUR_CALM, 0, 0 },
+    { SPR_FX_PICKUP_SPARKLE, VAPOUR_CALM, 0, 0 },
+};
+
+extern "C" const VapourPlace vapour_places[] = {
+    /* level, stage, tint, depth, layers to hide, cues */
+    { 18, 1, 46, 58, 66, 800, 1 | 2, soarHead, COUNT(soarHead) },   /* Soar Head: its two strips of clouds */
+};
+extern "C" const int vapour_placeCount = COUNT(vapour_places);

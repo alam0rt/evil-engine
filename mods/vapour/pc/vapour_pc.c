@@ -4,7 +4,7 @@
 #include <SDL2/SDL.h>
 #include "port_runtime.h"
 #include "evil.h"
-#include "flow.h"
+#include "mist.h"
 
 extern void AddPrim(void *ot, void *p);
 static int s_on = 1, s_psx, s_forced = -2;
@@ -16,6 +16,13 @@ int vapour_wanted(void) {
         s_forced = test ? atoi(test) : -1;
     }
     return !evil_classic() && (s_forced >= 0 ? s_forced : !evil_test_plain() && s_on);
+}
+
+/* To try it anywhere: PORT_VAPOUR_EVERYWHERE=1. It is laid over the stage and hides nothing. */
+const VapourPlace *vapour_elsewhere(void) {
+    static const VapourPlace row = { .r = 46, .g = 58, .b = 66, .depth = 800 };
+    const char *test = getenv("PORT_VAPOUR_EVERYWHERE");
+    return test && atoi(test) ? &row : 0;
 }
 
 /* A wave focuses light along its direction d. The area of a small patch
@@ -89,7 +96,7 @@ void vapour_render(const VapourField *source, void *ot, int buffer) {
     LightPacket *p = &packets[buffer];
     SetLightField(p);
     p->shader = &shader;
-    p->flow = vapour_flow(f, &p->cell);
+    p->flow = mist_flow(f, &p->cell);
     p->x = f->x / 8.0f;
     p->y = f->y / 8.0f;
     p->time = f->time * 0.012f;
@@ -103,7 +110,7 @@ static void style_text(char *out, unsigned size) {
     snprintf(out, size, "%s", s_psx ? "PSX" : "PC");
 }
 static void grid_text(char *out, unsigned size) {
-    int w = 64 << vapour_settings.resolution;
+    int w = 64 << mist_settings.resolution;
     snprintf(out, size, "%dX%d", w, w / 2);
 }
 
@@ -120,13 +127,13 @@ static const PortSetting k_settings[] = {
       SETTING_PICTURE, "MIST WAKE %", "HOW MUCH MOVING SPRITES STIR THE MIST", .step = 10, .locked = evil_classic },
     { "mist_flap", &s_flap, 0, 200, "wingbeat strength in percent",
       SETTING_PICTURE, "WING PUSH %", "HOW HARD WINGS PUSH THE MIST DOWN", .step = 10, .locked = evil_classic },
-    { "mist_grid", &vapour_settings.resolution, 0, 2, "PC simulation grid: 0 = 64x32, 1 = 128x64, 2 = 256x128",
+    { "mist_grid", &mist_settings.resolution, 0, 2, "PC simulation grid: 0 = 64x32, 1 = 128x64, 2 = 256x128",
       SETTING_PICTURE, "PC MIST GRID", "MORE CELLS KEEP FINER DETAILS AND TAKE MORE TIME", .text = grid_text, .locked = evil_classic },
-    { "mist_curl", &vapour_settings.curl, 0, 30, "PC curl strength in hundredths",
+    { "mist_curl", &mist_settings.curl, 0, 30, "PC curl strength in hundredths",
       SETTING_PICTURE, "PC MIST CURL", "HOW STRONGLY THE WAKE SWIRLS", .step = 2, .locked = evil_classic },
-    { "mist_keep", &vapour_settings.fade, 80, 99, "PC wake density retained per step, percent",
+    { "mist_keep", &mist_settings.fade, 80, 99, "PC wake density retained per step, percent",
       SETTING_PICTURE, "PC MIST KEEP", "HIGHER VALUES LEAVE LONGER TRAILS", .locked = evil_classic },
-    { "mist_passes", &vapour_settings.passes, 2, 24, "PC pressure iterations per step",
+    { "mist_passes", &mist_settings.passes, 2, 24, "PC pressure iterations per step",
       SETTING_PICTURE, "PC PRESSURE", "MORE PASSES SPREAD EACH PUSH FURTHER AND COST MORE TIME", .step = 2, .locked = evil_classic },
 };
 
@@ -135,7 +142,7 @@ static int key(int sym) {
     if (host_setting_move(&k_settings[1], 1)) port_log("mist: %s", s_psx ? "PSX" : "PC");
     return 1;
 }
-static void event(const EvilEvent *e) { if (e->what == EVIL_STAGE_START) vapour_reset(); }
+static void event(const EvilEvent *e) { if (e->what == EVIL_STAGE_START) mist_reset(); }
 const EvilMod evil_vapour = {
     .name = "vapour", .settings = k_settings, .settingCount = sizeof k_settings / sizeof *k_settings,
     .key = key, .event = event
