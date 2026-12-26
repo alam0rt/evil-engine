@@ -38,14 +38,18 @@ vtable written out, and an `@symbol` line in a comment for each compiler name.
   at 40. Demos do not reach every function, bosses in particular.
   The usual build will do, with `SDL_VIDEODRIVER=offscreen PORT_FAST=1`; `PORT_AUTOINPUT` gives both the same buttons.
 
-## C that stays in port/decomp although C++ exists
+## What still replaces C++
+
+Three functions, all in `port/spec/films.c`, and none in `port/decomp`:
 
 | Function | Reason |
 |---|---|
-| `World_LoadHeader` | Calls the port's own hooks |
-| `gfx/render_core.c`, `gamecd/` | Replace console hardware: screen, sound, CD |
-| `WarpedGrid_Draw` | Framebuffer offset differs |
-| `tilemap_scroll`, `SmallGrid_Draw`, `MidGrid_Draw` | The console's packets: `setlen` writes into the top byte of a link, which is a whole pointer here; offsets below 0 are written with 0x8000 taken off, and the port takes them as they are; the second picture is 256 lines down; the wide view. Not studied one by one |
-| `tilemap_prims` | The `MidGrid` constructor relies on two stack arrays being adjacent |
-| `layer_render_ctx`, `sound/InitSPUDefaults.c` | None: the memory is the same without them in 300 steps of levels 2, 5, 8, 13 and 17. To be deleted |
-| `tile_vram` | The same but for one unused byte in each `AnimatedPalette`: the C writes `active` (offset 0x14) as 16 bits, and so clears the byte after it |
+| `PlayMovieFromCD` | The original waits for the drive and the console's film decoder sector by sector. The port has its own decoder and reads ahead |
+| `PlayMovieFromBLBSectors`, `DisplayLoadingScreen` | They unpack with the same decoder, and wait in a loop of their own for time to pass; here SDL has to run meanwhile |
+
+What else is C in `port/decomp`:
+
+- `boot/`: what `patches.py` adds to `main()`; the static `GameState`, which the PlayStation's start-up code makes.
+- `layer/wide_layers.c`: the wide and zoomed view.
+- `blbacc/DecodeRLESpriteCore.c`, `mem/`: assembly in the original, and not in `src/cxx`.
+- `data/` and `_auto*.c`: generated tables, and memory for names that nothing defines.

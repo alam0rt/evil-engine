@@ -1,134 +1,29 @@
 /* =============================================================================
- * game_boot.c  --  PC-port game boot spine (functional C, TARGET_PC)
+ * game_boot.c  --  what the port adds to the game's main()
  * =============================================================================
- * Functional-C reconstruction of the PSX `main` boot sequence + frame body
- * (asm/nonmatchings/main/main.s @ 0x800828B0), based on the working draft in
- * docs/analysis/decomp-drafts/main.c. This is CP-2.1 of the PC port: the boot
- * spine that host_main -> port_game_main drives.
- *
- * Split into two entry points so the host frame loop (port_boot.c) can weave in
- * SDL present / input / pacing between iterations:
- *   port_game_boot_init()   -- the one-time boot prologue
- *   port_game_boot_frame()  -- one iteration of the main frame loop
- *
- * Boot callees resolve as: HAL replacements (port/spec) for the PSY-Q
- * surface + small gfx helpers; matched C for the BLB accessors (blbacc.c) and
- * list drivers (blb.c); and -- for functions still only in asm -- the generated
- * weak stubs, which abort with the exact name when first reached. That abort is
- * the work queue: convert the named function, rebuild, get one step further.
- *
- * See docs/plans/pc-port.md CP-2.1..CP-2.6.
+ * main() itself is the game's own, in src/cxx/main.cc. port/cxx/patches.py cuts it in two, so that the
+ * port's loop (spec/port_boot.c) can do its part between two steps, and calls what is here.
  * ========================================================================== */
 #include <string.h>
 #include "common.h"
 #include "globals.h"
-#include "port_hooks.h"
 #include "port_runtime.h"
 #include "port_hal.h"
 
-/* ---- boot globals not in globals.h (raw absolute-address aliases) --------- */
-extern u8   g_GameStateBase[] asm("g_GameStateBase");     /* 0x1A0 GameState    */
-extern void *PLAYER_STATE_DATA asm("D_800A597C");         /* -> player state    */
-extern void *g_pInputStateA asm("D_800A5964");            /* pad-1 input state  */
-extern void *g_pInputStateB asm("D_800A5968");            /* pad-2 input state  */
-extern s16   D_800A596C asm("D_800A596C");
-extern s16   D_800A596E asm("D_800A596E");
-extern s16   D_800A5970 asm("D_800A5970");
-extern void *g_LevelNameTable[] asm("D_8009DE08");        /* level-name ptr tbl */
-extern u16   D_800A60BC asm("D_800A60BC");                /* level count mirror */
-extern u16   D_800A60BE asm("D_800A60BE");                /* asset count mirror */
-
-/* PC-port backing for the respawn/player-state struct.
- * On PSX, D_800A597C is an .sdata pointer to a .bss PlayerState struct that the
- * boot's PlayerState_Reset() stamps with default {level=1, stage=1, ...}. The
- * port's weak-zero global backing leaves the pointer NULL, so PlayerState_Reset
- * early-returns (it guards `if (!p) return;`) and every later PlayerState access
- * (GameState_Start's RESPAWN_PLAYER_STATE[0]=... writes, GameState_MakePlayer,
- * pickups, bosses) would dereference NULL. On PS1 the .sdata initializer
- * points it at the .bss struct @ 0x8009B1D8; the port now seeds the SAME
- * address inside the PSX-mirror arena (port_psx2host), so the struct's live
- * contents are dumpable and pointers to it are bit-identical to PS1. */
-#define PSX_PLAYER_STATE 0x8009B1D8u
-
-/* Storage for the friendly-named player-state pointer from include/globals.h
- * (g_pPlayerState, PSX .sdata @ 0x800A597C). The port never defined it, so
- * code that relies on the header (e.g. Hud_ctor' HUD, reading
- * g_pPlayerState->orb_count) would fail to link. Define it once here and seed
- * it to the same PlayerState struct as the D_800A597C asm-alias users below --
- * both names then observe identical player data. */
-PlayerState *g_pPlayerState;
-
-/* PC-port backing for the two controller InputState structs.
- * On PSX, D_800A5964 (g_pInputStateA) and D_800A5968 (g_pInputStateB) are .sdata
- * pointers to .bss InputState structs (0x14 bytes each). Weak-zero backing
- * leaves them NULL, so the very first frame's Pad_Update(g_pInputStateA,
- * ...) dereferences NULL. On PS1 the .sdata initializers point them at the
- * .bss structs @ 0x8009B14C / 0x8009B160 (0x14 bytes each); the port seeds
- * the SAME arena addresses so the input-state contents live in RAM dumps and
- * the GameState's input_state_ptr (+0x140) is bit-identical to PS1. */
+/* On a PlayStation these point to static objects in the program. Here they point to the same places of the
+ * console's memory, so that a trace of it has them, and pointers to them are the same as there. */
+#define PSX_PLAYER_STATE  0x8009B1D8u
 #define PSX_INPUT_STATE_A 0x8009B14Cu
 #define PSX_INPUT_STATE_B 0x8009B160u
+extern u8   *PLAYER_STATE_DATA asm("D_800A597C");
+extern void *g_pInputStateA asm("D_800A5964");
+extern void *g_pInputStateB asm("D_800A5968");
 
-/* PC-port seeding for the layer-render-slot / sprite-frame-cache table.
- * On PSX, D_800A595C is an .sdata POINTER whose init value is &D_8009AE58 -- a
- * zero-filled 0x1E0-byte .data table of 20 x 0x18-byte slots. It is used both as
- * the sprite-frame cache (ResidentSeqs_Load/ResidentSeqs_LoadList index
- * it by *0x18) and the layer-render-slot table (FrameRef_ctor_u32).
- * The port's weak-zero backing leaves the pointer NULL, so seed it at the
- * (weak-backed) D_8009AE58 storage before the first level load. */
-extern u8    D_8009AE58[] asm("D_8009AE58");           /* render-slot table  */
-extern void *g_LayerRenderSlots asm("D_800A595C");    /* -> D_8009AE58       */
-
-/* PC-port link backing for the gfx.c sdata-island pointer initializers.
- * When the 0x800A5954 engine-globals island was migrated into src/gfx.c as
- * natural C, its pointer members took the ROM initializers &D_800907EC
- * (g_pScreen), &D_8009B14C (g_pInputStateA) and &D_8009B160
- * (g_pInputStateB) -- PSX .bss/.data addresses that don't exist on PC. These
- * asm-aliased externs make gen_port_stubs.py emit weak zero backing so the
- * native link resolves; the live pointers are re-seeded at boot below
- * (input states -> s_inputStateA/s_inputStateB; heap base via Screen_Init). */
-extern u8    D_800907EC[] asm("D_800907EC");           /* g_pScreen init */
-extern u8    D_8009B14C[] asm("D_8009B14C");           /* g_pInputStateA init */
-extern u8    D_8009B160[] asm("D_8009B160");           /* g_pInputStateB init */
-
-/* ---- boot/frame callees (HAL, matched C, or weak-stub-until-converted) ---- */
-extern void Screen_UsePal(void);
-extern void ResetCallback(void);
-extern void LoadGameAssetLocations(void);
-extern void Screen_Init(void *base);
-extern void PadInit(int mode);
-extern void InitGeom(void);
-extern int  SetDispMask(int on);
-extern void FntLoad(int tx, int ty);
-extern int  FntOpen(int x, int y, int w, int h, int isbg, int n);
-extern void SetDumpFnt(int id);
 extern void ConstructStaticGameState(void);
-extern void PlayerState_Reset(void *state);
-extern void GameState_Start(void *gs, void *input);
-extern u8   LevelData_LevelCount(void *ctx);
-extern void *LevelData_LevelName(void *ctx, u8 index);
-extern u8   LevelData_MovieCount(void *ctx);
-extern void *LevelData_MovieId(void *ctx, u8 index);
-
-extern void TickCDStreamBuffer(void);
-extern u_long PadRead(int id);
-extern void Pad_Update(void *input, u16 raw);
-extern void World_PlaceEntities(void *gs);
-extern void WaitForVBlankIfNeeded(void *base);
-extern void World_Render(void *gs);
-extern void DrawSync(int mode);
-extern int  VSync(int mode);
-extern void ProcessDebugMenuInput(void);
-extern void FlushDebugFontAndEndFrame(void *base);
-
-/* demo-playback path (PORT_DEMO): matched C (blbacc.c) + port conversions
- * (decomp/blb/Pad_Play.c) + PSX-LCG srand (spec/bios.c). */
 extern u8  *LevelData_Demo(void *ctx);
-extern u8   LevelData_Level(void *ctx);
 extern void Pad_SetRecording(void *input, void *dataBase);
 extern void Pad_Play(void *input, u8 enable);
 extern void srand(unsigned int seed);
-/* demo banner spawn (GameState_StartLevel demo branch parity) */
 extern u8  *AllocateFromHeap(void *heap, u32 size, u32 count, u8 flag);
 extern Entity *Entity_ctor_u32_s16_s16_s16_u8(Entity *entity, u32 spriteId, s32 z, s16 x,
                                 s16 y, s32 flags);
@@ -139,85 +34,23 @@ extern void Placed_FixedY();
 extern char *getenv(const char *name);
 extern long strtol(const char *s, char **end, int base);
 
-/* GameState is accessed here mostly by raw offset (matching the draft) to avoid
- * coupling to the full struct header while the layout is still being confirmed.
- *   +0x00 s16 event_marker      +0x02 s16 event_table_offset
- *   +0x04 event_callback / table pointer
- *   +0x84 LevelDataContext (embedded)
- *   postRenderCallbackContext pointer (see game_state.h) */
-#define GS_LEVEL_CTX(gs) ((void *)((u8 *)(gs) + 0x84))
-
-void port_game_boot_init(void) {
-    u8 i;
-    void *gs;
-    void *ctx;
-
-    Screen_UsePal();
-    ResetCallback();
-    LoadGameAssetLocations();
-    Screen_Init(g_pScreen);
-
-    g_pGameState = (GameState *)g_GameStateBase;
-    /* PSX static-ctor equivalent: installs the GameState vtable (D_80012100)
-     * at gs+0x18. Its +0x1C slot is World_Flush, the frame loop's
-     * post-render pass that flushes dirty entity textures/CLUTs to VRAM --
-     * without this, entity sprites never upload and render invisible. */
+/* Before the game touches any of them. */
+void port_boot_globals(void) {
     ConstructStaticGameState();
-    PadInit(0);
-    InitGeom();
-    SetDispMask(1);
-    FntLoad(0x3C0, 0x100);
-    SetDumpFnt(FntOpen(0x10, 0x20, 0x120, 0xC8, 0, 0x200));
-    PLAYER_STATE_DATA = port_psx2host(PSX_PLAYER_STATE);  /* D_800A597C target */
-    g_pPlayerState = (PlayerState *)PLAYER_STATE_DATA;    /* friendly-name alias */
-    g_pInputStateA = port_psx2host(PSX_INPUT_STATE_A);    /* D_800A5964 target */
-    g_pInputStateB = port_psx2host(PSX_INPUT_STATE_B);    /* D_800A5968 target */
-    g_LayerRenderSlots = D_8009AE58;            /* give D_800A595C a real target */
-    PlayerState_Reset(PLAYER_STATE_DATA);
+    PLAYER_STATE_DATA = port_psx2host(PSX_PLAYER_STATE);
+    g_pInputStateA = port_psx2host(PSX_INPUT_STATE_A);
+    g_pInputStateB = port_psx2host(PSX_INPUT_STATE_B);
+}
 
-    /* PORT_LEVEL / PORT_STAGE: override the boot level before GameState_Start.
-     * The boot-time GameState_LoadLevel path seeds its sequence-seek from
-     * RESPAWN_PLAYER_STATE[0] (level index) and [1] (stage/mode). Needed e.g.
-     * to boot straight into one of the demo-bearing levels (asset 700). */
-    {
-        const char *lv = getenv("PORT_LEVEL");
-        const char *st = getenv("PORT_STAGE");
-        if (lv && *lv) ((u8 *)PLAYER_STATE_DATA)[0] = (u8)strtol(lv, NULL, 0);
-        if (st && *st) {
-            u8 stage = (u8)strtol(st, NULL, 0);
-            ((u8 *)PLAYER_STATE_DATA)[1] = stage ? stage : 1;   /* stages count from 1 */
-        }
+/* PORT_LEVEL and PORT_STAGE, for tests: where a new game begins. */
+void port_boot_level(void) {
+    const char *lv = getenv("PORT_LEVEL");
+    const char *st = getenv("PORT_STAGE");
+    if (lv && *lv) PLAYER_STATE_DATA[0] = (u8)strtol(lv, NULL, 0);
+    if (st && *st) {
+        u8 stage = (u8)strtol(st, NULL, 0);
+        PLAYER_STATE_DATA[1] = stage ? stage : 1;       /* stages count from 1 */
     }
-
-    GameState_Start(g_GameStateBase, g_pInputStateA);
-
-    /* Build the debug/level-select name tables from the loaded BLB TOC. */
-    gs = g_pGameState;
-    ctx = GS_LEVEL_CTX(gs);
-    for (i = 0; (u8)i < LevelData_LevelCount(ctx); i++) {
-        g_LevelNameTable[(u8)i] = LevelData_LevelName(ctx, (u8)i);
-        g_TotalMenuItems++;
-        D_800A60BC++;
-    }
-    for (i = 0; (u8)i < LevelData_MovieCount(ctx); i++) {
-        g_TotalMenuItems++;     /* the names are for the debug menu, which the port does not have */
-        D_800A60BE++;
-    }
-
-    D_800A596C = 0x40;
-    D_800A596E = 0x20;
-    D_800A5970 = 0x80;
-    g_pCurrentInputState = (InputState *)g_pInputStateA;
-
-    /* Log which level the boot sequence actually landed on (observable check
-     * for PORT_LEVEL -- without it the sequence stays at its start, the MENU). */
-    {
-        u8 lvlIdx = LevelData_Level(ctx);
-        port_log("boot: loaded level %u '%s'", lvlIdx,
-                 (lvlIdx < D_800A60BC && g_LevelNameTable[lvlIdx] != NULL)
-                     ? (const char *)g_LevelNameTable[lvlIdx] : "?");
-    }
-
 }
 
 /* PORT_DEMO=1: replicate GameState_StartLevel's attract-demo branch
@@ -285,40 +118,8 @@ void port_demo_prestart(void *arg0) {
              *(u16 *)demoData);
 }
 
-void port_game_boot_frame(void) {
-    void *gs = g_pGameState;
-    s16 modeId;
-
-    TickCDStreamBuffer();
-    if (g_portHooks.frame) g_portHooks.frame();
-
-    {
-        u_long padBits = PadRead(1);
-        Pad_Update(g_pInputStateA, (u16)padBits);
-        Pad_Update(g_pInputStateB, (u16)(padBits >> 16));
-    }
-
-    /* GameMode FSM dispatch (event_marker/event_callback @ +0x00/+0x04). */
-    modeId = ((s16 *)gs)[1];
-    if (modeId != 0) {
-        s32 argOff = 0;
-        void (*cb)(void *);
-        s32 baseOff;
-        if (modeId > 0) {
-            s16 tblOff = ((s16 *)gs)[2];
-            s32 *table = *(s32 **)((u8 *)gs + tblOff);
-            argOff = table[(modeId - 1) * 2];
-            cb = (void (*)(void *))table[(modeId - 1) * 2 + 1];
-        } else {
-            cb = (void (*)(void *))((s32 *)gs)[1];
-        }
-        baseOff = ((s16 *)gs)[0];
-        if (modeId > 0) {
-            baseOff += (s16)argOff;
-        }
-        cb((u8 *)gs + baseOff);
-    }
-
+/* In each step, after everything has moved. */
+void port_trace_step(void *gs) {
     /* PORT_TRACE_GS=1: log GameState transition-flag changes (debug). */
     if (getenv("PORT_TRACE_GS")) {
         static u8 prev[8];
@@ -348,31 +149,4 @@ void port_game_boot_frame(void) {
                      *(void **)(pl + 0x04), *(void **)(pl + 0x20));
         }
     }
-    World_PlaceEntities(gs);
-    WaitForVBlankIfNeeded(g_pScreen);
-    World_Render(gs);
-    DrawSync(0);
-
-    /* postRenderCallbackContext dispatch: (**(ctx+0x1C))(gs + *(s16*)(ctx+0x18)).
-     * On PSX gs->postRenderCallbackContext is always installed during level
-     * setup; the port has not yet converted that setter, so it can still be NULL
-     * here. Guard the dispatch (the callback is a render-finalize step, not
-     * required for the frame to composite) until the setter is ported. */
-    {
-        void *postCtx = *(void **)((u8 *)gs + 0x18);   /* GameState.postRenderCallbackContext */
-        if (postCtx != NULL) {
-            void (*fn)(void *) = *(void (**)(void *))((u8 *)postCtx + 0x1C);
-            fn((u8 *)gs + *(s16 *)((u8 *)postCtx + 0x18));
-        }
-    }
-    DrawSync(0);
-
-    if (g_GameFlags & 0x6) {
-        s32 target = VSync(-1) + 2;
-        while ((u32)VSync(-1) < (u32)target) {
-        }
-    }
-
-    ProcessDebugMenuInput();
-    FlushDebugFontAndEndFrame(g_pScreen);
 }

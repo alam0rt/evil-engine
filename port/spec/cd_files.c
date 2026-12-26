@@ -2,9 +2,9 @@
  * cd_files.c  --  PC-port CD replacement: PSX CD-ROM -> GAME.BLB (TARGET_PC)
  * =============================================================================
  * Replaces the PlayStation CD-ROM. The game streams ALL of its data out of one
- * file, GAME.BLB, via absolute-sector reads relative to BLB_BASE_SECTOR:
+ * file, GAME.BLB, via absolute-sector reads relative to where CdSearchFile found it:
  *
- *     CdIntToPos(BLB_BASE_SECTOR + sector_offset, &pos);   // gamecd.c
+ *     CdIntToPos(archiveAt + sector, &pos);           // cd.cc
  *     CdControl(CdlSetloc=2, &pos, 0);                     // latch the LBA
  *     CdRead(num_sectors, buffer, mode);                  // read the sectors
  *     CdReadSync(0, 0);                                   // wait (synchronous)
@@ -55,7 +55,6 @@ static char  s_path[1024];     /* of that file */
 static int   s_blb_on_disc;    /* where it starts there, if there is no file */
 static long  s_blb_sectors;
 static int   s_latched_lba;    /* set by CdControl(CdlSetloc)               */
-static int   s_blb_base;       /* subtracted from latched LBA (default 0)   */
 static unsigned char s_mode;
 
 /* Where the repository has it (see game_files.c for how the game is found). */
@@ -72,22 +71,22 @@ int port_cd_read_sectors(int lba, int nsectors, void *buf) {
     long off;
     size_t want, got;
     if (library_mounted()) {
-        return nsectors > 0 && lba >= s_blb_base && language_read(lba - s_blb_base, nsectors, buf) ? 0 : -1;
+        return nsectors > 0 && lba >= 0 && language_read(lba, nsectors, buf) ? 0 : -1;
     }
     if ((!s_blb && !s_blb_on_disc) || nsectors <= 0 || !buf) {
         return -1;
     }
-    off = (long)(lba - s_blb_base) * CD_SECTOR_BYTES;
-    if (off < 0 || (long)(lba - s_blb_base + nsectors) > s_blb_sectors) {
-        port_log("cd: read out of range (lba=%d n=%d base=%d, blb=%ld sectors)",
-                 lba, nsectors, s_blb_base, s_blb_sectors);
+    off = (long)lba * CD_SECTOR_BYTES;
+    if (off < 0 || (long)(lba + nsectors) > s_blb_sectors) {
+        port_log("cd: read out of range (lba=%d n=%d, blb=%ld sectors)",
+                 lba, nsectors, s_blb_sectors);
         return -1;
     }
     if (!s_blb) {
         static DiscSector s;
         int i;
         for (i = 0; i < nsectors; i++) {
-            if (!disc_read(s_blb_on_disc + lba - s_blb_base + i, &s)) return -1;
+            if (!disc_read(s_blb_on_disc + lba + i, &s)) return -1;
             memcpy((unsigned char *)buf + i * CD_SECTOR_BYTES, s.data, CD_SECTOR_BYTES);
         }
         return 0;
@@ -98,10 +97,6 @@ int port_cd_read_sectors(int lba, int nsectors, void *buf) {
     want = (size_t)nsectors * CD_SECTOR_BYTES;
     got = fread(buf, 1, want, s_blb);
     return (got == want) ? 0 : -1;
-}
-
-void port_cd_set_blb_base(int base_lba) {
-    s_blb_base = base_lba;
 }
 
 const char *port_cd_path(void) { return s_path; }
@@ -123,7 +118,7 @@ GameCheck port_cd_use(const char *path) {
     s_blb = f;
     fseek(s_blb, 0, SEEK_END);
     s_blb_sectors = ftell(s_blb) / CD_SECTOR_BYTES;
-    s_blb_base = s_latched_lba = 0;
+    s_latched_lba = 0;
     snprintf(s_path, sizeof(s_path), "%s", path);
     port_log("cd: GAME.BLB = %s (%ld sectors)", path, s_blb_sectors);
     return GAME_GOOD;
@@ -255,15 +250,18 @@ int CdFlush(void) {
     return 1;
 }
 
-/* Named-file access (ISO9660) is not used on the direct-BLB path; the game
- * streams everything by sector. Provide safe negatives so any incidental
- * caller degrades gracefully rather than reading garbage. */
+/* GAME.BLB begins at sector 0 here, wherever it is. The music is read from the image of the disc, if
+ * there is one and it can be heard. */
 CdlFILE *CdSearchFile(CdlFILE *fp, char *name) {
-    (void)fp;
-    port_log("cd: CdSearchFile(%s) unsupported on direct-BLB backend", name ? name : "?");
-    return NULL;
+    char plain[16];
+    int sector = 0, count;
+    if (sscanf(name, "\\%15[^;]", plain) != 1) return NULL;       /* as in \MUSIC1.XA;1 */
+    if (strcmp(plain, "GAME.BLB") != 0 && (!port_spu_on() || !disc_open() || !disc_find(plain, &sector, &count))) return NULL;
+    CdIntToPos(sector, &fp->pos);
+    return fp;
 }
 
+/* Nothing in the port reads a file by its name. */
 int CdReadFile(u_char *fp, u_char *buf, int nsector) {
     (void)fp; (void)buf; (void)nsector;
     port_log("cd: CdReadFile unsupported on direct-BLB backend");

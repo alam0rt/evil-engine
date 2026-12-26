@@ -1,7 +1,7 @@
 # Skullmonkeys PC port (`port/`)
 
 What takes the place of the PlayStation: its libraries for picture, sound, input and disc
-(`spec/`), and the few functions of the game that have to be different on a PC (`decomp/`).
+(`spec/`), what it adds to the game (`decomp/`), and the lines of the game that are different on a PC (`cxx/patches.py`).
 How it began: [pc-port.md](https://github.com/alam0rt/breaking-the-mold/blob/master/docs/plans/pc-port.md).
 
 Without a player, for tests:
