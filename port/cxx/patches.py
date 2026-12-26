@@ -46,6 +46,14 @@ PATCHES = [
     ('level_data.cc', '    if (header->stepKind[step] == STEP_CREDITS) {\n', '    if (step < header->stepCount && header->stepKind[step] == STEP_CREDITS) {\n', 1),
     # A platform that follows a path, in a stage without any.
     ('clayball.cc', 'Point *path, s16 count, s16 ticks) {\n', 'Point *path, s16 count, s16 ticks) {\n    if (count <= 0) { out->x = 0; out->y = 0; return; }\n', 1),
+    # The log says what of the disc's order is shown, also where nothing can be seen of it (a test, no disc image).
+    ('gamestate.cc', 'static inline u8 ShowLoading(GameState *gs) {\n',
+     'extern "C" void port_log(const char *fmt, ...);\nstatic inline u8 ShowLoading(GameState *gs) {\n', 1),
+    ('gamestate.cc', '            mode = level.Advance();\n            switch (mode) {\n',
+     '            mode = level.Advance();\n'
+     '            if (mode && mode <= STEP_SCREEN2) port_log("order: %s %s", mode == STEP_MOVIE ? "film" : mode == STEP_CREDITS ? "credits"'
+     ' : mode == STEP_LEVEL ? "level" : "picture", level.StepId());\n            switch (mode) {\n', 1),
+    ('gamestate.cc', 'void GameState::ShowLoadingPicture() {\n', 'void GameState::ShowLoadingPicture() {\n    port_log("order: short loading picture");\n', 1),
 ]
 
 

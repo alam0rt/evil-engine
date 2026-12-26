@@ -69,6 +69,7 @@ void port_title_song_from(int choice, int *level, int *stage);
 /* For patches.py. */
 int   port_title_start(int stage);
 int   port_title_find(int stage);
+int   port_title_short(void);               /* 1 = the short loading picture, as between two stages */
 void  port_title_stop_song(void);
 void  port_title_song(int level, int stage);
 int   port_title_leaves_out(int kind);
@@ -131,8 +132,11 @@ void port_title_custom_death(void);
 /* At the end of a custom game: what was done, above the menu's own choices. */
 extern void (*g_titleResults)(const TitlePage *p);
 int  port_title_ends(void);                 /* 1 = the menu asks what comes after this stage */
+/* What comes after this stage in the original, by the exit that he took: 1 = this part of this level. */
+int  port_title_next(int *level, int *part);
 /* What was chosen there: the part to play, 0 = back to the page with the maps. */
-void port_title_after(int level, int part, int fresh);
+enum TitleAfter { TITLE_ON, TITLE_AGAIN, TITLE_RUN };       /* TITLE_RUN: for a replay, or F5 */
+void port_title_after(int level, int part, int how);
 
 /* A letter in the pen of the game's own pages: how dark each point is, or 0. All
  * have the same height, with the line they stand on at TITLE_LINE. */

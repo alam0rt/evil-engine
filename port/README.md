@@ -111,6 +111,7 @@ it looks for an image (`.bin`, `.img` or `.iso`) in the current folder, `disks/`
 - Any button skips one film; Start skips the whole introduction. `films = 0` in the
   settings leaves out the films and the notices before the menu.
 - At Game Over, Triangle goes on and Start ends the game, as the picture says.
+- The log says which films and pictures the disc's order has at each place (`order:`), also when they cannot be shown.
 - Tests show no films unless `PORT_FILMS=1`, and have no music with `PORT_NO_AUDIO=1`.
   `PORT_AUDIO_DUMP=path.wav` records what is played.
 
