@@ -1,9 +1,11 @@
 /* What is in the log file, and how large it gets: port/spec/log_file.c. Crashes: tools/check_build.py. */
 #include <sys/stat.h>
 #include "../spec/log_file.c"
+#include "../spec/files.c"
 
 static char s_dir[64], s_text[2 * FULL];
 static int s_keeps, s_bad;
+void port_log(const char *fmt, ...) { (void)fmt; }
 int host_options_keeps(void) { return s_keeps; }
 const char *host_options_dir(void) { return s_dir; }
 

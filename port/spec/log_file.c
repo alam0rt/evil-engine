@@ -15,6 +15,7 @@
 
 #include "host_options.h"
 #include "log_file.h"
+#include "port_files.h"
 
 #if defined(__linux__)
 #include <execinfo.h>
@@ -308,7 +309,7 @@ void log_file_open(const char *version) {
         if (!host_options_keeps() || getenv("PORT_FAST") || !host_options_dir()[0]) return;
         snprintf(path, sizeof(path), "%sskullmonkeys.log", host_options_dir());
         snprintf(old, sizeof(old), "%sskullmonkeys.old.log", host_options_dir());
-        rename(path, old);          /* there is none the first time */
+        file_replace(path, old);    /* there is none the first time */
     }
     s_file = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0600);
     if (s_file < 0) return;
