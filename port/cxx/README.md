@@ -41,7 +41,6 @@ vtable written out, and an `@symbol` line in a comment for each compiler name.
 
 | Function | Reason |
 |---|---|
-| `PathEntity_MakeStrip` | Guards for null or bad pointers that are harmless on the PlayStation |
 | `World_LoadHeader` | Calls the port's own hooks |
 | `gfx/render_core.c`, `sound/`, `gamecd/`, `lvlload/movie_stub.c`, `hud/Pad_Update.c` | Replace console hardware: screen, sound, CD, movies, pads |
 | `WarpedGrid_Draw` | Framebuffer offset differs |
