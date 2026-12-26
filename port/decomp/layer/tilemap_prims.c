@@ -39,6 +39,10 @@
 
 extern u8  *AllocateFromHeap(u8 *heap, s32 align, s32 size, s32 flags);
 extern void *CatPrim(void *p0, void *p1);
+extern void SetSprt16(void *p);
+extern void SetSemiTrans(void *p, int abe);
+extern void SetShadeTex(void *p, int tge);
+extern void *SetDrawTPage(void *p, int dfe, int dtd, int tpage);
 
 /* Sprite render vtables at fixed rodata (weak-backed on PC). The sub-object's
  * render-callback vtable at +0xC is what World_Render dispatches each frame. */

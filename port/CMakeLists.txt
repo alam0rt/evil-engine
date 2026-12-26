@@ -81,21 +81,15 @@ foreach(mod ${MOD_NAMES})
 endforeach()
 add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/include/port_config.h)
 
-# --- tolerate the decomp's pre-C99-strict idioms on a modern GCC -------------
-# GCC 14+ promotes these to hard errors; the byte-match C relies on the lax
-# behaviour. None of these affect codegen correctness for the port.
+# --- what the code needs of the compiler ------------------------------------------
+# gcc and Clang; the game's own C++ has more, in cxx/game_options.cmake.
 add_compile_options(
-    -fno-strict-aliasing
+    -fno-strict-aliasing      # the same memory is read as different types everywhere
     -fno-builtin              # game supplies its own mem*/str* in some paths
     $<$<COMPILE_LANGUAGE:C>:-fcommon> # tentative defs merge (decomp targets gcc 2.7.2;
                               # modern gcc defaults to -fno-common, which turns
                               # the engine's multi-TU `T x asm("D_..")` gp-rel
                               # tentative globals into duplicate strong defs)
-    $<$<COMPILE_LANGUAGE:C>:-Wno-incompatible-pointer-types>
-    $<$<COMPILE_LANGUAGE:C>:-Wno-int-conversion>
-    $<$<COMPILE_LANGUAGE:C>:-Wno-implicit-function-declaration>
-    $<$<COMPILE_LANG_AND_ID:C,GNU>:-Wno-builtin-declaration-mismatch>
-    $<$<COMPILE_LANGUAGE:C>:-Wno-implicit-int>
     $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>   # no C++ runtime is linked
     $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
 )

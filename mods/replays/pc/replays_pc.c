@@ -7,6 +7,7 @@
 #include "port_version.h"
 #include "evil.h"
 #include "port_files.h"
+#include "port_hal.h"
 #include "port_runtime.h"
 #include "records.h"
 #include "title.h"

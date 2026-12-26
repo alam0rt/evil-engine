@@ -49,6 +49,8 @@ extern void *LevelData_TileFlags(void *ldc);
 extern u8 EntityBase_vtable[] asm("EntityBase_vtable");
 extern u8 D_8001048C[] asm("D_8001048C");
 extern void AnimatedPalette_Cycle(void);
+extern void AnimatedPalette_Upload(void *palette, void *colours);
+extern void AnimatedPalette_StartCycle(void *palette, u8 speed, u8 from, u8 to, u8 back);
 
 /* --- AnimatedPalette_ctor @ 0x8001979C --------------------------------
  * Initialise a 0x3C-byte sprite render context and allocate its CLUT slot. */

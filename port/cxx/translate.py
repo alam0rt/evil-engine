@@ -403,8 +403,9 @@ def bridges(symbols, classes, space, source, noted, own):
             if cls not in classes:
                 sys.exit(f'{source}: @symbol {old}: no class {cls}')
             if classes[cls].dtor == 'declared':
+                # The stack has to be a multiple of 16 at the call.
                 labels = ' '.join(f'{itanium(space, cls, d, [])}:' for d in ('D1', 'D2'))
-                aliases.append(f'__asm__(".text\\n{labels} pushl $0\\n pushl 8(%esp)\\n call {name}\\n addl $8, %esp\\n ret\\n");')
+                aliases.append(f'__asm__(".text\\n{labels} subl $4, %esp\\n pushl $0\\n pushl 12(%esp)\\n call {name}\\n addl $12, %esp\\n ret\\n");')
             else:
                 inside.append(f'extern "C" void {name}({cls} *self, int flags) {{ if (flags & 1) delete self; else self->~{cls}(); }}')
             continue

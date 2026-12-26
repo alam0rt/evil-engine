@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "evil.h"
+#include "port_hal.h"
 #include "port_runtime.h"
 #include "replay.h"
 #include "title.h"

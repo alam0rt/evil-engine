@@ -23,6 +23,8 @@ add_custom_command(
             ${REPO_ROOT}/symbol_addrs.txt
     COMMENT "Translating src/cxx for the host")
 
+include(game_options.cmake)
+
 # Before the rule below: what the port adds has to win over the game's own.
 add_subdirectory(extra)
 
@@ -34,10 +36,6 @@ set(CMAKE_CXX_COMPILE_OBJECT ${CMAKE_CXX_COMPILE_OBJECT}
 add_library(game_cxx OBJECT ${CXX_TRANSLATED})
 target_include_directories(game_cxx BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 set_target_properties(game_cxx PROPERTIES CXX_STANDARD 14 CXX_EXTENSIONS ON)
-# -fpermissive: gcc 2.7.2 idioms. -fno-toplevel-reorder: the symbol aliases must
-# reach the assembler before the code that uses them.
-# -fno-lifetime-dse: keep stores to an object made before its constructor or at
-# the end of its destructor, such as the final vtable pointer.
-target_compile_options(game_cxx PRIVATE
-    -fno-lifetime-dse
-    -w -fno-threadsafe-statics $<$<CXX_COMPILER_ID:GNU>:-fpermissive -fno-toplevel-reorder>)
+# The compiler must not put a body into its callers in the same file, or port/decomp could not replace
+# it there. gcc only takes care of that with -fPIC, Clang only if told.
+target_compile_options(game_cxx PRIVATE ${GAME_CXX_OPTIONS} -fPIC -fsemantic-interposition)

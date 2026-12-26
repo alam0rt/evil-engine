@@ -19,6 +19,7 @@
  *
  * See docs/plans/pc-port.md CP-2.1..CP-2.6.
  * ========================================================================== */
+#include <string.h>
 #include "common.h"
 #include "globals.h"
 #include "port_hooks.h"
