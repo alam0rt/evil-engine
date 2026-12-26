@@ -45,6 +45,25 @@ typedef struct MeshPacket {
 
 void SetMesh(MeshPacket *p, int raw, int seeThrough);
 
+/* An additive sheet at its own depth in the ordering table. The fragment shader
+ * gets coordinates in game pixels relative to the field and uLight (RGB, time).
+ * uFlow is a screen-centred RGBA table, addressed by gl_TexCoord[0].zw.
+ * Keep the program for the lifetime of the renderer. */
+typedef struct LightProgram {
+    const char *fragment;
+    unsigned program;
+    int tried;
+} LightProgram;
+typedef struct LightPacket {
+    unsigned tag;
+    unsigned char pad[3], code;
+    LightProgram *shader;
+    SurfaceTable *flow;
+    float cell;
+    float x, y, time, r, g, b;
+} LightPacket;
+void SetLightField(LightPacket *p);
+
 /* Water as a net of points in space, already where the eye sees them. What is below it
  * is seen through it. */
 typedef struct NetPoint {

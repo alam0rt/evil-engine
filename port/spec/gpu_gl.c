@@ -70,7 +70,7 @@ enum {
     GP_REPEAT = 0xF1,       /* the port's own: SetRepeat in view.h */
     GP_SURFACE = 0xF2,      /* and surface.h */
     GP_MESH = 0xF4,         /* with the flags of a polygon */
-    GP_NET = 0xF8
+    GP_NET = 0xF8, GP_LIGHT = 0xF9
 };
 
 /* OT terminator: a tag value that ends a primitive chain. */
@@ -885,6 +885,21 @@ static void mesh_draw(const MeshPacket *p, int raw, int abe) {
 
 /* What has been drawn so far, upside down and bent (surface.h). */
 static GLuint surface_program(void);
+static void light_draw(LightPacket *p);
+
+static void bind_field(SurfaceTable *t) {
+    int fresh = !t->texture;
+    if (fresh) glGenTextures(1, &t->texture);
+    glBindTexture(GL_TEXTURE_2D, t->texture);
+    if (fresh || t->changed) {
+        glTexImage2D(GL_TEXTURE_2D, 0, 0x881A, t->w, t->h, 0, GL_RGBA, GL_FLOAT, t->bend);  /* RGBA16F */
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+        t->changed = 0;
+    }
+}
 
 static void surface_draw(SurfacePacket *p) {
     static GLuint s_scene;
@@ -914,17 +929,7 @@ static void surface_draw(SurfacePacket *p) {
     glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, s_draw_x, s_draw_y, s_draw_w, s_draw_h);
 
     pglActiveTexture(0x84C1);                               /* the second one */
-    fresh = !t->texture;
-    if (fresh) glGenTextures(1, &t->texture);
-    glBindTexture(GL_TEXTURE_2D, t->texture);
-    if (fresh || t->changed) {
-        glTexImage2D(GL_TEXTURE_2D, 0, 0x881A, t->w, t->h, 0, GL_RGBA, GL_FLOAT, t->bend);  /* RGBA16F */
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
-        t->changed = 0;
-    }
+    bind_field(t);
     pglActiveTexture(0x84C0);
 
     pglUseProgram(prog);
@@ -1402,6 +1407,9 @@ static u_int render_prim(u_char *p) {
     case GP_MESH: case GP_MESH | 1: case GP_MESH | 2: case GP_MESH | 3:
         mesh_draw((MeshPacket *)p, rawcode & 1, (rawcode & 2) != 0);
         break;
+    case GP_LIGHT:
+        light_draw((LightPacket *)p);
+        break;
     case GP_NET:
         net_draw((NetPacket *)p);
         break;
@@ -1536,6 +1544,7 @@ void SetRepeatSize(void *p, float size, float moveX, float moveY) {
 }
 
 void SetSurface(SurfacePacket *p) { set_code(p, GP_SURFACE); }
+void SetLightField(LightPacket *p) { set_code(p, GP_LIGHT); }
 void SetNet(NetPacket *p) { set_code(p, GP_NET); }
 
 void SetMesh(MeshPacket *p, int raw, int seeThrough) {
@@ -1819,16 +1828,52 @@ static const char k_surface_vs[] =
     "#version 120\n"
     "void main() { gl_TexCoord[0] = gl_MultiTexCoord0; gl_Position = ftransform(); }\n";
 
-static GLuint surface_program(void) {
-    GLuint vs = compile_shader(GL_VERTEX_SHADER, k_surface_vs), fs = compile_shader(GL_FRAGMENT_SHADER, k_surface_fs), prog;
+static GLuint field_program(const char *fragment) {
+    GLuint vs = compile_shader(GL_VERTEX_SHADER, k_surface_vs), fs = compile_shader(GL_FRAGMENT_SHADER, fragment), prog;
     GLint ok = 0;
-    if (!vs || !fs) return 0;
+    if (!vs || !fs) {
+        if (vs) pglDeleteShader(vs);
+        if (fs) pglDeleteShader(fs);
+        return 0;
+    }
     prog = pglCreateProgram();
     pglAttachShader(prog, vs);
     pglAttachShader(prog, fs);
+    pglDeleteShader(vs);
+    pglDeleteShader(fs);
     pglLinkProgram(prog);
     pglGetProgramiv(prog, GL_LINK_STATUS, &ok);
+    if (!ok) port_log("gpu: field shader did not link");
     return ok ? prog : 0;
+}
+
+static GLuint surface_program(void) { return field_program(k_surface_fs); }
+
+static void light_draw(LightPacket *p) {
+    LightProgram *s = p->shader;
+    int i;
+    if (!s_have_shader || !pglUniform4f) return;
+    if (!s->tried) {
+        s->tried = 1;
+        s->program = field_program(s->fragment);
+    }
+    if (!s->program) return;
+    bind_field(p->flow);
+    blend_for_abe(1, 1 << 5);
+    pglUseProgram(s->program);
+    pglUniform1i(pglGetUniformLocation(s->program, "uFlow"), 0);
+    pglUniform4f(pglGetUniformLocation(s->program, "uLight"), p->r, p->g, p->b, p->time);
+    glBegin(GL_TRIANGLE_STRIP);
+    for (i = 0; i < 4; i++) {
+        int x = (i & 1) ? DISP_W + s_margin : -s_margin;
+        int y = (i & 2) ? DISP_H + s_margin_y : -s_margin_y;
+        float u = (x - DISP_W / 2) / p->cell, v = (y - DISP_H / 2) / p->cell;
+        glTexCoord4f(x + p->x, y + p->y, 0.5f + (u + 0.5f) / p->flow->w, 0.5f + (v + 0.5f) / p->flow->h);
+        glVertex2i(x, y);
+    }
+    glEnd();
+    pglUseProgram(0);
+    blend_for_abe(0, 0);
 }
 
 /* Light on a net: what it shows of the walls below, how the slopes catch the light, foam. */

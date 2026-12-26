@@ -37,7 +37,7 @@ TASTE = {'classic', 'music', 'menu_song', 'effects', 'stereo', 'layout', 'timer'
 SWIMMING = '5'                                  # a level for the water in the canals
 # What has to be asked for in a test besides the settings.
 CHANGES = {'PORT_FEEL': '1', 'PORT_CAMERA': '1', 'PORT_BETTER_ENEMIES': '1', 'PORT_WATER': '15',
-           'PORT_CLEAN': '15', 'PORT_SMOOTH': '2'}
+           'PORT_CLEAN': '15', 'PORT_SMOOTH': '2', 'PORT_VAPOUR': '1'}
 RAM, STATE = 0x80000000, 0x8009DC40
 NOT_COMPARED = range(0x8009AB10, 0x8009AE40)     # port_trace.c says why
 
