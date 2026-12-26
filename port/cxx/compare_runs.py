@@ -6,8 +6,7 @@ Usage: compare_runs.py OLD_BINARY NEW_BINARY [-f FRAMES] [-j JOBS] [-s OLD_SYMBO
 A word may differ only if it is a pointer to the same symbol, at the same
 offset, in both programs, or the rest of such a pointer after both programs wrote
 the same bytes over part of it (freed memory in new use). Anything else is a real
-difference, reported with its first frame and address. The builds should be windowless (configure with
--DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON), which also drops the frame delay.
+difference, reported with its first frame and address. They run without a window and without waiting for the clock.
 -s names functions renamed since OLD was built: two names of one ROM address, there
 and in symbol_addrs.txt, are the same symbol.
 Set SKULLMONKEYS_BLB and PORT_PSX_EXE as for a normal run.
@@ -51,9 +50,11 @@ class Symbols:
 
 
 def start(binary, level, frames, fifo, log):
-    env = dict(os.environ, PORT_NO_AUDIO='1', PORT_STUBS_NONFATAL='1', PORT_LEVEL=str(level), PORT_DEMO='1',
-               PORT_MAX_FRAMES=str(frames), PORT_TRACE_REGION='full', PORT_TRACE_RAW='1', PORT_TRACE_FIFO=fifo)
-    for display in ('DISPLAY', 'WAYLAND_DISPLAY'):
+    env = dict(os.environ, SDL_VIDEODRIVER='offscreen', PORT_FAST='1', PORT_NO_AUDIO='1', PORT_LEVEL=str(level), PORT_DEMO='1',
+               PORT_MAX_FRAMES=str(frames), PORT_TRACE_REGION='full',
+               PORT_TRACE_RAW='1',               # an older build translates pointers otherwise
+               PORT_TRACE_FIFO=fifo)
+    for display in ('DISPLAY', 'WAYLAND_DISPLAY', 'PORT_TRACE_MAP'):
         env.pop(display, None)
     os.mkfifo(fifo)
     return subprocess.Popen(['setarch', '-R', os.path.abspath(binary)], env=env, stdin=subprocess.DEVNULL,
@@ -125,16 +126,8 @@ def compare(level, frames, binaries, symbols, limit):
                         where = [f'{sorted(n)[0]}+{o:x}' if n else '' for n, o in (symbols[0].find(x), symbols[1].find(y))]
                         lines.append(f'    frame {counts[0]} {BASE + at + i * 4:08x}: {x:08x} {where[0]} -> {y:08x} {where[1]}')
         codes = [r.wait() for r in runs]
-        stubs = []
-        for log in logs:
-            log.seek(0)
-            stubs.append(set(re.findall(r'unimplemented: (\w+)', log.read())))
     good = first is None and counts[0] == counts[1] and codes[0] == codes[1]
     head = f'L{level}: frames {counts[0]}/{counts[1]}, exit {codes[0]}/{codes[1]}, ' + ('SAME' if good else f'first difference at frame {first}')
-    if stubs[0] - stubs[1]:
-        head += f'\n    no longer stubbed: {" ".join(sorted(stubs[0] - stubs[1]))}'
-    if stubs[1]:
-        head += f'\n    stubs reached: {" ".join(sorted(stubs[1]))}'
     return good, '\n'.join([head] + lines)
 
 

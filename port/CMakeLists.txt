@@ -105,10 +105,9 @@ endif()
 
 # --- sources -----------------------------------------------------------------
 file(GLOB SPEC_SRC       CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/spec/*.c)
-# decomp/ holds the generated weak stub/global TUs at the top level AND the
-# hand/m2c functional-C bodies for still-asm GAME functions under per-segment
-# subdirs (decomp/<seg>/<Func>.c). Recurse so both are compiled; a strong body
-# there overrides the weak stub in _autostubs.c automatically.
+# decomp/ is what the port adds to the game in C; see cxx/README.md. A function or
+# variable that is missing, or there twice, is an error of the linker: nothing
+# here is weak, and no option hides it.
 file(GLOB_RECURSE DECOMP_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/decomp/*.c)
 
 # NOTE: src/libs/*.c (the decompiled PSY-Q libraries: libcd, libspu, libvoice)
@@ -120,14 +119,6 @@ file(GLOB_RECURSE DECOMP_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/decom
 
 add_subdirectory(cxx)
 
-# The generated weak stubs and globals go in a library so they come last: the
-# first weak definition wins, and the matched C++ (also weak) must beat a stub.
-set(FALLBACK_SRC
-    ${CMAKE_CURRENT_SOURCE_DIR}/decomp/_autostubs.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/decomp/_autoglobals.c)
-list(REMOVE_ITEM DECOMP_SRC ${FALLBACK_SRC})
-add_library(port_fallback STATIC ${FALLBACK_SRC})
-
 add_executable(skullmonkeys
     $<TARGET_OBJECTS:game_cxx>
     $<TARGET_OBJECTS:game_cxx_extra>
@@ -137,7 +128,6 @@ add_executable(skullmonkeys
     ${MOD_SRC}
 )
 
-target_link_libraries(skullmonkeys PRIVATE port_fallback)
 target_link_options(skullmonkeys PRIVATE -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map)
 set_target_properties(skullmonkeys PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/exports.map)
 
