@@ -128,20 +128,18 @@ See [the first page](../README.md).
 ### Where a crash was
 
 A crash in the log file is a list of places, the innermost first: `skullmonkeys+0x51691` is so many bytes from the start
-of the program, wherever it was in memory. They are in the calls, not after them, so they can be looked up as they are:
+of the program. With the symbols of that very program they become functions and lines:
 
 ```bash
-grep -o 'skullmonkeys+0x[0-9a-f]*' skullmonkeys.log | cut -d+ -f2 | addr2line -fipCe build/skullmonkeys
+tools/crash_names.py skullmonkeys.log skullmonkeys.debug
 ```
 
-- It takes the very same program, with its symbols. `make` gives functions and lines, `make release` only functions.
-- **The program in the releases has no symbols**, and those are not kept. Build the version that the crash names again:
-  the same commit in Debian 12 (`tools/debian_packages.sh`) with `make release VERSION=...`, where VERSION is as in the
-  log. The files are never quite the same, as SDL's have the name of a temporary folder in them, but `readelf -SW` has
-  to show the same address and size for `.text` in both. If not, because Debian has a newer compiler by now, the
-  names can be wrong.
-- "perhaps by" is a guess: the list above it ended early, as in a library that does not say how its stack looks, and these are all the places in the program that
-  were found on it, also old ones.
+- `skullmonkeys.debug` is beside each release. For any other build of GitHub's, take it within 90 days from the run of that commit:
+  `gh run download RUN -n evil-engine-linux-symbols`. For your own, name the program itself, such as `build/skullmonkeys`.
+- The log and the symbols both have the number of the build. If they differ, the tool says so and stops: the names would be wrong.
+- For gdb, put `skullmonkeys.debug` beside the program.
+- "perhaps by" is a guess: the list above it ended early, as in a library that does not say how its stack looks, and these
+  are all the places in the program that were found on it, also old ones.
 - After a call through a bad pointer the first place is that pointer, and the second the call.
 - Only the main thread can describe a stack that is full.
 

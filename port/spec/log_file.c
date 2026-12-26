@@ -20,6 +20,7 @@
 #if defined(__linux__)
 #include <execinfo.h>
 #include <fcntl.h>
+#include <link.h>
 #include <signal.h>
 #include <ucontext.h>
 #include <unistd.h>
@@ -87,6 +88,7 @@ static void *s_calls[MOST_CALLS + OWN_CALLS];
 static char s_maps[256 * 1024];             /* /proc/self/maps; a graphics driver makes it long */
 static char s_line[256];
 static unsigned s_used;
+static char s_build[41];                    /* the linker's number for this very program, which its symbols have too */
 
 extern const char __executable_start[], etext[], _start[];      /* from the linker; where the program starts */
 
@@ -126,6 +128,26 @@ static void read_maps(void) {
     while (used < sizeof(s_maps) - 1 && (n = read(f, s_maps + used, sizeof(s_maps) - 1 - used)) > 0) used += n;
     s_maps[used] = 0;
     close(f);
+}
+
+static int find_build(struct dl_phdr_info *info, size_t size, void *unused) {
+    int i;
+    (void)size; (void)unused;
+    for (i = 0; i < info->dlpi_phnum; i++) {
+        const char *p = (const char *)info->dlpi_addr + info->dlpi_phdr[i].p_vaddr, *end = p + info->dlpi_phdr[i].p_memsz;
+        if (info->dlpi_phdr[i].p_type != PT_NOTE) continue;
+        while (p + sizeof(ElfW(Nhdr)) <= end) {
+            const ElfW(Nhdr) *note = (const ElfW(Nhdr) *)p;
+            const unsigned char *id = (const unsigned char *)(note + 1) + ((note->n_namesz + 3) & ~3u);
+            unsigned k;
+            if (note->n_type == NT_GNU_BUILD_ID && note->n_namesz == 4 && !memcmp(note + 1, "GNU", 4)) {
+                for (k = 0; k < note->n_descsz && k < sizeof(s_build) / 2; k++) snprintf(s_build + 2 * k, 3, "%02x", id[k]);
+                return 1;
+            }
+            p = (const char *)id + ((note->n_descsz + 3) & ~3u);
+        }
+    }
+    return 1;                               /* the program is the first, and the libraries do not matter */
 }
 
 typedef struct Map { unsigned long from, to; const char *path; size_t length; } Map;
@@ -236,6 +258,10 @@ static void crashed(int number, siginfo_t *info, void *context) {
     put_number(time(0) - s_start, 10);
     put_text(" s, version ");
     put_text(s_version);
+    if (s_build[0]) {
+        put_text(", build ");
+        put_text(s_build);
+    }
     put_line();
     read_maps();
     put_text("  at ");
@@ -278,6 +304,7 @@ static void watch_for_crashes(void) {
     int i;
     /* The first time it loads a library, which is not for a signal handler. */
     backtrace(s_calls, 1);
+    dl_iterate_phdr(find_build, 0);
     sigaltstack(&other, 0);
     sigemptyset(&action.sa_mask);
     for (i = 0; i < SIGNALS; i++) sigaction(k_signals[i].number, &action, &s_before[i]);

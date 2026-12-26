@@ -1,5 +1,5 @@
 # make             build it, to try things out
-# make release     the program as players get it, with SDL inside
+# make release     the program as players get it, with SDL inside; tools/pack_release.sh takes its symbols out
 # make test        checks that need no copy of the game
 # make check-game  the others; GAME=path/to/GAME.BLB
 # make check-sanitize  plays with gcc's sanitizers; GAME=path/to/GAME.BLB, JOBS=how many at once
@@ -21,7 +21,7 @@ run: all
 release:
 	CC="$(CC32)" tools/build_sdl.sh $(SDL)
 	PORT_PKG_CONFIG_PATH="$(CURDIR)/$(SDL)/lib/pkgconfig" $(CMAKE) -B $(BUILD)-release -DCMAKE_BUILD_TYPE=Release \
-	    -DCMAKE_C_FLAGS_RELEASE=-O2 -DCMAKE_CXX_FLAGS_RELEASE=-O2 -DPORT_STATIC_SDL=ON -DPORT_VERSION="$(VERSION)"
+	    -DCMAKE_C_FLAGS_RELEASE="-O2 -g" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -g" -DPORT_STATIC_SDL=ON -DPORT_VERSION="$(VERSION)"
 	cmake --build $(BUILD)-release
 
 test: all

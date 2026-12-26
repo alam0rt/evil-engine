@@ -191,6 +191,9 @@ else()
     message(STATUS "SDL2 not found: building windowless (link + HAL-abort probe only)")
 endif()
 
+# A number for exactly this program: a crash in the log file names it, and tools/crash_names.py compares it.
+target_link_options(skullmonkeys PRIVATE -Wl,--build-id=sha1)
+
 # math + dl are cheap and often needed by the decomp/libc glue.
 target_link_libraries(skullmonkeys PRIVATE m)
 
