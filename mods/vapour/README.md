@@ -18,15 +18,38 @@ noted anew whenever a stage loads or starts again.
 Soar Head hides its two repeating strips of clouds. They go on scrolling, but are left out of the picture. The moon,
 platforms and game objects keep their original draw order.
 
+## Among the walls: wind and grains
+
+A row with `among` is about the air in which Klaymen is, not about clouds far behind him. No place has one yet: it is to
+be tried first, see below. Then
+
+- **the level's walls stop the air.** `pc/ground.c` makes a map of them from the kinds of tiles that the game
+  itself goes by, with its slopes. The game only knows a floor, a tile thick, so what is out of Klaymen's reach or
+  drawn below a floor is filled up, and the unseen walls at both ends of a level are opened for the wind. It is looked at again
+  every 32 steps, for the level editor. **Platforms that move are no walls yet**; they only push the air, like all sprites.
+- **there is a wind** (`VapourWind`): whole numbers, for the PlayStation too. Gusts and lulls come from the number of the
+  step (`game/vapour_wind.cc`), not from the game's chance.
+- **what happens pushes once**: landing, jumping off a head, being hurt, a beaten enemy, a Phart Head, the Universe Enema.
+- **there are grains**: snow, dust or embers, by rows in `pc/grains.c` (weight, drag, when they are lifted, how steep they
+  lie, how many may lie, size, life, colours). They fly, fall, slide off steep heaps, lie in the pixels of the level and are lifted
+  again. They are drawn in front of the ground and behind Klaymen, in whole pixels of the game, in the level's own light. They have
+  chance of their own. Between two steps (smooth motion) they move with the level only.
+
+The PlayStation and the PSX style have the wind's numbers, but no walls and no grains.
+
 | File | What it does |
 |---|---|
 | `include/vapour.h` | a place, and what is handed on in each step: origin, time, tint and pushes, in whole numbers |
 | `game/vapour_places.cc` | the table |
 | `game/vapour.cc` | watches the sprites, hides the layers |
+| `game/vapour_wind.cc` | the wind in a step |
 | `game/vapour_grid.cc` | the console's picture: short trails over a 10×8 grid of shaded quads. On the PC it goes on into the extra screen area |
 | `psx/vapour_psx.cc` | the PlayStation, with fixed settings |
 | `pc/flow.c` | the PC's solver. It knows no screen, level or sprite |
-| `pc/mist.c` | lays the solver's grid over the picture, and turns pushes into its cells |
+| `pc/mist.c` | lays the solver's grid over the picture, or among the walls of the level, and turns pushes into its cells |
+| `pc/ground.c` | where in the level there is no air |
+| `pc/grains.c` | the grains |
+| `pc/panel.c` | to try it all, only with `PORT_VAPOUR_EVERYWHERE=1` |
 | `pc/vapour_pc.c` | the shader and the settings |
 
 Motion is measured in world pixels. A downstroke adds a separate downward impulse once per animation frame
@@ -36,18 +59,25 @@ change. The camera moves the field without generating impulses.
 
 One step per step of the game. It carries speed and smoke along, adds the pushes, restores small eddies, and solves
 for pressure (Jacobi, starting from 0.8 of the last step's). Around the grid is a border without air: what leaves is
-gone. A place that smokes by itself is a push in every step (`FlowPush`). A steady wind over all of the grid is a
-part of `shiftX` and `shiftY`. There are no walls yet; a mask of solid cells belongs into `project`, where a cell
-takes its neighbours' pressure, and into `advect`.
+gone. A place that smokes by itself is a push in every step (`FlowPush`), and
+`burst` is new air that blows away on all sides: a push on all sides would only squeeze the air, and the pressure takes that out.
+
+Cells can be walls (`flow_walls`). Speeds are kept at the sides of the cells, so a wall is a side that is shut: nothing flows
+there, and it has no part in the pressure. The way back to where air came from stops at walls. `hold` is how much of the last step's pressure is kept: with
+0.98 the air knows of walls far away after a few steps, at 8 passes. The wind is at the edges, and all air slowly goes back to it.
+Among walls the grid has four cells to a tile and moves by whole cells with the camera; a larger view has larger cells.
 
 Milliseconds per step, 32-bit, on a laptop with other work going on (the least of several runs, each
 the best of 40 times 30 steps):
 
 | Passes | 64×32 | 128×64 (usual) | 256×128 |
 |---|---|---|---|
-| 2 | 0.06 | 0.18 | 0.60 |
-| 8 (usual) | 0.07 | 0.22 | 0.62 |
-| 24 | 0.09 | 0.31 | 1.01 |
+| 2 | 0.04 | 0.18 | 0.71 |
+| 8 (usual) | 0.06 | 0.20 | 0.91 |
+| 24 | 0.10 | 0.37 | 1.34 |
+
+In the game, with cold caches: about 0.35 ms for the air among walls (94×76), and 0.3 to 0.7 ms for 3000 grains. The shader
+is drawn at two pixels for one of the game's and enlarged (`port/spec/gpu_light.c`): 0.7 instead of 4.5 ms at 2880×2160.
 
 Most of it is the way back to where the air came from, so fewer passes gain little. `build.cmake` has the
 options that the loops need to do four cells at once, also in a build to try things out. Values below 1e-12 become 0:
@@ -56,9 +86,28 @@ in air that comes to rest they would get so small that the processor is slow wit
 ## Trying it
 
 `PORT_VAPOUR` is 0 (original), 1 (PC) or 2 (PSX) for scripted runs; Klassic still takes precedence.
-Soar Head is `PORT_LEVEL=18 PORT_STAGE=1`. `PORT_VAPOUR_EVERYWHERE=1` lays the vapour over every stage without a row
-too, and hides nothing.
+Soar Head is `PORT_LEVEL=18 PORT_STAGE=1`.
+
+`PORT_VAPOUR_EVERYWHERE=1` puts wind and grains into every stage without a row, and hides nothing. A panel shows the numbers:
+
+| Key | |
+|---|---|
+| `[` `]` | where the wind blows to |
+| `,` `.` | how strong it is |
+| `N` `M` | gusts |
+| `V` `B` | swirl: how much its eddies are kept alive |
+| `C` | snow, dust, embers, none |
+| `6` `7` | how many |
+| `T` | the air as arrows, as colours, not at all; walls are red |
+| `R` | the mist |
+| `F` | writes a row for the table to the log |
+| `F4` | hides the panel and its keys |
+
+`PORT_VAPOUR_TRY="wind=28,kind=1,grains=3000,swirl=30,view=1,panel=0"` sets them for scripted runs; also `angle`, `gust`, `every`, `sway`
+and `light`. Good levels to try: `PORT_LEVEL=6` (ledges, a pillar and gaps) and `PORT_LEVEL=2` (heaps against a wall).
 
 - `tests/flow_test.c`, with `make test`: the solver stays within bounds, nothing comes in on the other side, and
   the same start gives the same air.
-- `tools/check_vapour.py PORT`, with `make check-game`: in eight stages no layer goes missing, in both styles.
+- `tests/wind_test.c`: eddies behind a pillar, more wind in a gap, nothing through walls, no grain in one, heaps lie still.
+- `tools/check_vapour.py PORT`, with `make check-game`: in eight stages no layer goes missing, in both styles, and grains are the same each time. The game's memory
+  is the same in every byte with and without all this, but for the links to what is drawn (`--only-game`).
