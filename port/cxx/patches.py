@@ -63,6 +63,23 @@ PATCHES = [
                     '    if (drawY + base < 0) xy[1] = drawY + (base - 0x8000);\n    else xy[1] = drawY + base;\n'
                     '    SetDrawOffset(&move[b], xy);\n    ::Queue(move[b]);\n}\n',
      '    xy[0] = drawX;\n    xy[1] = drawY;\n    SetDrawOffset(&move[b], xy);\n    ::Queue(move[b]);\n    port_view_repeat(this);\n}\n', 1),
+    # SmallGrid queues the rows or columns that are on the screen, and those that come round again a second
+    # time. The wide view shows more of them, and the renderer makes the copies: all are queued here, once,
+    # and the rest of the function is not reached.
+    ('drawable.cc', 'void SmallGrid::Draw() {\n',
+     'void SmallGrid::Draw() {\n    {\n'
+     '        u8 b = Buffer();\n'
+     '        u16 xy[2] = { 0, 0 };\n'
+     '        SetDrawOffset(&reset[b], xy);\n'
+     '        ::Queue(reset[b]);\n'
+     '        s16 all = wrapW ? area.r : area.b;\n'
+     '        Add(this, b, 0, all, 0, all);\n'
+     '        xy[0] = drawX;\n'
+     '        xy[1] = drawY;\n'
+     '        SetDrawOffset(&move[b], xy);\n'
+     '        ::Queue(move[b]);\n'
+     '        port_view_repeat(this);\n'
+     '        return;\n    }\n', 1),
     # Glenn Yntis standing idle: a result that nothing sets. On a PlayStation it is what register t0
     # holds, and all that send events call the handler through t0: its own address, so never 0. So
     # he takes no notice of anything but shots.

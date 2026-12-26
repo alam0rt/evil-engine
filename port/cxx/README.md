@@ -44,4 +44,4 @@ vtable written out, and an `@symbol` line in a comment for each compiler name.
 |---|---|
 | `gfx/render_core.c`, `gamecd/` | Replace console hardware: screen, sound, CD |
 | `WarpedGrid_Draw` | Framebuffer offset differs |
-| `tilemap_scroll`, `SmallGrid_Draw` | The console's packets: `setlen` writes into the top byte of a link, which is a whole pointer here; offsets below 0 are written with 0x8000 taken off, and the port takes them as they are; the second picture is 256 lines down; the wide view. Not studied one by one |
+| `tilemap_scroll` | The console's packets: `setlen` writes into the top byte of a link, which is a whole pointer here; offsets below 0 are written with 0x8000 taken off, and the port takes them as they are; the second picture is 256 lines down; the wide view. Not studied one by one |
