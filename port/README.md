@@ -28,7 +28,7 @@ settings remembers it; Options, Game files can import it later.
 - `SKULLMONKEYS_DISC=path` or `SKULLMONKEYS_BLB=path` is for one run, and is not remembered.
 - A test (`host_options_scripted`) never asks: without a game it ends with 1.
 - An error that ends the program is written to stderr, and shown in a message box if a player can see it: not in a
-  test, with `--check`, `--verify`, `--export` or `PORT_FAST`, with the SDL drivers `offscreen` and `dummy`, or without a desktop.
+  test, with `--check`, `--verify`, `--export` or `PORT_FAST`, with the SDL drivers `offscreen` and `dummy`, or without a desktop. The box names the log file.
 
 | Key | |
 |---|---|
@@ -64,6 +64,20 @@ same result everywhere. None of the port's own settings may change what the game
 Settings, saves, records, replays and stages are written to a second file (`.new`) first, which then
 takes the place of the old one (`include/port_files.h`). If that fails, on a full disk or in a folder that cannot be
 written to, the old file stays as it was, the log says why, and the game goes on.
+
+### If something goes wrong
+
+`skullmonkeys.log`, beside the settings, has what the program says, and where it was if it crashed.
+`skullmonkeys.old.log` is that of the run before: after a crash, take it before starting twice. Send it with a report.
+
+- In it: the version, when the program was started (UTC), the graphics driver, sound and controller by their names, the
+  names and check sums of your game files, the levels played, and errors with the names of the files. After a crash
+  also which functions and libraries it was in. Nothing is sent by itself.
+- The home folder is written as `~`, and its name in other paths as `(user)`. Any other name of a file
+  or folder stays as it is: read the file before you publish it.
+- Each is 1 MB at most. When it is full, the beginning stays and the lines after it make room for new ones.
+- There is none in a test, with `--check`, `--verify`, `--export` or `PORT_FAST`. `PORT_LOG_FILE=path` writes one in any case.
+- A build with the sanitizers leaves crashes to them. Crashes are written on Linux only.
 
 ### Game files and languages
 
@@ -110,6 +124,26 @@ title menu are theirs. Code in `port/` must not refer to a mod; it offers hooks
 ## Building
 
 See [the first page](../README.md).
+
+### Where a crash was
+
+A crash in the log file is a list of places, the innermost first: `skullmonkeys+0x51691` is so many bytes from the start
+of the program, wherever it was in memory. They are in the calls, not after them, so they can be looked up as they are:
+
+```bash
+grep -o 'skullmonkeys+0x[0-9a-f]*' skullmonkeys.log | cut -d+ -f2 | addr2line -fipCe build/skullmonkeys
+```
+
+- It takes the very same program, with its symbols. `make` gives functions and lines, `make release` only functions.
+- **The program in the releases has no symbols**, and those are not kept. Build the version that the crash names again:
+  the same commit in Debian 12 (`tools/debian_packages.sh`) with `make release VERSION=...`, where VERSION is as in the
+  log. The files are never quite the same, as SDL's have the name of a temporary folder in them, but `readelf -SW` has
+  to show the same address and size for `.text` in both. If not, because Debian has a newer compiler by now, the
+  names can be wrong.
+- "perhaps by" is a guess: the list above it ended early, as in a library that does not say how its stack looks, and these are all the places in the program that
+  were found on it, also old ones.
+- After a call through a bad pointer the first place is that pointer, and the second the call.
+- Only the main thread can describe a stack that is full.
 
 ### With gcc's sanitizers
 

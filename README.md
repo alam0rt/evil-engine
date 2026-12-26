@@ -31,6 +31,10 @@ Keys, settings, saves and languages: [port/README.md](port/README.md).
 - Linux only. Windows is planned; macOS has no 32-bit programs, so that will take longer.
 - A replay plays the same only with the version of the program that recorded it. The file says which.
 
+If it crashes or something is wrong, please [report it](https://github.com/alam0rt/evil-engine/issues) with the log file:
+`skullmonkeys.log` or `skullmonkeys.old.log` in `~/.local/share/skullmonkeys/`
+([what is in it](port/README.md#if-something-goes-wrong)).
+
 ## Building
 
 With Nix: `nix develop`, then
