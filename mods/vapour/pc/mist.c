@@ -114,9 +114,31 @@ static int stir_near(const VapourField *f, FlowPush *out, int w, int h) {
     return n;
 }
 
+/* So many pixels of it are on the grid. */
+static int stoke(const VapourField *f, FlowFire *out) {
+    int i, n = 0;
+    float one = 1 / spacing, x0 = f->x * one - mist.left, y0 = f->y * one - mist.top;
+    for (i = 0; i < f->fireCount; i++) {
+        const Fire *p = &f->fires[i];
+        out[n++] = (FlowFire){ p->x * one + x0, p->y * one + y0, (p->x + p->w) * one + x0, (p->y + p->h) * one + y0,
+                               p->heat * 0.01f, p->up * one, p->soot * 0.01f };
+    }
+    return n;
+}
+
+static int in_sight(const VapourField *f) {
+    int i, x = g_viewMargin + AROUND, y = g_viewMarginY + AROUND;
+    for (i = 0; i < f->fireCount; i++) {
+        const Fire *p = &f->fires[i];
+        if (p->x + p->w > -x && p->x < VIEW_W + x && p->y + p->h > -y && p->y < VIEW_H + y) return 1;
+    }
+    return 0;
+}
+
 static void near_by(const VapourField *f, FlowStep *s, FlowPush *push) {
     static const int parts[] = { 12, 16, 24, 48 };      /* 4, 5 1/3, 8 and 16 pixels */
     static unsigned char walls[FLOW_MAX_W * FLOW_MAX_H];
+    FlowFire fires[MAX_FIRES];
     SurfaceTable *table = &mist.table;
     int marginX = (g_viewMargin + CALM - 1) / CALM * CALM, marginY = (g_viewMarginY + CALM - 1) / CALM * CALM;
     int w = 0, h = 0, i, x, y, left, top;
@@ -149,7 +171,13 @@ static void near_by(const VapourField *f, FlowStep *s, FlowPush *push) {
         s->hold = 0.98f;
         s->curl = f->place->wind.swirl * 0.01f;
         s->count = stir_near(f, push, w, h);
+        s->fires = fires;
+        s->fireCount = f->place->fires ? stoke(f, fires) : 0;
+        s->lift = 0.16f / spacing;
+        s->cool = 0.955f;
+        s->thin = 0.965f;
         flow_step(s);
+        mist.fumes.changed = 1;
     }
     mist.cell = spacing;
     mist.offX = (f->x + VIEW_W / 2) / spacing - mist.left - 0.5f - w / 2.0f;
@@ -191,10 +219,41 @@ int mist_speed(float x, float y, float *dx, float *dy) {
     return 1;
 }
 
+SurfaceTable *mist_fumes(int *l, int *t, int *r, int *b) {
+    int box[4];
+    const float *cells = ready && among ? flow_fumes(box) : 0;
+    if (!cells) return 0;
+    mist.fumes.bend = cells;
+    mist.fumes.w = mist.table.w;
+    mist.fumes.h = mist.table.h;
+    *l = (int)floorf((mist.left + box[0] - 1) * spacing) - camX;
+    *t = (int)floorf((mist.top + box[1] - 1) * spacing) - camY;
+    *r = (int)floorf((mist.left + box[2] + 1) * spacing) - camX;
+    *b = (int)floorf((mist.top + box[3] + 1) * spacing) - camY;
+    return &mist.fumes;
+}
+float mist_heat(float x, float y) {
+    int box[4], cx = (int)floorf(x / spacing) - mist.left, cy = (int)floorf(y / spacing) - mist.top;
+    const float *cells = ready && among ? flow_fumes(box) : 0;
+    return cells && cx >= 0 && cy >= 0 && cx < mist.table.w && cy < mist.table.h ? cells[(cy * mist.table.w + cx) * 4] : 0;
+}
+
+/* Only a fire can be what is computed for. */
+static int nothing(const VapourField *f) {
+    const VapourPlace *p = f->place;
+    int box[4];
+    return p->among && p->fires && !(p->r | p->g | p->b) && !(p->grains && p->grainCount) && !p->wind.x && !p->wind.y
+        && !in_sight(f) && !(ready && flow_fumes(box));
+}
+
 Mist *mist_flow(const VapourField *f) {
     FlowPush push[MAX_PUFFS * 2 + BURSTS];
     FlowStep s = { .curl = mist_settings.curl * 0.01f, .keep = mist_settings.fade * 0.01f,
                    .passes = mist_settings.passes, .push = push };
+    if (nothing(f)) {
+        ready = 0;
+        return 0;
+    }
     if (among != f->place->among) ready = 0;
     if (!ready) memset(bursts, 0, sizeof bursts);
     among = f->place->among;

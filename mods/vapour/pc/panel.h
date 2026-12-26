@@ -5,6 +5,7 @@
 #include "vapour.h"
 
 const VapourPlace *panel_place(int level, int stage);   /* 0 = it was not asked for */
+int  panel_asked(void);
 int  panel_key(int sym);
 void panel_draw(void);
 void panel_time(float air, float grains);               /* milliseconds, of one step */

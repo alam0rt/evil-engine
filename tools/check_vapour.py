@@ -33,7 +33,7 @@ def play(port, out, place, name, view, **settings):
     env.update(HOME=to, XDG_DATA_HOME=to, SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', PORT_FAST='1', PORT_CONFIG=f'{to}/settings.ini',
                PORT_LEVEL=str(place[0]), PORT_STAGE=str(place[1]), PORT_AUTOINPUT=INPUT, PORT_MAX_FRAMES=str(STEPS),
                PORT_CAPTURE=f'{to}/%04ld.ppm', PORT_CAPTURE_EVERY=str(EVERY), PORT_VIEW=str(view), PORT_VAPOUR_EVERYWHERE='1',
-               PORT_VAPOUR_TRY='panel=0,wind=28,grains=' + ('2000' if 'grains' in name else '0'))
+               PORT_VAPOUR_TRY='panel=0,light=1,kind=1,wind=28,grains=' + ('2000' if 'grains' in name else '0'))
     env.update(settings)
     with open(f'{to}/log', 'w') as f:
         code = subprocess.run(['timeout', '100', port], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=f).returncode

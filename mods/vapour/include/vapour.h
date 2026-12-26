@@ -34,11 +34,21 @@ typedef struct VapourWind {
     short swirl;            /* hundredths: how much its eddies are kept alive      */
 } VapourWind;
 
+/* What burns, in vapour_fires[]: a sprite, while it shows one of these pictures. */
+typedef struct VapourFire {
+    unsigned sprite;
+    short first, last;
+    short heat, soot;       /* in percent                                          */
+    short up;               /* how fast it blows up, in pixels per step            */
+} VapourFire;
+extern const VapourFire vapour_fires[];
+extern const int vapour_fireCount;
+
 /* Loose grains in the air, by their number in pc/grains.c. */
 enum { VAPOUR_NOTHING, VAPOUR_SNOW, VAPOUR_DUST, VAPOUR_EMBERS };
 
 typedef struct VapourPlace {
-    unsigned char level, stage;
+    unsigned char level, stage;         /* stage 0 = all of them                   */
     unsigned char r, g, b;
     short depth;            /* it is in front of what is that far back             */
     unsigned hide;          /* the layers it takes the place of, a bit for each:
@@ -51,6 +61,7 @@ typedef struct VapourPlace {
     unsigned char grains;
     short grainCount;
     VapourWind wind;
+    unsigned char fires;    /* 1 = what burns there heats the air and smokes */
 } VapourPlace;
 
 extern const VapourPlace vapour_places[];
@@ -58,7 +69,8 @@ extern const int vapour_placeCount;
 
 /* Position on screen, impulse in pixels per step. Positive y is down. */
 typedef struct Puff { short x, y, dx, dy, flap, burst; } Puff;  /* burst: away from there on all sides */
-enum { MAX_PUFFS = 16 };
+typedef struct Fire { short x, y, w, h, heat, soot, up; } Fire;         /* what is seen of it, on screen */
+enum { MAX_PUFFS = 16, MAX_FIRES = 12 };
 
 /* Origin in eighths of a game pixel, time in game steps. */
 typedef struct VapourField {
@@ -70,6 +82,8 @@ typedef struct VapourField {
     const VapourPlace *place;
     int count;
     Puff puffs[MAX_PUFFS];
+    int fireCount;
+    Fire fires[MAX_FIRES];
 } VapourField;
 
 /* What the level is made of, as the game has it: pointers into its memory, for now only.
@@ -99,6 +113,7 @@ void vapour_wind(const VapourWind *w, unsigned time, int *x, int *y);
 
 /* ---- what pc/ and psx/ have to say ---------------------------------------- */
 int vapour_wanted(void);
+int vapour_fire_wanted(void);
 const VapourPlace *vapour_elsewhere(int level, int stage);   /* for a stage without a row, or 0 */
 void vapour_render(const VapourField *field, void *ot, int buffer);
 void vapour_front(const VapourField *field, void *ot, int buffer);  /* before the level's ground */

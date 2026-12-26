@@ -3,7 +3,7 @@
 #include "view.h"
 
 #if defined(PORT_HAVE_SDL2)
-enum { ADDED = 1 << 5, PER_PIXEL = 2 };
+enum { ADDED = 1 << 5, PER_PIXEL = 2, HAZE_REACH = 6 };
 
 static void sheet(const GpuPlace *at, const LightPacket *p) {
     int i;
@@ -93,6 +93,66 @@ static void light_draw(const OwnPacket *own) {
     blend_for_abe(0, 0);
 }
 
+static void haze_draw(const OwnPacket *own) {
+    static GLuint scene;
+    static int haveW, haveH;
+    const HazePacket *p = (const HazePacket *)own;
+    LightProgram *s = p->shader;
+    GpuPlace at = gpu_place();
+    int fullW = VIEW_W + 2 * at.marginX, fullH = VIEW_H + 2 * at.marginY, i;
+    int l = p->l < -at.marginX ? -at.marginX : p->l, r = p->r > VIEW_W + at.marginX ? VIEW_W + at.marginX : p->r;
+    int t = p->t < -at.marginY ? -at.marginY : p->t, b = p->b > VIEW_H + at.marginY ? VIEW_H + at.marginY : p->b;
+    unsigned program;
+    if (l >= r || t >= b || !at.haveShader || !pglUniform4f || !pglActiveTexture) return;
+    if (!s->tried) {
+        s->tried = 1;
+        s->program = field_program(s->fragment);
+    }
+    program = s->program;
+    if (!program) return;
+    if (!scene) glGenTextures(1, &scene);
+    glBindTexture(GL_TEXTURE_2D, scene);
+    if (haveW != at.w || haveH != at.h) {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, at.w, at.h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);     /* to the edge */
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+        haveW = at.w;
+        haveH = at.h;
+    }
+    {   /* That part, and what may be bent into it. */
+        int x0 = (l + at.marginX - HAZE_REACH) * at.w / fullW, x1 = (r + at.marginX + HAZE_REACH) * at.w / fullW;
+        int y0 = (VIEW_H + at.marginY - b - HAZE_REACH) * at.h / fullH, y1 = (VIEW_H + at.marginY - t + HAZE_REACH) * at.h / fullH;
+        if (x0 < 0) x0 = 0;
+        if (y0 < 0) y0 = 0;
+        if (x1 > at.w) x1 = at.w;
+        if (y1 > at.h) y1 = at.h;
+        glReadBuffer(at.haveFbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, at.x + x0, at.y + y0, x1 - x0, y1 - y0);
+    }
+    pglActiveTexture(0x84C1);                               /* the second one */
+    bind_field(p->fumes);
+    pglActiveTexture(0x84C0);
+    pglUseProgram(program);
+    pglUniform1i(pglGetUniformLocation(program, "uScene"), 0);
+    pglUniform1i(pglGetUniformLocation(program, "uFumes"), 1);
+    pglUniform4f(pglGetUniformLocation(program, "uShown"), (float)at.marginX, (float)at.marginY, (float)fullW, (float)fullH);
+    pglUniform4f(pglGetUniformLocation(program, "uFrom"), p->x, p->y, p->time, 0);
+    pglUniform4f(pglGetUniformLocation(program, "uTint"), (float)p->fumes->w, (float)p->fumes->h, p->cell, 0);
+    blend_for_abe(0, 0);
+    glColor4f(1, 1, 1, 1);
+    glBegin(GL_TRIANGLE_STRIP);
+    for (i = 0; i < 4; i++) {
+        int x = (i & 1) ? r : l, y = (i & 2) ? b : t;
+        float u = (x - VIEW_W / 2) / p->cell, v = (y - VIEW_H / 2) / p->cell;
+        glTexCoord4f(x, y, 0.5f + (u + 0.5f + p->offX) / p->fumes->w, 0.5f + (v + 0.5f + p->offY) / p->fumes->h);
+        glVertex2i(x, y);
+    }
+    glEnd();
+    pglUseProgram(0);
+}
+
 static void dots_draw(const OwnPacket *own) {
     const DotPacket *p = (const DotPacket *)own;
     GpuPlace at = gpu_place();
@@ -115,7 +175,9 @@ static void dots_draw(const OwnPacket *own) {
 
 void SetLightField(LightPacket *p) { SetOwn(&p->own, light_draw); }
 void SetDots(DotPacket *p) { SetOwn(&p->own, dots_draw); }
+void SetHaze(HazePacket *p) { SetOwn(&p->own, haze_draw); }
 #else
 void SetLightField(LightPacket *p) { SetOwn(&p->own, NULL); }
 void SetDots(DotPacket *p) { SetOwn(&p->own, NULL); }
+void SetHaze(HazePacket *p) { SetOwn(&p->own, NULL); }
 #endif

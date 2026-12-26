@@ -25,6 +25,14 @@ typedef struct FlowPush {
     float burst;                        /* new air in each cell there: it blows away on all sides */
 } FlowPush;
 
+/* A fire: from there on all sides to the edge, softly. In cells. */
+typedef struct FlowFire {
+    float l, t, r, b;
+    float heat;                         /* the air there gets at least that hot, 1 = in a flame */
+    float up;                           /* it blows up that fast, cells per step    */
+    float soot;                         /* from its upper part, 0 to 1              */
+} FlowFire;
+
 typedef struct FlowStep {
     float shiftX, shiftY;               /* how far the grid has moved over the air  */
     float curl;                         /* how much of the small eddies comes back  */
@@ -35,6 +43,10 @@ typedef struct FlowStep {
     int   passes;                       /* for the pressure                         */
     const FlowPush *push;
     int   count;
+    const FlowFire *fires;
+    int   fireCount;
+    float lift;                         /* hot air gets faster by that much         */
+    float cool, thin;                   /* what stays of heat and of soot           */
 } FlowStep;
 
 void flow_start(int w, int h, float windX, float windY);    /* no smoke, no walls    */
@@ -44,5 +56,8 @@ void flow_walls(const unsigned char *solid);    /* w * h: not 0 = a wall        
 void flow_step(const FlowStep *s);
 /* w * h times: speed to the right and down, smoke, curl. */
 const float *flow_cells(void);
+/* The same for hot air: heat, soot, 0, 0. 0 = there is none anywhere, and it costs nothing.
+ * box: the cells it is in, l, t, r, b. */
+const float *flow_fumes(int *box);
 
 #endif
