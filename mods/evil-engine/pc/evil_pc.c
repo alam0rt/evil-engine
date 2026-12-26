@@ -64,7 +64,6 @@ static void draw_over(void) {
     evil_tell_draw();
 }
 static void quit(void) { EACH(m, quit) (*m)->quit(); }
-static int song(int level, int stage) { EACH(m, song) if ((*m)->song(level, stage)) return 1; return 0; }
 
 static int drop(const char *path) { EACH(m, drop) if ((*m)->drop(path)) return 1; return 0; }
 
@@ -148,7 +147,6 @@ __attribute__((constructor)) static void plug_in(void) {
     g_portHooks.show = show;
     g_portHooks.draw_over = draw_over;
     g_portHooks.quit = quit;
-    g_portHooks.song = song;
     g_portHooks.drop = drop;
     g_portHooks.sound = sound;
     g_portHooks.game = game;

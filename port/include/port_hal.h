@@ -77,6 +77,7 @@ unsigned port_rand_seed(void);
 /* ---- game_boot.c (port/decomp/boot) -------------------------------------- */
 void port_game_boot_init(void);          /* converted main() boot prologue      */
 void port_game_boot_frame(void);         /* one converted main() frame iteration */
+void port_demo_prestart(void *gs);       /* PORT_DEMO; for cxx/patches.py       */
 
 #ifdef __cplusplus
 }

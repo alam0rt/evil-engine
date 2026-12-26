@@ -28,7 +28,6 @@ typedef struct PortHooks {
     int  (*show)(void);                 /* shows the step and waits; 0 = the port is to */
     void (*draw_over)(void);            /* over the finished picture                */
     void (*quit)(void);
-    int  (*song)(int level, int stage); /* 1 = music for the first level is started */
     /* A game was saved (1), or goes on from there or begins (0). slot: port_saves.h; -1 = a new game. */
     void (*game)(int saved, int slot);
     unsigned char (*mode)(void);        /* SavedGame::mode of the game that is played */
