@@ -1,5 +1,8 @@
 # Evil Engine
 
+<img width="1920" height="1062" alt="image" src="https://github.com/user-attachments/assets/a74217bd-6a08-4164-8cfa-c8d795d765b5" />
+
+
 Skullmonkeys (PlayStation, 1998) as a program for the PC. **It does not contain the game: you need
 your own disc.** Drop an image of it on the window, and it plays.
 
