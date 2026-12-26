@@ -42,7 +42,7 @@ vtable written out, and an `@symbol` line in a comment for each compiler name.
 | Function | Reason |
 |---|---|
 | `World_LoadHeader` | Calls the port's own hooks |
-| `gfx/render_core.c`, `sound/`, `gamecd/`, `lvlload/movie_stub.c`, `hud/Pad_Update.c` | Replace console hardware: screen, sound, CD, movies, pads |
+| `gfx/render_core.c`, `sound/`, `gamecd/` | Replace console hardware: screen, sound, CD |
 | `WarpedGrid_Draw` | Framebuffer offset differs |
 | `tilemap_scroll`, `SmallGrid_Draw`, `MidGrid_Draw` | Output differed; probably the 24-bit ordering table links, not studied one by one |
 | `tilemap_prims` | The `MidGrid` constructor relies on two stack arrays being adjacent |
