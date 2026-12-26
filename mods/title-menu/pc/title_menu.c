@@ -245,10 +245,9 @@ static const PortSetting k_own[] = {
 static void draw_over(void);
 static int hold(unsigned pressed);
 static void event(const EvilEvent *e);
-static int first_song(int level, int stage) { port_title_song(level, stage); return 1; }
 const EvilMod evil_title_menu = {
     .name = "title-menu", .settings = k_own, .settingCount = sizeof(k_own) / sizeof(k_own[0]),
-    .draw_over = draw_over, .song = first_song, .hold = hold, .event = event,
+    .draw_over = draw_over, .hold = hold, .event = event,
 };
 
 /* ---- the pages ------------------------------------------------------------ */

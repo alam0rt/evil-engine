@@ -32,7 +32,6 @@ typedef struct EvilMod {
     void (*draw_over)(void);            /* over the finished picture                */
     void (*quit)(void);
     void (*event)(const EvilEvent *e);  /* something happened in the game, see events.h */
-    int  (*song)(int level, int stage); /* 1 = music for the first level is started */
     /* EVIL_MORE_MEMORY, EVIL_MORE_EFFECTS (memory.h) or 0: does it need more than the console has,
      * as things are now? Asked whenever a sprite does not fit. */
     int  (*more_memory)(void);

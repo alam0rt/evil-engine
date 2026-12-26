@@ -5,7 +5,7 @@ patches.py (see mods/README.md). Each entry is (file, old text, new text, how of
 the old text occurs); translate.py stops if a count is wrong, so an edit in
 src/cxx cannot silently undo a change.
 """
-HEADERS = ['view.h', 'port_saves.h']
+HEADERS = ['view.h', 'port_saves.h', 'port_hal.h']
 PATCHES = [
     # The layers tell the port how they repeat; see port_view_note_layer. Without it the renderer
     # leaves out the copies of those that do.
@@ -39,6 +39,9 @@ PATCHES = [
     # he takes no notice of anything but shots.
     ('bosses.cc', '    s32 result;\n    Point pos;\n    if (ev == EV_SHOT) {\n        pos.x = from->x;\n        pos.y = from->Y();\n        if (y - pos.y < 40) {\n            SetState((TickFn)&GlennYntis::ShotLow);',
      '    s32 result = 1;\n    Point pos;\n    if (ev == EV_SHOT) {\n        pos.x = from->x;\n        pos.y = from->Y();\n        if (y - pos.y < 40) {\n            SetState((TickFn)&GlennYntis::ShotLow);', 1),
+    # PORT_DEMO, for tests: here, for the PlayStation starts a demo between the same two.
+    ('gamestate.cc', '    g_pPlayerState->secrets = level.Secrets();\n    MakePlayer();\n',
+     '    g_pPlayerState->secrets = level.Secrets();\n    port_demo_prestart(this);\n    MakePlayer();\n', 1),
     # Before the first step (0xFF) there is no kind to look at.
     ('level_data.cc', '    if (header->stepKind[step] == STEP_CREDITS) {\n', '    if (step < header->stepCount && header->stepKind[step] == STEP_CREDITS) {\n', 1),
     # A platform that follows a path, in a stage without any.
