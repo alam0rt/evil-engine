@@ -1,156 +1,144 @@
-/* Smoke on a periodic grid. One fixed step per game tick, independent of
- * window size and how many intermediate pictures the renderer shows. */
+/* Smoke on a grid, see flow.h. Each quantity has an array of its own with a border
+ * of empty cells around it, so that the loops need no conditions and the compiler
+ * can do several cells at once; build.cmake asks it to. */
 #include <math.h>
 #include <string.h>
 #include "flow.h"
-#include "view.h"
 
-enum { N = 256 * 128 };
+enum { ROW = FLOW_MAX_W + 2, CELLS = ROW * (FLOW_MAX_H + 2) };
+/* What is smaller than this is nothing. Still air would otherwise fade into numbers
+ * so small that the processor takes many times as long for them. */
+#define NOTHING 1e-12f
+#define REAL(v) (fabsf(v) < NOTHING ? 0.0f : (v))
+
 static int W, H;
-FlowSettings vapour_settings = { 1, 12, 98, 8 };
-enum { VX, VY, DENSITY, CURL };
-typedef float Cell[4];
-static Cell flow[N], advected[N];
-static float pressure[2][N], divergence[N];
-static unsigned step;
-static int ready, originX, originY;
-static float spacing;
+static float airX[CELLS], airY[CELLS], smoke[CELLS];            /* after a step     */
+static float nextX[CELLS], nextY[CELLS], nextSmoke[CELLS];      /* while it is made */
+static float curls[CELLS], squeeze[CELLS], pressures[2][CELLS];
+static float cells[FLOW_MAX_W * FLOW_MAX_H * 4];
+static float *pressure = pressures[0], *other = pressures[1];
 
-static int at(int x, int y) { return (y & (H - 1)) * W + (x & (W - 1)); }
+static int at(int x, int y) { return (y + 1) * ROW + x + 1; }
+
+void flow_start(int w, int h) {
+    W = w;
+    H = h;
+    memset(airX, 0, sizeof airX);
+    memset(airY, 0, sizeof airY);
+    memset(smoke, 0, sizeof smoke);
+    memset(pressures, 0, sizeof pressures);
+    memset(cells, 0, sizeof cells);
+}
+
+const float *flow_cells(void) { return cells; }
+
+static float between(const float *p, float u, float v) {
+    float top = p[0] + (p[1] - p[0]) * u, bottom = p[ROW] + (p[ROW + 1] - p[ROW]) * u;
+    return top + v * (bottom - top);
+}
 
 /* Trace the moving air back to its source. Fractional positions matter
  * even for a very slow drift. */
-static void advect(float shiftX, float shiftY) {
-    int x, y, c;
-    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
-        int i = at(x, y);
-        float u = x + shiftX - flow[i][VX], v = y + shiftY - flow[i][VY];
-        int l = (int)floorf(u), t = (int)floorf(v);
-        float *a = flow[at(l,t)], *b = flow[at(l+1,t)];
-        float *d = flow[at(l,t+1)], *e = flow[at(l+1,t+1)];
-        /* The outer cells are beyond the visible area. Absorb wakes here
-         * so a bird leaving the screen cannot stir the opposite edge. */
-        if (x < 2 || y < 2 || x >= W-2 || y >= H-2 || l < 0 || t < 0 || l >= W-1 || t >= H-1) {
-            memset(advected[i], 0, sizeof(Cell));
-            continue;
-        }
+static void advect(const FlowStep *s) {
+    int x, y;
+    memset(nextX, 0, sizeof nextX);
+    memset(nextY, 0, sizeof nextY);
+    memset(nextSmoke, 0, sizeof nextSmoke);
+    /* The outer cells are beyond the visible area, and swallow what gets there. */
+    for (y = 2; y < H - 2; y++) for (x = 2; x < W - 2; x++) {
+        int i = at(x, y), from, l, t;
+        float u = x + s->shiftX - airX[i], v = y + s->shiftY - airY[i];
+        if (!(u >= 0 && v >= 0 && u < W - 1 && v < H - 1)) continue;
+        l = (int)u;
+        t = (int)v;
         u -= l;
         v -= t;
-        for (c = VX; c <= DENSITY; ++c) {
-            float top = a[c] + (b[c] - a[c]) * u, bottom = d[c] + (e[c] - d[c]) * u;
-            advected[i][c] = (top + v * (bottom - top)) * (c == DENSITY ? vapour_settings.fade * 0.01f : 0.99f);
-        }
+        from = at(l, t);
+        nextX[i] = between(airX + from, u, v) * 0.99f;
+        nextY[i] = between(airY + from, u, v) * 0.99f;
+        nextSmoke[i] = between(smoke + from, u, v) * s->keep;
     }
 }
 
-/* A moving body carries air along. A wingbeat sends a separate jet down
- * below the sprite, regardless of the bird's own direction. */
-static void push(float x, float y, float dx, float dy, float strength) {
-    int l = (int)floorf(x), t = (int)floorf(y), i, j;
-    int radius = 2 << vapour_settings.resolution;
-    for (j = t-radius; j <= t+radius; ++j) for (i = l-radius; i <= l+radius; ++i) {
-        float a = x-i, b = y-j, w = 1.0f - (a*a + b*b) / (radius * radius);
-        float *p = advected[at(i,j)];
+static void push(const FlowPush *p) {
+    int l = (int)floorf(p->x), t = (int)floorf(p->y), r = p->radius, x, y;
+    int right = l + r < W - 1 ? l + r : W - 1, bottom = t + r < H - 1 ? t + r : H - 1;
+    for (y = t > r ? t - r : 0; y <= bottom; y++) for (x = l > r ? l - r : 0; x <= right; x++) {
+        float a = p->x - x, b = p->y - y, w = 1.0f - (a * a + b * b) / (r * r);
+        int i = at(x, y);
         if (w <= 0) continue;
-        w = w*w*w;
-        p[VX] += dx*w;
-        p[VY] += dy*w;
-        p[DENSITY] += (1.0f - p[DENSITY]) * w * strength;
-    }
-}
-
-static void stir(const VapourField *f) {
-    int i;
-    for (i = 0; i < f->count; ++i) {
-        const Puff *p = &f->puffs[i];
-        float x = W / 2 + (p->x - VIEW_W / 2) / spacing;
-        float y = H / 2 + (p->y - VIEW_H / 2) / spacing;
-        int edge = 2 << vapour_settings.resolution;
-        if (x < edge || x >= W-edge || y < edge || y >= H-edge) continue;
-        if (p->dx || p->dy)
-            push(x, y, p->dx * 0.26f / spacing, p->dy * 0.26f / spacing, 0.16f);
-        if (p->flap) {
-            float wing = 8.0f / spacing;
-            push(x-wing, y+1, -0.18f, p->flap / spacing, 0.85f);
-            push(x+wing, y+1,  0.18f, p->flap / spacing, 0.85f);
-        }
+        w = w * w * w;
+        nextX[i] += p->dx * w;
+        nextY[i] += p->dy * w;
+        nextSmoke[i] += (1.0f - nextSmoke[i]) * w * p->smoke;
     }
 }
 
 /* Restore some of the small eddies lost to interpolation. */
-static void curl(void) {
+static void curl(float strength) {
     int x, y;
-    for (y = 0; y < H; ++y) for (x = 0; x < W; ++x)
-        advected[at(x,y)][CURL] = 0.5f * (advected[at(x+1,y)][VY] - advected[at(x-1,y)][VY]
-                                        - advected[at(x,y+1)][VX] + advected[at(x,y-1)][VX]);
-    for (y = 0; y < H; ++y) for (x = 0; x < W; ++x) {
-        float *p = advected[at(x,y)];
-        float dx = fabsf(advected[at(x+1,y)][CURL]) - fabsf(advected[at(x-1,y)][CURL]);
-        float dy = fabsf(advected[at(x,y+1)][CURL]) - fabsf(advected[at(x,y-1)][CURL]);
-        float force = (vapour_settings.curl * 0.01f) * p[CURL] / sqrtf(dx*dx + dy*dy + 0.00001f);
-        p[VX] += dy * force;
-        p[VY] -= dx * force;
+    for (y = 0; y < H; y++) {
+        const float *u = nextX + at(0, y), *v = nextY + at(0, y);
+        float *c = curls + at(0, y);
+        for (x = 0; x < W; x++) c[x] = 0.5f * (v[x + 1] - v[x - 1] - u[x + ROW] + u[x - ROW]);
     }
-}
-
-/* Solve for pressure, then remove the part of the flow that compresses
- * the fog. Use paired backward and forward differences on the same grid. */
-static void project(void) {
-    int x, y, k;
-    float *p = pressure[0], *q = pressure[1];
-    for (y = 0; y < H; ++y) for (x = 0; x < W; ++x) {
-        int i = at(x,y);
-        divergence[i] = advected[i][VX] - advected[at(x-1,y)][VX]
-                      + advected[i][VY] - advected[at(x,y-1)][VY];
-        p[i] *= 0.8f;
-    }
-    for (k = 0; k < vapour_settings.passes; ++k) {
-        float *swap;
-        for (y = 0; y < H; ++y) for (x = 0; x < W; ++x) {
-            int i = at(x,y);
-            q[i] = (p[at(x-1,y)] + p[at(x+1,y)] + p[at(x,y-1)] + p[at(x,y+1)] - divergence[i]) * 0.25f;
+    for (y = 0; y < H; y++) {
+        const float *c = curls + at(0, y);
+        float *u = nextX + at(0, y), *v = nextY + at(0, y);
+        for (x = 0; x < W; x++) {
+            float dx = fabsf(c[x + 1]) - fabsf(c[x - 1]), dy = fabsf(c[x + ROW]) - fabsf(c[x - ROW]);
+            float force = strength * c[x] / sqrtf(dx * dx + dy * dy + 0.00001f);
+            u[x] += dy * force;
+            v[x] -= dx * force;
         }
-        swap = p; p = q; q = swap;
-    }
-    for (y = 0; y < H; ++y) for (x = 0; x < W; ++x) {
-        int i = at(x,y);
-        flow[i][VX] = advected[i][VX] - (p[at(x+1,y)] - p[i]);
-        flow[i][VY] = advected[i][VY] - (p[at(x,y+1)] - p[i]);
-        flow[i][DENSITY] = advected[i][DENSITY];
-        flow[i][CURL] = advected[i][CURL];
     }
 }
 
-void vapour_reset(void) { ready = 0; }
+/* Solve for pressure, then remove the part of the flow that compresses the smoke.
+ * Paired backward and forward differences on the same grid. Outside there is none. */
+static void project(int passes) {
+    int x, y;
+    for (y = 0; y < H; y++) {
+        const float *u = nextX + at(0, y), *v = nextY + at(0, y);
+        float *d = squeeze + at(0, y), *p = pressure + at(0, y);
+        for (x = 0; x < W; x++) {
+            d[x] = u[x] - u[x - 1] + v[x] - v[x - ROW];
+            p[x] = REAL(p[x] * 0.8f);
+        }
+    }
+    while (passes-- > 0) {
+        float *swap = pressure;
+        for (y = 0; y < H; y++) {
+            const float *p = pressure + at(0, y), *d = squeeze + at(0, y);
+            float *q = other + at(0, y);
+            for (x = 0; x < W; x++) q[x] = (p[x - 1] + p[x + 1] + p[x - ROW] + p[x + ROW] - d[x]) * 0.25f;
+        }
+        pressure = other;
+        other = swap;
+    }
+    for (y = 0; y < H; y++) {
+        int i = at(0, y);
+        const float *p = pressure + i, *u = nextX + i, *v = nextY + i, *s = nextSmoke + i, *c = curls + i;
+        float *newX = airX + i, *newY = airY + i, *newSmoke = smoke + i, *out = cells + y * W * 4;
+        for (x = 0; x < W; x++) {
+            float a = u[x] - (p[x + 1] - p[x]), b = v[x] - (p[x + ROW] - p[x]);
+            newX[x] = REAL(a);
+            newY[x] = REAL(b);
+            newSmoke[x] = REAL(s[x]);
+        }
+        for (x = 0; x < W; x++, out += 4) {
+            out[0] = newX[x];
+            out[1] = newY[x];
+            out[2] = newSmoke[x];
+            out[3] = c[x];
+        }
+    }
+}
 
-SurfaceTable *vapour_flow(const VapourField *f, float *cell) {
-    static SurfaceTable table = { .bend = &flow[0][0] };
-    int width = 64 << vapour_settings.resolution;
-    if (width != W) {
-        table.w = W = width;
-        table.h = H = width / 2;
-        ready = 0;
-    }
-    /* Keep one copy of the flow visible even at the widest zoom. */
-    float w = (VIEW_W + 2.0f * g_viewMargin) / (W * 0.9f);
-    float h = (VIEW_H + 2.0f * g_viewMarginY) / (H * 0.8f);
-    *cell = fmaxf(640.0f / W, fmaxf(w,h));
-    if (ready && f->time == step) return &table;
-    spacing = *cell;
-    if (!ready || f->time != step + 1) {
-        memset(flow, 0, sizeof flow);
-        memset(pressure, 0, sizeof pressure);
-        originX = f->x;
-        originY = f->y;
-        ready = 1;
-    }
-    step = f->time;
-    advect((f->x - originX) / (8 * spacing), (f->y - originY) / (8 * spacing));
-    originX = f->x;
-    originY = f->y;
-    stir(f);
-    curl();
-    project();
-    table.changed = 1;
-    return &table;
+void flow_step(const FlowStep *s) {
+    int i;
+    advect(s);
+    for (i = 0; i < s->count; i++) push(&s->push[i]);
+    curl(s->curl);
+    project(s->passes);
 }

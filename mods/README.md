@@ -24,7 +24,7 @@ keys and a say in each frame (`evil-engine/include/evil.h`).
 | `better-enemies` | fixes in how the enemies behave | |
 | `camera` | a smoother camera that stays calm while Klaymen jumps and turns | |
 | `better-water` | reflections with waves, which answer to what lands in the water; the lava lamp and the slime falls bend without kinks; water in the canals where Klaymen swims with Finn (off by default) | |
-| [`vapour`](vapour/README.md) | interactive smog in Soar Head Part 1, with PC and PSX styles | F3 |
+| [`vapour`](vapour/README.md) | interactive smog in Soar Head Part 1, with PC and PSX styles; its engine is there for other places | F3 |
 | `clean-picture` | walls with depth without bends and steps in their light; soft shadows; whole echoes in the 1970's; Klaymen and enemies fade from the light of one place to the next | |
 | `records` | counts what happens in each stage, and keeps the best results | |
 | `replays` | records the buttons of every run, and shows the quickest ones again; F5 starts a stage once more | |
@@ -66,6 +66,7 @@ mods/<name>/
   game/*.cc      C++ like the game's own, translated with it (port/cxx/README.md)
   pc/*.c         C for the PC only
   psx/*.cc       C++ for the PlayStation only
+  build.cmake    options for the compiler, for single files of pc/
 ```
 
 - All parts but `mod.toml` are optional, except that a C file defines the mod's
