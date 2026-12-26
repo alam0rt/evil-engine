@@ -126,8 +126,9 @@ def compare(level, frames, binaries, symbols, limit):
                         where = [f'{sorted(n)[0]}+{o:x}' if n else '' for n, o in (symbols[0].find(x), symbols[1].find(y))]
                         lines.append(f'    frame {counts[0]} {BASE + at + i * 4:08x}: {x:08x} {where[0]} -> {y:08x} {where[1]}')
         codes = [r.wait() for r in runs]
-    good = first is None and counts[0] == counts[1] and codes[0] == codes[1]
-    head = f'L{level}: frames {counts[0]}/{counts[1]}, exit {codes[0]}/{codes[1]}, ' + ('SAME' if good else f'first difference at frame {first}')
+    good = first is None and counts == [frames, frames] and codes == [0, 0]
+    head = (f'L{level}: frames {counts[0]}/{counts[1]}, exit {codes[0]}/{codes[1]}, '
+            + ('SAME' if good else 'not all of them played' if first is None else f'first difference at frame {first}'))
     return good, '\n'.join([head] + lines)
 
 
