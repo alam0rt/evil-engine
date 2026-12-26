@@ -6,7 +6,7 @@
  * and VSync frame pacing. On PSX these are BIOS syscalls; here they are plain
  * host code. See docs/plans/pc-port.md CP-1.6.
  *
- * The matched PSY-Q lib C (src/libs/*.c) is excluded from the port build, so
+ * The matched PSY-Q lib C (src/libs) is excluded from the port build, so
  * this file provides the strong definitions for the whole BIOS surface. The
  * weak aborting stubs in hal_stubs.c are shadowed automatically.
  * ========================================================================== */

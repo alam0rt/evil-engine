@@ -5,7 +5,7 @@
  * CMake `-include port_config.h` flag, BEFORE any project header. It:
  *   1. asserts the 32-bit ABI the game structs/vtables/assets assume,
  *   2. neutralises the decomp's MIPS-specific matching artifacts
- *      (register pins, scheduling barriers) so the shared src/*.c parse on x86,
+ *      (register pins, scheduling barriers) so the shared code parses on x86,
  *   3. turns INCLUDE_ASM into a no-op (the symbols are resolved from the
  *      generated weak stub TU, or from real functional-C bodies once written).
  *

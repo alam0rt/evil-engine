@@ -67,6 +67,26 @@ jobs:
           path: dist/skullmonkeys.debug
           retention-days: 90
 
+  # The other compiler: only that it builds, starts and passes the small tests.
+  clang:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:12
+      options: --security-opt seccomp=unconfined
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tools and 32-bit libraries
+        run: tools/debian_packages.sh clang
+      # That of the job above, which also keeps it.
+      - uses: actions/cache/restore@v6
+        with:
+          path: build-sdl
+          key: sdl-debian12-${{ hashFiles('tools/build_sdl.sh', 'tools/debian_packages.sh') }}
+      - name: Build
+        run: make release CC32=clang VERSION="$GITHUB_SHA"
+      - name: Check
+        run: CC=clang python3 tools/check_build.py build-release/skullmonkeys --release
+
   # A tag makes a draft: it is published by hand, after somebody has played it.
   release:
     if: github.ref_type == 'tag'

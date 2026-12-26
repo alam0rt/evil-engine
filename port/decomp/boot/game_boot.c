@@ -11,7 +11,7 @@
  *   port_game_boot_init()   -- the one-time boot prologue
  *   port_game_boot_frame()  -- one iteration of the main frame loop
  *
- * Boot callees resolve as: HAL replacements (port/spec/*.c) for the PSY-Q
+ * Boot callees resolve as: HAL replacements (port/spec) for the PSY-Q
  * surface + small gfx helpers; matched C for the BLB accessors (blbacc.c) and
  * list drivers (blb.c); and -- for functions still only in asm -- the generated
  * weak stubs, which abort with the exact name when first reached. That abort is
@@ -19,6 +19,7 @@
  *
  * See docs/plans/pc-port.md CP-2.1..CP-2.6.
  * ========================================================================== */
+#include <string.h>
 #include "common.h"
 #include "globals.h"
 #include "port_hooks.h"

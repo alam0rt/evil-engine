@@ -5,6 +5,7 @@
 #include "disc_assets.h"
 #include "evil.h"
 #include "own_files.h"
+#include "port_hal.h"
 #include "port_runtime.h"
 
 static int s_on = 1;

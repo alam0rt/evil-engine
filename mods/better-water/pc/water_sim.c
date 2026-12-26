@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "host_options.h"
+#include "port_runtime.h"
 #include "surface.h"
 #include "water.h"
 

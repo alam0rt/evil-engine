@@ -24,5 +24,8 @@ Nothing of the movement is in the shader, which only adds light. So the same cou
 the console: whole numbers, cells of 16 pixels around the picture only, and shaded
 half-transparent polygons instead of the net. Nobody has tried that.
 
+It is computed in floating point, and it pushes Klaymen. 32-bit code for x87 (gcc, Debian's Clang) rounds differently
+from code for SSE (Clang elsewhere), so with this water a replay of a build with one is not true in the other.
+
 `PORT_WATER=n` in tests: 1 reflections, 2 bends, 4 canals, 8 canals push Klaymen.
 `PORT_TRACE_WATER=1` logs the amount of water, how rough it is, the time it takes and what floats.

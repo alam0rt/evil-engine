@@ -11,6 +11,7 @@
 
 #include "canal.h"
 #include "port_hal.h"
+#include "port_runtime.h"
 #include "surface.h"
 
 #define CELL    CANAL_CELL
