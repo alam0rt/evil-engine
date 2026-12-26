@@ -31,7 +31,7 @@ PATCHES = [
     ('entity.cc', 'void Entity::LoadFrame() {\n    Frame *f;\n', 'void Entity::LoadFrame() {\n    if (sharedPixels ? !frames.Count() : !sprite.frames) return;\n    Frame *f;\n', 1),
     # The PlayStation draws in two halves of its memory in turn, 256 lines apart, and these put the
     # origin back to theirs. Here there is one picture: all that is drawn after it was that much too
-    # low in every second step. The layers and the water have port/decomp for it.
+    # low in every second step.
     ('effects.cc', '        at.x = 0;\n        at.y = page << 8;\n', '        at.x = 0;\n        at.y = 0;\n', 1),
     ('drawable.cc', '        at.x = 0;\n        at.y = page << 8;\n', '        at.x = 0;\n        at.y = 0;\n', 1),
     # MidGrid finds one array of the stack behind another. A compiler of today puts them where it likes.
@@ -91,6 +91,18 @@ PATCHES = [
      '        ::Queue(move[b]);\n'
      '        port_view_repeat(this);\n'
      '        return;\n    }\n', 1),
+    # The water (WarpedGrid) copies what is behind it from the picture. Here from the one picture there is, and from
+    # all that is shown: counted from its top left corner, which a packet has no room for.
+    ('effects.cc', '    s16 x = drawX;\n    s16 y = drawY;\n    s16 w = width;\n',
+     '    s16 x = drawX + g_viewMargin;\n    s16 y = drawY + g_viewMarginY;\n    s16 w = width;\n', 1),
+    ('effects.cc', 'if (left + w > SCREEN->w) w = SCREEN->w - x;',
+     'if (left + w > SCREEN->w + 2 * g_viewMargin) w = SCREEN->w + 2 * g_viewMargin - x;', 1),
+    ('effects.cc', 'if (y + h > SCREEN->h) h = SCREEN->h - y;',
+     'if (y + h > SCREEN->h + 2 * g_viewMarginY) h = SCREEN->h + 2 * g_viewMarginY - y;', 1),
+    ('effects.cc', '    s32 b = buffer;\n    if (b) fromY += 0x100;\n', '', 1),
+    ('effects.cc', '    at[1] = b << 8;\n', '    at[1] = 0;\n', 1),
+    ('effects.cc', '    clip.y = b << 8;\n', '    clip.y = 0;\n', 1),
+    ('effects.cc', '        ADD(s);\n        s32 fy = fromY;\n', '        port_gpu_note_source(s, x, y);\n        ADD(s);\n        s32 fy = fromY;\n', 1),
     # Glenn Yntis standing idle: a result that nothing sets. On a PlayStation it is what register t0
     # holds, and all that send events call the handler through t0: its own address, so never 0. So
     # he takes no notice of anything but shots.
