@@ -65,10 +65,6 @@ void *port_psx2host(unsigned int psx_addr); /* arena address of a PSX RAM addr  
 int  port_ram_mirrored(void);            /* 1 = arena mapped AT 0x80000000       */
 
 /* ---- port_trace.c --------------------------------------------------------- */
-/* Register a host object that stands in for a PSX symbol (HAL statics not in
- * the generated addr map) so dump-time pointer translation covers it. Call
- * before the first traced frame. */
-void port_trace_map_add(void *host, unsigned size, unsigned psx_addr);
 /* A voice of the sound chip begins; and a check sum of the chip's memory. For PORT_TRACE_SUMS. */
 void port_trace_note(unsigned address, unsigned pitch, int left, int right);
 unsigned port_spu_memory_sum(void);

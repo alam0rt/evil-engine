@@ -16,6 +16,13 @@ PATCHES = [
     # The game is saved, so there may be no need for a password; see port_saves.h.
     ('menu.cc', '    if (!ending) g_pPlayerState->LevelDone();\n',
      '    if (!ending) g_pPlayerState->LevelDone();\n    if (!ending && port_saved_instead()) letterCount = 0;\n', 1),
+    # The page with the saves is a stage that the disc does not have, and a results page without
+    # a password has no tray for it: both are the disc's own sectors, changed after reading.
+    ('world.cc', '{ return CdBLB_ReadSectors(sector, count, to); }',
+     '{\n    if (!CdBLB_ReadSectors(port_load_page_sector(sector), count, to)) return 0;\n'
+     '    port_load_page_edit(sector, (u8 *)to);\n    port_results_edit(sector, (u8 *)to);\n    return 1;\n}', 1),
+    # And the port's own pictures, where the game looks for sprites that all levels have.
+    ('world.cc', '    SetSpriteTables(0, &level);\n', '    port_load_page_header(header);\n    SetSpriteTables((u8 *)port_art_table(), &level);\n', 1),
     # Reads through an empty pointer, which do no harm on a PlayStation: a rope that has just left
     # the picture, and a sprite that the level does not have.
     ('effects.cc', '    Entity::Place();\n    s16 sx, sy;\n    if (def->backParallaxX', '    Entity::Place();\n    if (!def) return;\n    s16 sx, sy;\n    if (def->backParallaxX', 1),
