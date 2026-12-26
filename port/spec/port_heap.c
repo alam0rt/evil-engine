@@ -60,6 +60,9 @@ void *port_psx2host(unsigned int psx_addr) {
     return s_arena + (psx_addr - PSX_RAM_BASE);
 }
 
+/* Where the program ends, and its memory for loading levels begins: Screen::Init asks. */
+int ProgEnd(void) { return (int)(uintptr_t)port_psx2host(0x800AE3E0u); }
+
 int port_heap_init(void) {
     if (s_arena) {
         return 0;
