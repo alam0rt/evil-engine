@@ -3,6 +3,8 @@
  * own.phantoms has what was made here. Every other *.phantoms in there is a friend's, and is only read. Text:
  * `death LEVEL STAGE X Y` with where the stain is, `say LEVEL STAGE TEXT` or `message LEVEL STAGE FORM WORD JOIN FORM2 WORD2`, then how he
  * looked: `p SPRITE FRAME FLIP SCALE X Y` for a picture, `g STEPS DX DY` for steps with it that move so much, and `end`.
+ * `made VERSION` after the first of these lines says which version of the program made this one: each has its own, since
+ * the file grows over years, and older programs, which pass over that line, may add to it too. Without one it is not known.
  * A friend's file can have anything in it: what does not fit is left out. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,6 +13,7 @@
 #include "phantoms.h"
 #include "port_files.h"
 #include "port_runtime.h"
+#include "port_version.h"
 
 /* Every death is kept, at 1.3 KB each. Only so that it cannot grow for ever, the oldest FEWER go at once
  * when there are OWN_DEATHS. */
@@ -67,6 +70,15 @@ static int keep(const Mark *m) {
     return 1;
 }
 
+/* One word that fits as a whole: half a version would be another one. Anything else counts as not known. */
+static void take_made(Mark *m, const char *version) {
+    size_t n = 0;
+    while (version[n] > ' ' && version[n] <= '~') n++;
+    if (version[n] || n >= sizeof(m->made)) n = 0;
+    memcpy(m->made, version, n);
+    m->made[n] = 0;
+}
+
 static int same_picture(const ReplayLook *a, const ReplayLook *b) {
     return a->sprite == b->sprite && a->frame == b->frame && a->flip == b->flip && a->scale == b->scale;
 }
@@ -75,6 +87,7 @@ static void write_mark(FILE *f, const Mark *m) {
     if (m->says.text[0]) fprintf(f, "say %d %d %s\n", m->level, m->stage, m->says.text);
     else if (m->message) fprintf(f, "message %d %d %d %d %d %d %d\n", m->level, m->stage, m->says.form, m->says.word, m->says.join, m->says.form2, m->says.word2);
     else fprintf(f, "death %d %d %d %d\n", m->level, m->stage, m->x, m->y);
+    if (m->made[0]) fprintf(f, "made %s\n", m->made);
     for (i = 0; i < m->count; i += n) {
         const ReplayLook *l = &m->looks[i];
         int dx = 0, dy = 0;
@@ -113,6 +126,7 @@ static void read_file(const char *path, int own) {
         if (death || (say && s->text[0]) || sscanf(line, "message %d %d %d %d %d %d %d", &m.level, &m.stage, &s->form, &s->word, &s->join, &s->form2, &s->word2) == 7) {
             m.own = own;
             m.message = !death;
+            m.made[0] = 0;
             m.looks = looks;
             m.count = 0;
             stained = places == 4 && x == (short)x && y == (short)y;
@@ -121,6 +135,7 @@ static void read_file(const char *path, int own) {
             open = m.level > 0 && m.level < 100 && m.stage > 0 && m.stage < 100 && (death || words_fit(s));
             left += !open;
         } else if (!open) continue;
+        else if (!strncmp(line, "made ", 5)) take_made(&m, line + 5);
         else if (sscanf(line, "p %x %d %d %x %d %d", &l.sprite, &l.frame, &l.flip, (unsigned *)&l.scale, &x, &y) == 6) {
             if (l.flip < 0 || l.flip > 3 || l.scale < 0x1000 || l.scale > 0x80000 || x != (short)x || y != (short)y || m.count == PHANTOM_LOOKS) open = 0;
             else {
@@ -187,17 +202,19 @@ void marks_load(void) {
     folder_close(d);
     if (g_markCount) port_log("phantoms: %d", g_markCount);
 }
-int marks_add(const Mark *m) {
+int marks_add(const Mark *from) {
     char path[1300];
     SafeFile file;
     FILE *f;
-    if (!keep(m)) return 0;
+    Mark m = *from;
+    take_made(&m, PORT_VERSION);
+    if (!keep(&m)) return 0;
     if (!own_path(path, sizeof(path))) return 0;
     if (s_dropped) return write_all();
     if (!(f = safe_open(&file, path, "a"))) return 0;   /* at the end is enough, and quick */
     fseek(f, 0, SEEK_END);
     if (!ftell(f)) fprintf(f, "skullmonkeys phantoms %d\n", VERSION);
-    write_mark(f, m);
+    write_mark(f, &m);
     return safe_close(&file);
 }
 void marks_remove(int i) {

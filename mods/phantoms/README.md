@@ -26,7 +26,7 @@ Mods tries it as well.
 
 In `phantoms/` beside the settings. `own.phantoms` is yours. Put a friend's there under any other name that
 ends in `.phantoms`, and theirs are in your levels too; it is only read. It is text (`pc/phantom_files.c`),
-and what does not fit is left out.
+and what does not fit is left out. Each death and message says which version of the program made it (`made`).
 
 A death takes 1.3 KB (0.3 compressed), so a thousand are little more than a megabyte. Only after 10000 do the oldest
 go. For comparison, a minute of a whole replay is about 36 KB: 29 of it how he looked, 5 the buttons.

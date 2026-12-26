@@ -7,6 +7,8 @@ Plays the same buttons in each level without phantoms, twice; with them, so that
 and with many of them to be seen: those deaths, messages all along the way he goes, and a file full of
 nonsense. After every step all 2 MB of the game's memory have to be the same, and at the end the buttons and
 check sums of the recording (what he has, and chance). The picture has to differ, or nothing was tried.
+Every death says which version of the program made it. With as many deaths as are kept at most, the next one has
+the whole file written anew: the oldest thousand go, and the others have to stay as they were, with their versions.
 Last, a message is written in the pause menu, which has to leave the same game as a pause in which nothing was done.
 """
 import argparse
@@ -48,11 +50,22 @@ death {level} 1 99999 -99999
 p {sprite} 0 0 10000 {x} {y}
 end
 death {level} 1 {x} {y}
+made {long}
+made \x1b[31m%s%n
 p 1 0 0 10000 {x} {y}
+made
 end
+made of nothing
 death {level} 1
 p {sprite} -7 9 10000 99999 {y}
 """
+
+
+# What a file can say of the version, and what is left of that when it is written again.
+MADE = [('', ''), ('made v0.1-3-gabcdef0\n', 'made v0.1-3-gabcdef0\n'), ('made ' + 39 * 'v' + '\n', 'made ' + 39 * 'v' + '\n'),
+        ('made ' + 40 * 'v' + '\n', ''), ('made ' + 600 * 'v' + '\n', ''), ('made two words\n', ''), ('made \x1b[31m\n', '')]
+MOST_DEATHS, FEWER = 10000, 1000            # as in phantom_files.c
+HEAD = 'skullmonkeys phantoms 1\n'
 
 
 def fixed_places():
@@ -131,6 +144,36 @@ def crowd(out, level, folder):
     return len(marks)
 
 
+def deaths(folder):
+    """The text of each death in own.phantoms."""
+    try:
+        with open(f'{folder}/own.phantoms') as f:
+            text = f.read()
+    except FileNotFoundError:
+        return []
+    return re.findall(r'^death .*?^end\n', text, re.M | re.S) if text.startswith(HEAD) else []
+
+
+def fill(folder):
+    """As many deaths of another level before his own as are kept at most. Gives what has to stay after one more."""
+    had = deaths(folder)
+    new = [(f'death 99 1 {i} 7\n', *MADE[i % len(MADE)], f'p 5 1 0 10000 {i} 7\nend\n') for i in range(MOST_DEATHS - len(had))]
+    with open(f'{folder}/own.phantoms', 'w') as f:
+        f.write(HEAD + ''.join(a + given + z for a, given, _, z in new) + ''.join(had))
+    return ([a + left + z for a, _, left, z in new] + had)[FEWER:]
+
+
+def check_deaths(port, folder, kept, died):
+    """What was there is still there, and what came to it is of this version."""
+    now = deaths(folder)
+    if now[:len(kept)] != kept:
+        return 'deaths of before are not as they were'
+    version = subprocess.run([port, '--version'], stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout
+    if len(now) != len(kept) + died or not all(d.split('\n', 1)[1].startswith(f'made {version}p ') for d in now[len(kept):]):
+        return f'not {died} new deaths of this version'
+    return ''
+
+
 def check(port, out, level, steps, extra):
     keys, folder = buttons(level, steps, False), f'{out}/marks-{level}'
     os.mkdir(folder)
@@ -139,8 +182,11 @@ def check(port, out, level, steps, extra):
     if bad:
         return f'level {level}: not the same twice without phantoms, so nothing is known: {bad}', 0, 0
     first = compare(plain, run(port, out, f'{level}-first', level, steps, keys, folder, **extra))
+    died = sum('event: died' in l for l in events(out, f'{level}-first'))
+    bad = first or check_deaths(port, folder, [], died)
     messages = crowd(out, level, folder)
-    bad = first or compare(plain, run(port, out, f'{level}-crowd', level, steps, keys, folder, **extra))
+    kept = fill(folder) if died else []
+    bad = bad or compare(plain, run(port, out, f'{level}-crowd', level, steps, keys, folder, **extra))
     for name in ('first', 'crowd'):
         if not bad and recording(out, f'{level}-plain') != recording(out, f'{level}-{name}'):
             bad = f'{name}: another recording'
@@ -149,7 +195,7 @@ def check(port, out, level, steps, extra):
     with open(f'{out}/{level}-plain.ppm', 'rb') as f, open(f'{out}/{level}-crowd.ppm', 'rb') as g:
         if not bad and f.read() == g.read():
             bad = 'the picture is the same, so no phantom was there'
-    died = sum('event: died' in l for l in events(out, f'{level}-crowd'))
+    bad = bad or check_deaths(port, folder, kept, died)
     return bad and f'level {level}: {bad}', messages, died
 
 
@@ -166,7 +212,7 @@ def writing(port, out):
     run(port, out, 'wait', 6, at + 300, '200-202:800,' + after, PORT_MENU='1')
     try:
         with open(f'{folder}/own.phantoms') as f:
-            if not re.search(r'^say 6 1 [A-Z]+$', f.read(), re.M):
+            if not re.search(r'^say 6 1 [A-Z]+\nmade \S+$', f.read(), re.M):
                 return 'the message was not written'
     except FileNotFoundError:
         return 'the message was not written'
