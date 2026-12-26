@@ -1,0 +1,20 @@
+/* gpu_parts.h -- what gpu_gl.c lends to packets that draw themselves (OwnPacket in surface.h). */
+#ifndef PORT_GPU_PARTS_H
+#define PORT_GPU_PARTS_H
+#include "surface.h"
+#if defined(PORT_HAVE_SDL2)
+#include "port_gl.h"
+
+typedef struct GpuPlace {
+    int marginX, marginY;               /* game pixels around the original picture  */
+    int x, y, w, h;                     /* where the picture is drawn now           */
+    GLuint fbo;
+    int haveShader, haveFbo;
+    float moveX, moveY;                 /* this packet's, between two steps         */
+} GpuPlace;
+GpuPlace gpu_place(void);
+GLuint field_program(const char *fragment);     /* 0 = it cannot be used            */
+void bind_field(SurfaceTable *t);
+void blend_for_abe(int abe, unsigned tpage);    /* (0, 0) = as everything expects it */
+#endif
+#endif
