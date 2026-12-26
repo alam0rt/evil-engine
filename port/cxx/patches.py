@@ -50,6 +50,14 @@ PATCHES = [
     ('gamestate.cc', 'UploadAudioToSPU(level->Sounds(), level->SoundPalette(),', 'UploadAudioToSPU((u32 *)level->Sounds(), (u16 *)level->SoundPalette(),', 1),
     ('level_data.cc', 'AssetList *list = primary;', 'AssetList *list = (AssetList *)primary;', 1),
     ('world.cc', 'u32 n = level.MovingTile(i) - 1;', 'u32 n = (u32)level.MovingTile(i) - 1;', 1),
+    # The log says what of the disc's order is shown, also where nothing can be seen of it (a test, no disc image).
+    ('gamestate.cc', 'static inline u8 ShowLoading(GameState *gs) {\n',
+     'extern "C" void port_log(const char *fmt, ...);\nstatic inline u8 ShowLoading(GameState *gs) {\n', 1),
+    ('gamestate.cc', '            mode = level.Advance();\n            switch (mode) {\n',
+     '            mode = level.Advance();\n'
+     '            if (mode && mode <= STEP_SCREEN2) port_log("order: %s %s", mode == STEP_MOVIE ? "film" : mode == STEP_CREDITS ? "credits"'
+     ' : mode == STEP_LEVEL ? "level" : "picture", level.StepId());\n            switch (mode) {\n', 1),
+    ('gamestate.cc', 'void GameState::ShowLoadingPicture() {\n', 'void GameState::ShowLoadingPicture() {\n    port_log("order: short loading picture");\n', 1),
 ]
 
 
