@@ -43,13 +43,9 @@
 #include <time.h>
 #include <math.h>
 
-#if defined(PORT_HAVE_SDL2)
-#  include <SDL2/SDL.h>
-#  include "port_gl.h"
-#  define GPU_USE_GL 1
-#else
-#  define GPU_USE_GL 0
-#endif
+#include <SDL2/SDL.h>
+#include "port_gl.h"
+#define GPU_USE_GL 1
 
 /* PSX VRAM geometry + display. */
 #define VRAM_W 1024

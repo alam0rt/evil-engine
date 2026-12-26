@@ -6,7 +6,6 @@
 #include "title.h"
 #include "view.h"
 
-#if defined(PORT_HAVE_SDL2)
 #include <SDL2/SDL.h>
 #include "port_gl.h"
 
@@ -68,6 +67,3 @@ void ghost_draw(const ReplayLook *look) {
     }
     port_gpu_direct_end();
 }
-#else
-void ghost_draw(const ReplayLook *look) { (void)look; }
-#endif

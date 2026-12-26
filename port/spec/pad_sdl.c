@@ -33,12 +33,7 @@
 #include "lag.h"
 #include "pad_taps.h"
 
-#if defined(PORT_HAVE_SDL2)
-#  include <SDL2/SDL.h>
-#  define PAD_USE_SDL 1
-#else
-#  define PAD_USE_SDL 0
-#endif
+#include <SDL2/SDL.h>
 
 /* Game-logical button bits (byte-swapped PSX word; see header comment). */
 #define PAD_SELECT 0x0100
@@ -58,22 +53,18 @@
 
 static unsigned s_buttons;      /* 1 = pressed (post-invert convention)      */
 static int      s_quit;
-#if PAD_USE_SDL
 static SDL_GameController *s_controller;
 static PadTaps  s_taps;
-#endif
 
 void port_pad_init(void) {
     s_buttons = 0;
     s_quit = 0;
-#if PAD_USE_SDL
     if (SDL_NumJoysticks() > 0 && SDL_IsGameController(0)) {
         s_controller = SDL_GameControllerOpen(0);
         if (s_controller) {
             port_log("pad: gamepad 0 = %s", SDL_GameControllerName(s_controller));
         }
     }
-#endif
 }
 
 /* ---- bindings ------------------------------------------------------------- *
@@ -83,7 +74,6 @@ void port_pad_init(void) {
 #define AXIS_BIT 0x100          /* a trigger: SDL has these as axes, not buttons */
 #define UNBOUND  (-1)
 
-#if PAD_USE_SDL
 typedef struct PadBinding {
     const char *key_name;
     const char *pad_name;
@@ -415,21 +405,8 @@ int port_pad_take_redraw(void) {
     s_redraw = 0;
     return r;
 }
-#else
-const char *port_pad_binding_name(int i) { (void)i; return NULL; }
-int  port_pad_bind(const char *name, char *value) { (void)name; (void)value; return 0; }
-void port_pad_binding_text(int i, char *buf, int size) { (void)i; (void)size; buf[0] = 0; }
-int  port_pad_take_menu_keys(void) { return 0; }
-void (*g_portTyping)(int c);
-int  port_pad_has_controller(void) { return 0; }
-void port_pad_button_name(unsigned mask, char *out, int size) { (void)mask; (void)size; out[0] = 0; }
-int  port_pad_fast_forward(void) { return 0; }
-int  port_pad_paused(void) { return 0; }
-int  port_pad_take_redraw(void) { return 0; }
-#endif
 
 void port_pad_poll(void) {
-#if PAD_USE_SDL
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
         s_event_time = ev.common.timestamp;
@@ -509,7 +486,6 @@ void port_pad_poll(void) {
     s_buttons = pad_taps_step(&s_taps, keyboard_buttons() | pad_from_controller());
     lag_step();
     follow_state();
-#endif
 }
 
 void port_pad_request_quit(void) { s_quit = 1; }

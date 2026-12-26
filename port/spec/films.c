@@ -35,7 +35,6 @@ static int films_on(void) {
     return !host_options_scripted() && !g_portHurry;
 }
 
-#if defined(PORT_HAVE_SDL2)
 #include <SDL2/SDL.h>
 
 enum { START = 0x800, TRIANGLE = 0x10 };
@@ -269,19 +268,3 @@ U8 DisplayLoadingScreen(int sector, int count, U8 *memory, int least, int most) 
     }
     return 1;
 }
-
-#else  /* no window, no films */
-
-U8 PlayMovieFromCD(char *path, int sector, int frames, U8 *memory) {
-    (void)path; (void)sector; (void)frames; (void)memory;
-    return 0;
-}
-U8 PlayMovieFromBLBSectors(int sector, int count, U8 *memory) {
-    (void)sector; (void)count; (void)memory;
-    return 0;
-}
-U8 DisplayLoadingScreen(int sector, int count, U8 *memory, int least, int most) {
-    (void)sector; (void)count; (void)memory; (void)least; (void)most;
-    return getenv("PORT_LEVEL") == NULL;
-}
-#endif

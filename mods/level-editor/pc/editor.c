@@ -12,7 +12,6 @@
 #include "disc_assets.h"
 #include "editor.h"
 
-#if defined(PORT_HAVE_SDL2)
 #include <SDL2/SDL.h>
 #include "port_gl.h"
 #include <math.h>
@@ -1487,8 +1486,3 @@ void port_editor_run(void) {
     s_played = s_rev;
     port_editor_start(s_levels[s_disc->level].number, s_disc->stage);
 }
-
-#else
-void port_editor_run(void) {}
-void port_editor_rescue(void) {}
-#endif

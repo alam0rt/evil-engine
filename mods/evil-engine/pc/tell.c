@@ -10,7 +10,6 @@
 #include "port_hal.h"
 #include "port_runtime.h"
 
-#if defined(PORT_HAVE_SDL2)
 #include <SDL2/SDL.h>
 #include "port_gl.h"
 
@@ -49,9 +48,6 @@ void evil_tell_draw(void) {
     }
     port_gpu_direct_end();
 }
-#else
-void evil_tell_draw(void) { }
-#endif
 
 void evil_tell(const char *format, ...) {
     char text[240];
@@ -60,10 +56,8 @@ void evil_tell(const char *format, ...) {
     vsnprintf(text, sizeof(text), format, list);
     va_end(list);
     port_log("%s", text);
-#if defined(PORT_HAVE_SDL2)
     if (host_options_scripted() && !getenv("PORT_TELL")) return;       /* tests compare pictures */
     memcpy(s_text, text, sizeof(s_text));
     s_until = SDL_GetTicks() + TIME;
     if (!s_until) s_until = 1;
-#endif
 }

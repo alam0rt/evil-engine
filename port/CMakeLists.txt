@@ -134,43 +134,29 @@ set_target_properties(skullmonkeys PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURC
 # An import hashes a whole disc, which takes far too long at -O0.
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/spec/sha256.c PROPERTIES COMPILE_OPTIONS "-O2")
 
-# --- optional SDL2 -----------------------------------------------------------
-# host_main.c compiles with or without SDL (falls back to a windowless boot that
-# still exercises the link + HAL abort path). When SDL2 is present we link it
-# and flag the SDL path on. A 32-bit package is required (pkgsi686Linux.*).
+# --- SDL2 --------------------------------------------------------------------
+# A 32-bit package is required (pkgsi686Linux.*).
 # OpenGL is not linked: SDL finds it when the program starts (port_gl.h).
 #
 # The 32-bit SDL2 lives at a pkg-config prefix the flake exports as
 # PORT_PKG_CONFIG_PATH (see flake.nix shellHook). Point pkg-config there so we
 # resolve the i686 build rather than any 64-bit SDL2 on the default path.
-find_package(PkgConfig QUIET)
-set(SDL2_FOUND FALSE)
-if(PkgConfig_FOUND)
-    if(DEFINED ENV{PORT_PKG_CONFIG_PATH})
-        set(ENV{PKG_CONFIG_PATH} "$ENV{PORT_PKG_CONFIG_PATH}")
-    endif()
-    pkg_check_modules(SDL2 QUIET sdl2)
+find_package(PkgConfig REQUIRED)
+if(DEFINED ENV{PORT_PKG_CONFIG_PATH})
+    set(ENV{PKG_CONFIG_PATH} "$ENV{PORT_PKG_CONFIG_PATH}")
 endif()
-# For a release: SDL inside the program (tools/build_sdl.sh), and an error instead of a build without it.
+pkg_check_modules(SDL2 REQUIRED sdl2)
+# For a release: SDL inside the program (tools/build_sdl.sh).
 option(PORT_STATIC_SDL "link SDL into the program" OFF)
 if(PORT_STATIC_SDL)
-    if(NOT SDL2_FOUND)
-        message(FATAL_ERROR "PORT_STATIC_SDL: no SDL2 in PORT_PKG_CONFIG_PATH")
-    endif()
     set(SDL2_LIBRARIES ${SDL2_STATIC_LIBRARIES})
     set(SDL2_LIBRARY_DIRS ${SDL2_STATIC_LIBRARY_DIRS})
     target_link_options(skullmonkeys PRIVATE -static-libgcc)
 endif()
 
-if(SDL2_FOUND)
-    target_compile_definitions(skullmonkeys PRIVATE PORT_HAVE_SDL2=1)
-    target_include_directories(skullmonkeys PRIVATE ${SDL2_INCLUDE_DIRS})
-    target_link_directories(skullmonkeys PRIVATE ${SDL2_LIBRARY_DIRS})
-    target_link_libraries(skullmonkeys PRIVATE ${SDL2_LIBRARIES})
-    message(STATUS "SDL2 found (pkg-config): real window enabled")
-else()
-    message(STATUS "SDL2 not found: building windowless (link + HAL-abort probe only)")
-endif()
+target_include_directories(skullmonkeys PRIVATE ${SDL2_INCLUDE_DIRS})
+target_link_directories(skullmonkeys PRIVATE ${SDL2_LIBRARY_DIRS})
+target_link_libraries(skullmonkeys PRIVATE ${SDL2_LIBRARIES})
 
 # A number for exactly this program: a crash in the log file names it, and tools/crash_names.py compares it.
 target_link_options(skullmonkeys PRIVATE -Wl,--build-id=sha1)
