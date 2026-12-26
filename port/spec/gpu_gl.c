@@ -1677,6 +1677,7 @@ void PutDispEnv(DISPENV *env) { if (env) s_disp_env = *env; }
 
 int SetDispMask(int mask) { (void)mask; return 0; }
 void ResetGraph(int mode) { (void)mode; }
+int SetGraphDebug(int level) { (void)level; return 0; }
 int SetVideoMode(int mode) { (void)mode; return 0; }
 int GetVideoMode(void) { return 1; }   /* 1 = PAL */
 

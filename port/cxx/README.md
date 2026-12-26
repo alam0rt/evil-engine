@@ -42,4 +42,4 @@ vtable written out, and an `@symbol` line in a comment for each compiler name.
 
 | Function | Reason |
 |---|---|
-| `gfx/render_core.c`, `gamecd/` | Replace console hardware: screen, sound, CD |
+| `gamecd/` | Replace console hardware: screen, sound, CD |

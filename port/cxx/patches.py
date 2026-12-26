@@ -37,6 +37,9 @@ PATCHES = [
     # MidGrid finds one array of the stack behind another. A compiler of today puts them where it likes.
     ('drawable.cc', '(Sprt16 *)o[44];', 'tail[j];', 1),
     ('drawable.cc', 'o = (DrMode **)(j * 4 + (s32)head);', 'o = &head[j];', 1),
+    # Where the two lists of packets begin. In the original neither this nor the program's data says, which
+    # leaves them at address 0.
+    ('screen.cc', '    w = 320;\n    h = 256;\n', '    static u32 lists[2];\n    frames[0].ot = &lists[0];\n    frames[1].ot = &lists[1];\n    w = 320;\n    h = 256;\n', 1),
     # ShapeList encodes negative offsets for the console. SetDrawOffset takes signed shorts here.
     ('drawable.cc', '        if (drawX < 0) at.x = drawX - 0x8000;\n'
                     '        else at.x = drawX;\n'
