@@ -4,7 +4,10 @@
 #include <SDL2/SDL.h>
 #include "port_runtime.h"
 #include "evil.h"
+#include "grains.h"
+#include "ground.h"
 #include "mist.h"
+#include "panel.h"
 
 extern void AddPrim(void *ot, void *p);
 static int s_on = 1, s_psx, s_forced = -2;
@@ -18,17 +21,12 @@ int vapour_wanted(void) {
     return !evil_classic() && (s_forced >= 0 ? s_forced : !evil_test_plain() && s_on);
 }
 
-/* To try it anywhere: PORT_VAPOUR_EVERYWHERE=1. It is laid over the stage and hides nothing. */
-const VapourPlace *vapour_elsewhere(void) {
-    static const VapourPlace row = { .r = 46, .g = 58, .b = 66, .depth = 800 };
-    const char *test = getenv("PORT_VAPOUR_EVERYWHERE");
-    return test && atoi(test) ? &row : 0;
-}
+const VapourPlace *vapour_elsewhere(int level, int stage) { return panel_place(level, stage); }
 
 /* A wave focuses light along its direction d. The area of a small patch
  * after refraction is the determinant of the sum of these deformations.
  * Give each fold a soft core rather than letting its brightness diverge. */
-static const char mist[] =
+static const char k_mist[] =
     "#version 120\n"
     "uniform vec4 uLight;\n"
     "uniform sampler2D uFlow;\n"
@@ -63,18 +61,18 @@ static const char mist[] =
     "                      +0.15*cloud(p*5.8)+0.06*cloud(p*13.0));\n"
     "  float light = focus(p*3.8,t) + 0.35*focus(p.yx*7.6,-t*1.23);\n"
     "  vec3 tint = mix(colour, colour*vec3(1.4,1.0,0.86),drift.x);\n"
-    "  float wake = air.z + 0.45*abs(air.w);\n"
+    "  float wake = max(air.z, 0.0) + 0.45*abs(air.w);\n"
     "  return tint * (density * (0.76 + 0.16*light) + wake * (0.65 + 0.15*light));\n"
     "}\n"
     "void main() {\n"
     "  vec2 p = gl_TexCoord[0].xy * vec2(0.016,0.019);\n"
     "  vec4 air = texture2D(uFlow, gl_TexCoord[0].zw);\n"
-    "  gl_FragColor = vec4(vapour(p, uLight.w, uLight.rgb, air), 1.0);\n"
+    "  gl_FragColor = vec4(vapour(p, uLight.w, uLight.rgb, air) * min(1.0 + air.z, 1.0), 1.0);\n"
     "}\n";
 
-void vapour_render(const VapourField *source, void *ot, int buffer) {
+/* With what the player set. */
+static VapourField as_set(const VapourField *source) {
     VapourField field = *source;
-    const VapourField *f = &field;
     int i;
     field.r = source->r * s_light / 100;
     field.g = source->g * s_light / 100;
@@ -85,20 +83,75 @@ void vapour_render(const VapourField *source, void *ot, int buffer) {
         p.dx = (short)roundf(p.dx * (s_wake / 100.0f));
         p.dy = (short)roundf(p.dy * (s_wake / 100.0f));
         p.flap = (short)roundf(p.flap * (s_flap / 100.0f));
-        if (p.dx || p.dy || p.flap) field.puffs[field.count++] = p;
+        if (p.dx || p.dy || p.flap || p.burst) field.puffs[field.count++] = p;
     }
-    if (s_forced >= 0 ? s_forced == 2 : s_psx) {
+    return field;
+}
+static int psx_style(void) { return s_forced >= 0 ? s_forced == 2 : s_psx; }
+
+static void grain_air(float x, float y, float *dx, float *dy) { mist_speed(x, y, dx, dy); }
+
+/* Grains, in front of the ground. They go on by one step with the air. */
+void vapour_front(const VapourField *source, void *ot, int buffer) {
+    static DotPacket packets[2];
+    static Dot dots[2][GRAINS_MOST];
+    static unsigned step;
+    const VapourPlace *place = source->place;
+    VapourField field = as_set(source);
+    DotPacket *p = &packets[buffer];
+    Uint64 a, b, c;
+    if (psx_style()) return;
+    a = SDL_GetPerformanceCounter();
+    mist_flow(&field);
+    b = SDL_GetPerformanceCounter();
+    if (step != field.time || !grains_at(0, &(int){ 0 }, &(int){ 0 })) {
+        GrainAir air = { grain_air, ground_blocked, 0, 0, 0, 0, field.windX / 256.0f, field.windY / 256.0f };
+        float all = 1000.0f / SDL_GetPerformanceFrequency();
+        mist_area(&air.l, &air.t, &air.r, &air.b);
+        if (step + 1 != field.time) grains_reset();
+        grains_step(&air, place->grains, place->grainCount);
+        c = SDL_GetPerformanceCounter();
+        panel_time((b - a) * all, (c - b) * all);
+        step = field.time;
+    }
+    SetDots(p);
+    p->dots = dots[buffer];
+    p->count = grains_dots(dots[buffer], field.x, field.y, field.lit);
+    if (p->count) AddPrim(ot, p);
+}
+
+void vapour_render(const VapourField *source, void *ot, int buffer) {
+    VapourField field = as_set(source);
+    const VapourField *f = &field;
+    static float travelX, travelY;
+    static unsigned step;
+    Mist *mist;
+    if (psx_style()) {
         vapour_grid(f, ot, buffer);
         return;
     }
-    static LightProgram shader = { .fragment = mist };
+    if (!(f->r | f->g | f->b)) return;
+    static LightProgram shader = { .fragment = k_mist };
     static LightPacket packets[2];
     LightPacket *p = &packets[buffer];
     SetLightField(p);
     p->shader = &shader;
-    p->flow = mist_flow(f, &p->cell);
+    mist = mist_flow(f);
+    p->flow = &mist->table;
+    p->cell = mist->cell;
+    p->offX = mist->offX;
+    p->offY = mist->offY;
     p->x = f->x / 8.0f;
     p->y = f->y / 8.0f;
+    if (f->place->among) {              /* it goes with the level, and with the wind */
+        if (step != f->time) {
+            travelX += f->windX / 256.0f;
+            travelY += f->windY / 256.0f;
+        }
+        step = f->time;
+        p->x = f->x - travelX;
+        p->y = f->y - travelY;
+    }
     p->time = f->time * 0.012f;
     p->r = f->r / 255.0f;
     p->g = f->g / 255.0f;
@@ -138,12 +191,19 @@ static const PortSetting k_settings[] = {
 };
 
 static int key(int sym) {
-    if (sym != SDLK_F3) return 0;
+    if (sym != SDLK_F3) return panel_key(sym);
     if (host_setting_move(&k_settings[1], 1)) port_log("mist: %s", s_psx ? "PSX" : "PC");
     return 1;
 }
-static void event(const EvilEvent *e) { if (e->what == EVIL_STAGE_START) mist_reset(); }
+static void event(const EvilEvent *e) {
+    if (e->what == EVIL_STAGE_START) {
+        mist_reset();
+        ground_reset();
+        grains_reset();
+    }
+    evil_vapour_event(e);
+}
 const EvilMod evil_vapour = {
     .name = "vapour", .settings = k_settings, .settingCount = sizeof k_settings / sizeof *k_settings,
-    .key = key, .event = event
+    .key = key, .event = event, .draw_over = panel_draw,
 };
