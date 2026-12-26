@@ -37,7 +37,7 @@ SurfaceTable *mist_flow(const VapourField *f, float *cell) {
     static SurfaceTable table;
     FlowPush push[MAX_PUFFS * 3];
     FlowStep s = { .curl = mist_settings.curl * 0.01f, .keep = mist_settings.fade * 0.01f,
-                   .passes = mist_settings.passes, .push = push };
+                   .passes = mist_settings.passes, .hold = 0.8f, .push = push };
     int w = 64 << mist_settings.resolution, h = w / 2;
     float wide = (VIEW_W + 2.0f * g_viewMargin) / (w * 0.9f);
     float high = (VIEW_H + 2.0f * g_viewMarginY) / (h * 0.8f);
@@ -51,7 +51,7 @@ SurfaceTable *mist_flow(const VapourField *f, float *cell) {
     if (ready && f->time == step) return &table;
     spacing = *cell;
     if (!ready || f->time != step + 1) {
-        flow_start(w, h);
+        flow_start(w, h, 0, 0);
         originX = f->x;
         originY = f->y;
         ready = 1;

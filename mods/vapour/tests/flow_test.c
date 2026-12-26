@@ -19,9 +19,9 @@ static void storm(int steps, int passes) {
     FlowPush push[24];
     int i, n;
     for (n = 0; n < steps; n++) {
-        FlowStep s = { chance(-3, 3), chance(-3, 3), 0.30f, 0.99f, passes, push, 24 };
+        FlowStep s = { chance(-3, 3), chance(-3, 3), .curl = 0.30f, .keep = 0.99f, .passes = passes, .push = push, .count = 24, .hold = 0.8f };
         for (i = 0; i < 24; i++)
-            push[i] = (FlowPush){ chance(-10, W + 10), chance(-10, H + 10), chance(-2, 2), chance(-2, 2), chance(0, 1), 2 + i % 8 };
+            push[i] = (FlowPush){ chance(-10, W + 10), chance(-10, H + 10), chance(-2, 2), chance(-2, 2), chance(0, 1), 2 + i % 8, 0 };
         flow_step(&s);
     }
 }
@@ -29,7 +29,7 @@ static void storm(int steps, int passes) {
 static void bounded(int w, int h, int steps, int passes) {
     int i, bad = 0;
     float fastest = 0;
-    flow_start(w, h);
+    flow_start(w, h, 0, 0);
     storm(steps, passes);
     for (i = 0; i < w * h; i++) {
         const float *c = flow_cells() + i * 4;
@@ -53,10 +53,10 @@ static float most(int what, int left, int right) {
 static void leaves(void) {
     int way, n;
     for (way = -1; way <= 1; way += 2) {
-        FlowPush jet = { 32 - way * 26, 16, way * -0.3f, 0, 1, 4 };
-        FlowStep s = { .shiftX = way * 0.5f, .curl = 0.12f, .keep = 1, .passes = 8, .push = &jet, .count = 1 };
+        FlowPush jet = { 32 - way * 26, 16, way * -0.3f, 0, 1, 4, 0 };
+        FlowStep s = { .shiftX = way * 0.5f, .curl = 0.12f, .keep = 1, .passes = 8, .hold = 0.8f, .push = &jet, .count = 1 };
         int behind = way < 0 ? 0 : 48;
-        flow_start(64, 32);
+        flow_start(64, 32, 0, 0);
         for (n = 0; n < 1000; n++) {
             flow_step(&s);
             if (most(2, behind, behind + 16) > 0) break;
@@ -77,7 +77,7 @@ static void same(void) {
     static float first[64 * 32 * 4];
     int n;
     for (n = 0; n < 2; n++) {
-        flow_start(64, 32);
+        flow_start(64, 32, 0, 0);
         seed = 7;
         storm(301, 5);                          /* odd, for both arrays of the pressure */
         if (!n) memcpy(first, flow_cells(), sizeof first);
@@ -89,10 +89,10 @@ static void same(void) {
 
 /* Not only little: numbers that are nearly nothing make it slow. */
 static void still(void) {
-    FlowPush once = { 32, 16, 1, 0.3f, 1, 5 };
-    FlowStep s = { .curl = 0.12f, .keep = 0.98f, .passes = 8, .push = &once, .count = 1 };
+    FlowPush once = { 32, 16, 1, 0.3f, 1, 5, 0 };
+    FlowStep s = { .curl = 0.12f, .keep = 0.98f, .passes = 8, .hold = 0.8f, .push = &once, .count = 1 };
     int n;
-    flow_start(64, 32);
+    flow_start(64, 32, 0, 0);
     for (n = 0; n < 5000; n++, s.count = 0) flow_step(&s);
     CHECK(most(0, 0, 64) == 0 && most(1, 0, 64) == 0 && most(2, 0, 64) == 0);
 }
