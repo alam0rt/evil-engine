@@ -131,6 +131,8 @@ void port_title_custom_death(void);
 /* At the end of a custom game: what was done, above the menu's own choices. */
 extern void (*g_titleResults)(const TitlePage *p);
 int  port_title_ends(void);                 /* 1 = the menu asks what comes after this stage */
+/* What comes after this stage in the original, by the exit that he took: 1 = this part of this level. */
+int  port_title_next(int *level, int *part);
 /* What was chosen there: the part to play, 0 = back to the page with the maps. */
 void port_title_after(int level, int part, int fresh);
 

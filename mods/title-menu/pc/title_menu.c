@@ -959,31 +959,36 @@ int port_title_step(unsigned pressed, unsigned held, int ended, int *a, int *b) 
 }
 
 /* ---- the end of a custom game ---------------------------------------------- */
-enum { AGAIN, NEXT_PART, CHANGE_MAP, AFTERS };
+enum { AGAIN, GO_ON, CHANGE_MAP, AFTERS };
 static int s_ending, s_ended, s_after;      /* steps it has been there; 1 = chosen */
-static int s_lastPart, s_endLevel, s_endPart;   /* not the bonus one */
+static int s_endLevel, s_endPart;
+static int s_next, s_nextLevel, s_nextPart; /* 0 = nothing comes after it */
 
 int port_title_ends(void) { return evil_play_kind() == EVIL_PLAY_CUSTOM && port_title_wanted(); }
-static int next_part(void) {
+/* The way to a bonus room leads into it, as in the original; the page comes after that. */
+static int to_bonus(void) {
     const TitleLevel *l = &g_titleLevels[level_index(s_endLevel)];
-    return l->number == s_endLevel && s_lastPart < l->parts - l->bonus ? s_lastPart + 1 : 0;
+    return s_next && s_nextLevel == s_endLevel && l->number == s_endLevel && l->bonus && s_nextPart == l->parts;
 }
 static void event(const EvilEvent *e) {
     if (e->what == EVIL_STAGE_LEFT) s_ending = 0;
     if (e->what != EVIL_STAGE_START || e->watched) return;
-    const TitleLevel *l = &g_titleLevels[level_index(e->kind)];
     s_ending = s_ended = 0;
-    if (!(l->bonus && e->count == l->parts)) s_lastPart = e->count;
     s_endLevel = e->kind;
     s_endPart = e->count;
 }
 static int hold(unsigned pressed) {
     int by = pressed & (LEFT | UP) ? -1 : pressed & (RIGHT | DOWN) ? 1 : 0;
     if (!port_title_ends() || s_ended) return 0;
-    if (!s_ending++) s_after = next_part() ? NEXT_PART : AGAIN;
+    if (!s_ending) {
+        s_next = port_title_next(&s_nextLevel, &s_nextPart);
+        if (to_bonus()) return 0;
+        s_after = s_next ? GO_ON : AGAIN;
+    }
+    s_ending++;
     if (s_ending < 15) return 1;            /* he may still be jumping */
     if (by) {
-        do s_after = (s_after + by + AFTERS) % AFTERS; while (s_after == NEXT_PART && !next_part());
+        do s_after = (s_after + by + AFTERS) % AFTERS; while (s_after == GO_ON && !s_next);
         port_title_sound(0);
     }
     if (!(pressed & (CROSS | START))) return 1;
@@ -997,7 +1002,8 @@ static int hold(unsigned pressed) {
         s_part = s_endPart;
         s_browse = s_endLevel << 8 | s_part;
         port_title_after(0, 0, 0);
-    } else port_title_after(s_endLevel, s_after == AGAIN ? s_endPart : next_part(), s_after == AGAIN);
+    } else if (s_after == AGAIN) port_title_after(s_endLevel, s_endPart, 1);
+    else port_title_after(s_nextLevel, s_nextPart, 0);
     return 0;
 }
 
@@ -1481,7 +1487,7 @@ void port_title_page_end(void) {
 
 /* A custom game has ended: what the records say, and what comes next. */
 static void draw_end(void) {
-    static const char *const k[AFTERS] = { "PLAY AGAIN", "NEXT PART", "CHANGE MAP" };
+    const char *const k[AFTERS] = { "PLAY AGAIN", s_nextLevel == s_endLevel ? "NEXT PART" : "NEXT LEVEL", "CHANGE MAP" };
     TitlePage p;
     char title[96] = "";
     int i, x, gap;
@@ -1491,10 +1497,10 @@ static void draw_end(void) {
         part_text(title, sizeof(title), s_endLevel, s_endPart);
         port_title_page_text(p.x, p.h / 3, title, 1);
     }
-    for (i = 0, gap = p.w - p.x - 6; i < AFTERS; i++) if (i != NEXT_PART || next_part()) gap -= port_title_page_width(k[i]);
+    for (i = 0, gap = p.w - p.x - 6; i < AFTERS; i++) if (i != GO_ON || s_next) gap -= port_title_page_width(k[i]);
     gap = gap / 2 < p.row ? gap / 2 : p.row;
     for (i = 0, x = p.x; i < AFTERS; i++) {
-        if (i == NEXT_PART && !next_part()) continue;
+        if (i == GO_ON && !s_next) continue;
         port_title_page_text(x, p.h - p.row * 3 / 2, k[i], i == s_after ? 1 : 0.5f);
         x += port_title_page_width(k[i]) + gap;
     }

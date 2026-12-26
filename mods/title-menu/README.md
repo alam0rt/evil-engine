@@ -15,8 +15,10 @@ and Skullmonkey Gate. `menu = 0` in the settings brings the original title page 
   behind the list, with its loading picture. These settings are the ones in the settings file, so
   they are still there the next time; Reset All makes them as new. You start with five lives.
   Each death costs one life and restarts the part at its entrance, including bonus maps and the
-  1970s. Losing the last life returns you to the menu. Finishing a part offers Play Again,
-  Next Part when available, and Change Map.
+  1970s. Losing the last life returns you to the menu. Finishing a part offers Play Again, what
+  comes next in the original, and Change Map. Next Part is where the exit he took leads; after a level's
+  last part or its bonus room it is Next Level, and after Evil Engine 9 there is nothing. The way to a
+  bonus room leads into it without that page.
 - **Hall of Records** (`mods/records`) has the best of each part and kind of game, and finished whole
   games. Left and right choose the kind.
 

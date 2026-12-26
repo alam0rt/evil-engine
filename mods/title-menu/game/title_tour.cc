@@ -280,6 +280,26 @@ extern "C" void port_title_after(int level, int part, int fresh) {
     partWanted = part;
 }
 
+/* An exit leads to a part of the same level; 99 is on in the disc's order, 98 leaves out a level. */
+extern "C" int port_title_next(int *level, int *part) {
+    GameState *g = g_pGameState;
+    Header *h = g->level.header;
+    *level = g->level.Level();
+    *part = g->nextLevel;
+    if (*part < 98) {
+        for (s32 i = 0; i < g_titleLevelCount; i++) if (g_titleLevels[i].number == *level) return *part <= g_titleLevels[i].parts;
+        return 0;
+    }
+    if (*level >= 26) return 0;             /* not on the disc: what follows its host is not its business */
+    for (s32 i = g->level.step + (*part == 98 ? 3 : 1); i < h->stepCount; i++) {
+        if (h->stepKind[i] != STEP_LEVEL) continue;
+        *level = h->levels[h->stepArg[i]].index;
+        *part = 1;
+        return 1;
+    }
+    return 0;
+}
+
 static u32 since;
 void TourCamera::Tick() {
     GameState *g = g_pGameState;
