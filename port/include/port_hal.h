@@ -55,7 +55,6 @@ void port_spu_play_ui(const unsigned char *data, unsigned bytes, int pitch, int 
 /* ---- cd_files.c ---------------------------------------------------------- */
 int  port_cd_init(void);                 /* GAME.BLB, once game_files.c found it */
 int  port_cd_read_sectors(int lba, int nsectors, void *buf); /* 0 = ok           */
-void port_cd_set_blb_base(int base_lba); /* LBA subtracted from reads (default 0)*/
 
 /* ---- port_heap.c --------------------------------------------------------- */
 int  port_heap_init(void);               /* PSX-mirror arena; set g_pScreen */

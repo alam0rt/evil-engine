@@ -38,8 +38,18 @@ vtable written out, and an `@symbol` line in a comment for each compiler name.
   at 40. Demos do not reach every function, bosses in particular.
   The usual build will do, with `SDL_VIDEODRIVER=offscreen PORT_FAST=1`; `PORT_AUTOINPUT` gives both the same buttons.
 
-## C that stays in port/decomp although C++ exists
+## What still replaces C++
+
+Three functions, all in `port/spec/films.c`, and none in `port/decomp`:
 
 | Function | Reason |
 |---|---|
-| `gamecd/` | Replace console hardware: screen, sound, CD |
+| `PlayMovieFromCD` | The original waits for the drive and the console's film decoder sector by sector. The port has its own decoder and reads ahead |
+| `PlayMovieFromBLBSectors`, `DisplayLoadingScreen` | They unpack with the same decoder, and wait in a loop of their own for time to pass; here SDL has to run meanwhile |
+
+What else is C in `port/decomp`:
+
+- `boot/`: what `patches.py` adds to `main()`; the static `GameState`, which the PlayStation's start-up code makes.
+- `layer/wide_layers.c`: the wide and zoomed view.
+- `blbacc/DecodeRLESpriteCore.c`, `mem/`: assembly in the original, and not in `src/cxx`.
+- `data/` and `_auto*.c`: generated tables, and memory for names that nothing defines.
