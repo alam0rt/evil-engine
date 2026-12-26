@@ -86,10 +86,6 @@ add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/include/port_config.h)
 add_compile_options(
     -fno-strict-aliasing      # the same memory is read as different types everywhere
     -fno-builtin              # game supplies its own mem*/str* in some paths
-    $<$<COMPILE_LANGUAGE:C>:-fcommon> # tentative defs merge (decomp targets gcc 2.7.2;
-                              # modern gcc defaults to -fno-common, which turns
-                              # the engine's multi-TU `T x asm("D_..")` gp-rel
-                              # tentative globals into duplicate strong defs)
     $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>   # no C++ runtime is linked
     $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
 )
