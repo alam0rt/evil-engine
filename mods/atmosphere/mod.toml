@@ -1,3 +1,3 @@
-description = "FREE FALL: from space, past the moon and through the clouds, down to YNT at night"
+description = "FREE FALL: from space, past the moon and through the clouds, down to Skullmonkey Gate"
 builds = ["pc"]
 needs = ["evil-engine", "level-editor", "title-menu"]

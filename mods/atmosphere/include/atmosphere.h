@@ -11,17 +11,21 @@
 extern "C" {
 #endif
 
-enum { FALL_LEVEL = 30, FALL_WIDTH = 90, FALL_HEIGHT = 480 };
+enum { FALL_LEVEL = 30, FALL_WIDTH = 90, FALL_HEIGHT = 576 };
 enum {
-    AIR_BEGINS = 2500,                      /* above it nothing holds him, and one hears little */
-    AIR_BURNS  = 3300,                      /* he glows most                                    */
-    AIR_THICK  = 4200,                      /* no more glow, and all sounds                     */
-    CLOUDS     = 4700,                      /* the middle of them                               */
-    AIR_CALM   = 6200                       /* from here on it is a level like any other        */
+    AIR_BEGINS = FALL_HEIGHT * 16 - 5180,                      /* above it nothing holds him, and one hears little */
+    AIR_BURNS  = AIR_BEGINS + 800,                      /* he glows most                                    */
+    AIR_THICK  = AIR_BEGINS + 1700,                      /* no more glow, and all sounds                     */
+    CLOUDS     = AIR_BEGINS + 2200,                      /* the middle of them                               */
+    AIR_CALM   = AIR_BEGINS + 3700                       /* from here on it is a level like any other        */
 };
 
 /* How it is just now, for the sound. */
 typedef struct Fall { int steps; float space, wind, heat; } Fall;
+/* This port calls SQ_SHUTTLE_ELECTRO_LARGE SPR_SWITCH_CLAYBALL_A. */
+#define FALL_SUIT 0x46535549u
+#define FALL_SHUTTLE SPR_SWITCH_CLAYBALL_A
+extern int fall_has_fire, fall_has_birds, fall_has_projector, fall_has_skulls, fall_has_bombers, fall_has_mines;
 extern volatile Fall g_fall;
 
 /* ---- game/atmosphere.cc ---- */

@@ -25,7 +25,13 @@ PATCHES = [
     # low in every second step. The layers and the water have port/decomp for it.
     ('effects.cc', '        at.x = 0;\n        at.y = page << 8;\n', '        at.x = 0;\n        at.y = 0;\n', 1),
     ('drawable.cc', '        at.x = 0;\n        at.y = page << 8;\n', '        at.x = 0;\n        at.y = 0;\n', 1),
-    ('drawable.cc', '        u32 down = buffer << 8;\n', '        u32 down = 0;\n', 1),
+    # ShapeList encodes negative offsets for the console. SetDrawOffset takes signed shorts here.
+    ('drawable.cc', '        if (drawX < 0) at.x = drawX - 0x8000;\n'
+                    '        else at.x = drawX;\n'
+                    '        u32 down = buffer << 8;\n'
+                    '        if ((s32)(drawY + down) < 0) { s32 to = down - 0x8000; at.y = drawY + to; }\n'
+                    '        else at.y = drawY + down;\n',
+     '        at.x = drawX;\n        at.y = drawY;\n', 1),
     # Glenn Yntis standing idle: a result that nothing sets. On a PlayStation it is what register t0
     # holds, and all that send events call the handler through t0: its own address, so never 0. So
     # he takes no notice of anything but shots.

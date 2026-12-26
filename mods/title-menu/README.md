@@ -13,8 +13,10 @@ and Skullmonkey Gate. `menu = 0` in the settings brings the original title page 
 - **Load Game** lists the saves, newest first.
 - **Custom Game** is any part of any level by itself, with every mod on or off. The level is shown
   behind the list, with its loading picture. These settings are the ones in the settings file, so
-  they are still there the next time; Reset All makes them as new. Lives do not run out. At the end
-  there is Play Again, Next Part and Change Map.
+  they are still there the next time; Reset All makes them as new. You start with five lives.
+  Each death costs one life and restarts the part at its entrance, including bonus maps and the
+  1970s. Losing the last life returns you to the menu. Finishing a part offers Play Again,
+  Next Part when available, and Change Map.
 - **Hall of Records** (`mods/records`) has the best of each part and kind of game, and finished whole
   games. Left and right choose the kind.
 

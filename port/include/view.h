@@ -26,6 +26,9 @@ extern "C" {
 #define VIEW_ZOOM_Y 420
 
 extern int g_viewMargin, g_viewMarginY;
+/* While returning to normal height keep the same backdrop layout. Between
+ * zoom stops the final blit may also need a fractional scale. */
+extern int g_viewAdaptive, g_viewTransition;
 /* How far the camera stays from the sides of the level: as g_viewMargin, but 0 in
  * a level of one screen's width, which goes on beside itself as mirror images. */
 extern int g_viewEdge;

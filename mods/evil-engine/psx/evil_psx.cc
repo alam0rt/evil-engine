@@ -13,7 +13,6 @@ void evil_pass_on(const EvilEvent *e) {
 }
 int evil_hold(unsigned) { return 0; }
 int evil_intro_unwanted() { return 0; }
-int evil_endless_lives() { return 0; }
 int evil_watching() { return 0; }
 
 int  evil_more_memory() { return 0; }

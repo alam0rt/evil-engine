@@ -35,7 +35,7 @@ PATCHES = [
     ('hud.cc', 'void PlayerState::AddSuperWillies(u8 n) {',
      'void PlayerState::AddSuperWillies(u8 n) { evil_happened(EVIL_PICKUP, EVIL_SUPER_WILLIE, n);', 1),
     ('hud.cc', '    if (lives) lives--;\n',
-     '    if (lives && !evil_endless_lives()) lives--;\n    evil_happened(EVIL_DIED, lives, 0);\n', 1),
+     '    if (lives) lives--;\n    evil_happened(EVIL_DIED, lives, 0);\n', 1),
     ('player.cc', 'g_pPlayerState->bullets--;',
      'g_pPlayerState->bullets--; evil_happened(EVIL_USED, EVIL_BULLET, 1);', 1),
     ('player.cc', 'g_pPlayerState->phoenixHands--;',

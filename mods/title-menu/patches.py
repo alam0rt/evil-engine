@@ -8,6 +8,10 @@ PATCHES = [
     ('gamestate.cc', 'StartCDAudioForLevel(level.Level(), level.Stage());', 'port_title_song(level.Level(), level.Stage());', 1),
     ('gamestate.cc', 'StartCDAudioForLevel(this->level.Level(), this->level.Stage());',
      'port_title_song(this->level.Level(), this->level.Stage());', 1),
+    # A custom map is played on its own. Death on a bonus map cannot return to a campaign.
+    ('gamestate.cc', '        if (levelOver) {\n            if (bonusLevel) {',
+     '        if (levelOver) {\n            if (evil_play_kind() == EVIL_PLAY_CUSTOM) {\n'
+     '                port_title_custom_death();\n            } else if (bonusLevel) {', 1),
     # Pausing in a level: the same menu, over the level.
     ('gamestate.cc', '    hud->PauseOn();\n', '    hud->PauseOn();\n    port_title_pause();\n', 1),
     ('gamestate.cc', '    if (pauseTimer) {\n        if (--pauseTimer == 0 && unpauseAtZero) Unpause();',

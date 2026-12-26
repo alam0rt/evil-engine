@@ -249,6 +249,19 @@ static void Do(int what, int a, int b) {
     }
 }
 
+/* Respawn spends a life itself. On the last life leave without spawning again. */
+extern "C" void port_title_custom_death() {
+    GameState *g = g_pGameState;
+    if (g_pPlayerState->lives <= 1) {
+        g_pPlayerState->LoseLife();
+        g->StartOver(0);
+        return;
+    }
+    g->resumed = g->resumeMode = g->resumeSmall = 0;
+    g->LoadStart();
+    g->Respawn();
+}
+
 /* A stage of a custom game is finished: not on in the running order, but as was chosen. */
 extern "C" void port_title_after(int level, int part, int fresh) {
     GameState *g = g_pGameState;

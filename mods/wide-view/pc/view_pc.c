@@ -27,7 +27,7 @@ static int zoom_place(void) {
 
 /* How many more pixels fit on each side of the 320, and above and below the 240.
  * Without zoom the 240 are as high as the window. */
-void port_gpu_view_margin(int levelW, int levelH, int *marginX, int *marginY) {
+void port_gpu_view_margin(int levelW, int levelH, int *normalX, int *marginX, int *marginY) {
     int zoom = port_view_zoom(), margin = port_view_forced() && !evil_classic() ? (port_view_forced() - VIEW_W) / 2 : 0, w, h;
     int window = port_gpu_window_size(&w, &h);
     if (window && port_view_wide()) {
@@ -41,6 +41,7 @@ void port_gpu_view_margin(int levelW, int levelH, int *marginX, int *marginY) {
     }
     if (margin > VIEW_MARGIN) margin = VIEW_MARGIN;
     *marginX = margin > 0 ? margin : 0;
+    *normalX = *marginX;
     if (window && zoom) {
         float scale = (float)zoom;
         int up;

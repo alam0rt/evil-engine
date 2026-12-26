@@ -27,8 +27,14 @@ the most, 1920x1080 pixels of the level on a screen of that size; 0 is the origi
 - It stops where the level would no longer fill the window. Menus, results and demos are not zoomed.
 - What lies behind the level is made bigger, so that it covers the whole picture as the original's
   did: backdrops most, hills and pillars nearer by less. It moves as fast as ever. A wall just behind
-  the level stays as it is, and pieces of scenery in front are cut off where the original's picture
-  ended. `PORT_LOG_LAYERS=1` lists the layers of a stage.
+  the level stays as it is. `PORT_LOG_LAYERS=1` lists the layers of a stage.
+- With **Wide View** and **Calm Camera** on foot, the selected distance is the farthest the
+  camera goes. It eases back to normal height (zoom 0) near the cut ends of foreground scenery,
+  then pulls back again after the view clears. Zoom 0 itself stays fixed. Whole-pixel scaling
+  applies at both stops, with fractional scaling during the transition.
+- The camera looks above and below the normal view for flat ends at least four tiles across
+  on non-repeating layers that move faster than the level. It can mistake a flat decoration
+  for a cut edge, or miss a narrow one. Replays keep the changing bounds.
 - Sounds are heard from left to right over the whole picture, and fade out beyond its edges.
 - `PORT_LOG_MEMORY=1` logs how much of the game's memory is left, and what it had no room for.
 - Sprites that do not fit in the original's texture memory go to a second half that only the port has

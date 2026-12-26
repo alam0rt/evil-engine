@@ -615,27 +615,31 @@ static void quad_tex(short x0, short y0, short x1, short y1,
     quad_tex_ex(px, py, pu, pv, tpage, clut, r, g, b, NULL, rawTex, abe);
 }
 
+/* Flat polygons, in packet order. The death flash has both triangles and
+ * slanted quads. Only screen-sized rectangles extend into the wide view. */
+static void flat_polygon(int n, const short *x, const short *y, u_char r, u_char g, u_char b, int abe) {
+    int i, mx = 0, my = 0;
+    float tint = abe && ((s_cur_tpage >> 5) & 3) == 3 ? 0.25f : 1.0f;
+    if (n == 4 && x[0] == x[2] && x[1] == x[3] && y[0] == y[1] && y[2] == y[3] &&
+        x[0] + s_draw_off_x <= 0 && x[3] + s_draw_off_x >= DISP_W) {
+        mx = s_margin;
+        if (y[0] + s_draw_off_y <= 0 && y[3] + s_draw_off_y >= DISP_H) my = s_margin_y;
+    }
+    if (s_have_shader) pglUseProgram(0);
+    glDisable(GL_TEXTURE_2D);
+    glColor4f(r * tint / 255.0f, g * tint / 255.0f, b * tint / 255.0f, 1.0f);
+    glBegin(GL_TRIANGLE_STRIP);
+    for (i = 0; i < n; i++) {
+        glVertex2f(x[i] + s_draw_off_x + (i & 1 ? mx : -mx) + s_point_x[i],
+                   y[i] + s_draw_off_y + (i < 2 ? -my : my) + s_point_y[i]);
+    }
+    glEnd();
+}
+
 static void quad_solid(short x0, short y0, short x1, short y1,
                        u_char r, u_char g, u_char b) {
-    x0 = (short)(x0 + s_draw_off_x); x1 = (short)(x1 + s_draw_off_x);
-    y0 = (short)(y0 + s_draw_off_y); y1 = (short)(y1 + s_draw_off_y);
-    if (x0 <= 0 && x1 >= DISP_W) {      /* a flash or a shade over the whole picture */
-        x0 = (short)(x0 - s_margin);
-        x1 = (short)(x1 + s_margin);
-        if (y0 <= 0 && y1 >= DISP_H) {
-            y0 = (short)(y0 - s_margin_y);
-            y1 = (short)(y1 + s_margin_y);
-        }
-    }
-    if (s_have_shader) {
-        pglUseProgram(0);
-    }
-    glDisable(GL_TEXTURE_2D);
-    glColor4f(r / 255.0f, g / 255.0f, b / 255.0f, 1.0f);
-    glBegin(GL_TRIANGLE_STRIP);
-    glVertex2f(x0 + s_point_x[0], y0 + s_point_y[0]); glVertex2f(x1 + s_point_x[1], y0 + s_point_y[1]);
-    glVertex2f(x0 + s_point_x[2], y1 + s_point_y[2]); glVertex2f(x1 + s_point_x[3], y1 + s_point_y[3]);
-    glEnd();
+    short x[] = { x0, x1, x0, x1 }, y[] = { y0, y0, y1, y1 };
+    flat_polygon(4, x, y, r, g, b, 0);
 }
 
 /* PORT_OT_LOG=N: log every primitive of OT-pass N (1-based) to stderr. */
@@ -670,6 +674,12 @@ static void ot_log_prim(u_char *p, u_char code) {
         TILE *t = (TILE *)p;
         port_log("ot: code=%02x TILE xy=(%d,%d) wh=(%d,%d) rgb=(%d,%d,%d)",
                  code, t->x0, t->y0, t->w, t->h, t->r0, t->g0, t->b0);
+        break;
+    }
+    case GP_POLY_F3: {
+        POLY_F3 *q = (POLY_F3 *)p;
+        port_log("ot: code=%02x F3 xy0=(%d,%d) xy1=(%d,%d) xy2=(%d,%d) rgb=(%d,%d,%d)",
+                 code, q->x0, q->y0, q->x1, q->y1, q->x2, q->y2, q->r0, q->g0, q->b0);
         break;
     }
     case GP_POLY_F4: {
@@ -1301,10 +1311,18 @@ static u_int render_prim(u_char *p) {
         glBlendEquation_compat(GL_FUNC_ADD_COMPAT);
         break;
     }
+    case GP_POLY_F3:
     case GP_POLY_F4: {
-        POLY_F4 *q = (POLY_F4 *)p;
         blend_for_abe(abe, s_cur_tpage);
-        quad_solid(q->x0, q->y0, q->x3, q->y3, q->r0, q->g0, q->b0);
+        if (code == GP_POLY_F3) {
+            POLY_F3 *q = (POLY_F3 *)p;
+            short x[] = { q->x0, q->x1, q->x2 }, y[] = { q->y0, q->y1, q->y2 };
+            flat_polygon(3, x, y, q->r0, q->g0, q->b0, abe);
+        } else {
+            POLY_F4 *q = (POLY_F4 *)p;
+            short x[] = { q->x0, q->x1, q->x2, q->x3 }, y[] = { q->y0, q->y1, q->y2, q->y3 };
+            flat_polygon(4, x, y, q->r0, q->g0, q->b0, abe);
+        }
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glBlendEquation_compat(GL_FUNC_ADD_COMPAT);
         break;
@@ -2080,7 +2098,7 @@ void port_gpu_begin_frame(void) {
     s_margin_y = g_viewMarginY;
     s_view_w = w;
     s_view_h = h;
-    if ((g_host_options.integer_scale || !s_have_fbo) && w >= SHOWN_W && h >= SHOWN_H) {
+    if (((g_host_options.integer_scale && !g_viewTransition) || !s_have_fbo) && w >= SHOWN_W && h >= SHOWN_H) {
         int n = w / SHOWN_W < h / SHOWN_H ? w / SHOWN_W : h / SHOWN_H;
         s_view_w = SHOWN_W * n;
         s_view_h = SHOWN_H * n;

@@ -43,7 +43,6 @@ int  evil_locked(void);
 EvilPlay evil_play_of(unsigned char mode);              /* SavedGame::mode */
 int  evil_box_of(int play);                             /* -1 = none */
 void evil_settings_reset(void);                         /* all that Custom Game shows */
-int  evil_endless_lives(void);
 
 /* ---- a replay is shown (mods/replays) ---- */
 int  evil_watching(void);

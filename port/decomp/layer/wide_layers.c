@@ -24,6 +24,7 @@
 #include <stdlib.h>
 
 int g_viewMargin, g_viewMarginY, g_viewEdge, g_viewAround, g_viewFree;
+int g_viewAdaptive, g_viewTransition;
 int g_playMargin, g_playMarginY, g_playEdge, g_viewKept;
 int (*g_viewFar)(void);
 
@@ -177,7 +178,7 @@ static int fit_layer(const LayerNote *n, s16 drawX, s16 drawY, Fit *f) {
     u8 *world = (u8 *)g_pGameState;
     s32 wide = VIEW_W + 2 * g_viewMargin, high = VIEW_H + 2 * g_viewMarginY;
     float wasX, wasY, isX, isY, x, y;
-    if (!g_viewMarginY || !n || n->room || !n->levelH || (n->wrapX && n->wrapY)) return 0;
+    if ((!g_viewMarginY && !g_viewAdaptive) || !n || n->room || !n->levelH || (n->wrapX && n->wrapY)) return 0;
     if (n->scrollX < 0 || n->scrollX >= NEAR || n->scrollY < 0 || n->scrollY >= NEAR) return 0;
     wasX = made_for(VIEW_W, n->levelW, n->scrollX);
     wasY = made_for(VIEW_H, n->levelH, n->scrollY);

@@ -37,7 +37,6 @@ int evil_locked(void) {
     if (s_kind == EVIL_PLAY_RESKULLPTED) return 2;
     return evil_classic() || (s_kind == EVIL_PLAY_MENU && g_evilClassic);
 }
-int evil_endless_lives(void) { return s_kind == EVIL_PLAY_CUSTOM; }
 
 void play_know(const PortSetting *s) {      /* before the file is read */
     if ((!s->play && !s->looks) || s_count == MOST) return;

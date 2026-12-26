@@ -127,6 +127,7 @@ extern const TitleExtra *g_titleExtra;
 typedef struct TitleCheck { char name[64], result[24], detail[160]; } TitleCheck;
 extern int (*g_titleCheck)(int i, TitleCheck *row);
 extern int (*g_titleHall)(int i, TitleHall *row);
+void port_title_custom_death(void);
 /* At the end of a custom game: what was done, above the menu's own choices. */
 extern void (*g_titleResults)(const TitlePage *p);
 int  port_title_ends(void);                 /* 1 = the menu asks what comes after this stage */
