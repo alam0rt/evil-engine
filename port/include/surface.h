@@ -45,9 +45,20 @@ typedef struct MeshPacket {
 
 void SetMesh(MeshPacket *p, int raw, int seeThrough);
 
+/* A packet that draws itself, in game pixels, when its turn comes. `draw` has to leave OpenGL
+ * as it was; spec/gpu_parts.h has what it needs for that. */
+typedef struct OwnPacket {
+    unsigned tag;
+    unsigned char pad[3], code;
+    void (*draw)(const struct OwnPacket *p);
+} OwnPacket;
+void SetOwn(OwnPacket *p, void (*draw)(const OwnPacket *p));
+
 /* An additive sheet at its own depth in the ordering table. The fragment shader
  * gets coordinates in game pixels relative to the field and uLight (RGB, time).
- * uFlow is a screen-centred RGBA table, addressed by gl_TexCoord[0].zw.
+ * uFlow is an RGBA table with its middle in that of the picture, addressed by
+ * gl_TexCoord[0].zw; offX and offY move it, in cells. It is drawn smaller and
+ * enlarged where the window has more than two pixels for one of the game's.
  * Keep the program for the lifetime of the renderer. */
 typedef struct LightProgram {
     const char *fragment;
@@ -55,14 +66,22 @@ typedef struct LightProgram {
     int tried;
 } LightProgram;
 typedef struct LightPacket {
-    unsigned tag;
-    unsigned char pad[3], code;
+    OwnPacket own;
     LightProgram *shader;
     SurfaceTable *flow;
-    float cell;
+    float cell, offX, offY;
     float x, y, time, r, g, b;
 } LightPacket;
 void SetLightField(LightPacket *p);
+
+/* Many small squares of one colour each, in whole game pixels. */
+typedef struct Dot { short x, y; unsigned char size, r, g, b; } Dot;
+typedef struct DotPacket {
+    OwnPacket own;
+    const Dot *dots;
+    int count;
+} DotPacket;
+void SetDots(DotPacket *p);
 
 /* Water as a net of points in space, already where the eye sees them. What is below it
  * is seen through it. */

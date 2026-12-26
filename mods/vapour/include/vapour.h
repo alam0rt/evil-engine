@@ -12,6 +12,8 @@
 extern "C" {
 #endif
 
+struct EvilEvent;
+
 /* What a sprite does to the air besides moving through it. */
 typedef struct VapourCue {
     unsigned sprite;
@@ -22,6 +24,19 @@ typedef struct VapourCue {
 enum { VAPOUR_DROPS = -1,   /* when its upper edge comes down: wings               */
        VAPOUR_CALM = -2 };  /* never, and it does not stir the air when it moves   */
 
+/* A wind is there for all of the place. It comes and goes with the steps of the game, and is
+ * the same each time. */
+typedef struct VapourWind {
+    short x, y;             /* in sixteenths of a pixel per step; positive y is down */
+    short gust;             /* the strongest is so many percent more               */
+    short every;            /* steps from one gust or lull to the next; 0 = none   */
+    short sway;             /* it turns up and down by at most that much, percent  */
+    short swirl;            /* hundredths: how much its eddies are kept alive      */
+} VapourWind;
+
+/* Loose grains in the air, by their number in pc/grains.c. */
+enum { VAPOUR_NOTHING, VAPOUR_SNOW, VAPOUR_DUST, VAPOUR_EMBERS };
+
 typedef struct VapourPlace {
     unsigned char level, stage;
     unsigned char r, g, b;
@@ -30,13 +45,19 @@ typedef struct VapourPlace {
                              * 1 = the first in the level's file; 0 = none         */
     const VapourCue *cues;
     int cueCount;
+    /* 0 = far behind the level, like clouds. 1 = the air in which Klaymen is: the level's walls
+     * stop it, and what lands or bursts there pushes it. What follows is only for that. */
+    unsigned char among;
+    unsigned char grains;
+    short grainCount;
+    VapourWind wind;
 } VapourPlace;
 
 extern const VapourPlace vapour_places[];
 extern const int vapour_placeCount;
 
 /* Position on screen, impulse in pixels per step. Positive y is down. */
-typedef struct Puff { short x, y, dx, dy, flap; } Puff;
+typedef struct Puff { short x, y, dx, dy, flap, burst; } Puff;  /* burst: away from there on all sides */
 enum { MAX_PUFFS = 16 };
 
 /* Origin in eighths of a game pixel, time in game steps. */
@@ -44,24 +65,43 @@ typedef struct VapourField {
     int x, y;
     unsigned time;
     unsigned char r, g, b;
+    unsigned char lit[3];   /* how the level lights its sprites, 128 = as they are  */
+    int windX, windY;       /* now, in 1/256 of a pixel per step                    */
+    const VapourPlace *place;
     int count;
     Puff puffs[MAX_PUFFS];
 } VapourField;
 
+/* What the level is made of, as the game has it: pointers into its memory, for now only.
+ * All sizes in tiles of 16 pixels. */
+typedef struct VapourGround {
+    int x, y, w, h;
+    const unsigned char *kinds;         /* w * h; 0 = there is none                 */
+    int artX, artY, artW, artH;
+    const unsigned short *art;          /* the ground's pictures, 0 = nothing drawn */
+    int startX, startY;                 /* where Klaymen comes in, in pixels        */
+} VapourGround;
+void vapour_look(VapourGround *out);
+int vapour_height(int kind, int x);     /* of the ground in a tile, at x in it, 0 to 16 */
+
 /* ---- for the calls that ../patches.py puts into the game ------------------ */
 extern int vapour_collect;
+void evil_vapour_event(const struct EvilEvent *e);
 void vapour_stage(int level, int stage);    /* its layers are made next            */
-void vapour_layer(int number, void *grid);
+void vapour_layer(int number, void *grid, int among);  /* among: it moves with the level */
 void vapour_begin(void *world);
 void vapour_sprite(void *entity);
 int vapour_depth(void *world);              /* 0 = nothing to draw                 */
 int vapour_hides(void *grid);
 void vapour_draw(void);
+void vapour_before(void *grid);             /* it is drawn next                    */
+void vapour_wind(const VapourWind *w, unsigned time, int *x, int *y);
 
 /* ---- what pc/ and psx/ have to say ---------------------------------------- */
 int vapour_wanted(void);
-const VapourPlace *vapour_elsewhere(void);  /* for a stage without a row, or 0     */
+const VapourPlace *vapour_elsewhere(int level, int stage);   /* for a stage without a row, or 0 */
 void vapour_render(const VapourField *field, void *ot, int buffer);
+void vapour_front(const VapourField *field, void *ot, int buffer);  /* before the level's ground */
 void vapour_grid(const VapourField *field, void *ot, int buffer);  /* the console's */
 
 #ifdef __cplusplus

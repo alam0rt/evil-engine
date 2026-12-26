@@ -15,7 +15,7 @@ static const VapourCue soarHead[] = {
 };
 
 extern "C" const VapourPlace vapour_places[] = {
-    /* level, stage, tint, depth, layers to hide, cues */
-    { 18, 1, 46, 58, 66, 800, 1 | 2, soarHead, COUNT(soarHead) },   /* Soar Head: its two strips of clouds */
+    /* level, stage, tint, depth, layers to hide, cues; among, grains, how many, wind */
+    { 18, 1, 46, 58, 66, 800, 1 | 2, soarHead, COUNT(soarHead), 0, 0, 0, { 0, 0, 0, 0, 0, 0 } },   /* Soar Head: its two strips of clouds */
 };
 extern "C" const int vapour_placeCount = COUNT(vapour_places);

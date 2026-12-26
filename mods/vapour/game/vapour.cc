@@ -1,5 +1,6 @@
 #include "game.hh"
 #include "screen.hh"
+#include "events.h"
 #include "vapour.h"
 
 /* Only remember the last placement. Never follow a saved entity pointer. */
@@ -7,7 +8,7 @@ struct Track {
     Entity *owner;
     short x, y, frame, top;
 };
-enum { MAX_TRACKS = 32, MAX_HIDDEN = 4 };
+enum { MAX_TRACKS = 32, MAX_HIDDEN = 4, MAX_EVENTS = 4, BEFORE_KLAYMEN = 1000 };
 struct Tracks {
     int count;
     Track list[MAX_TRACKS];
@@ -20,21 +21,53 @@ static void *hidden[MAX_HIDDEN];
 static int hiddenCount;
 int vapour_collect;
 static int enabled;
+static int groundLayer, groundDrawn;
+static Drawable *ground;                /* the level's own layer, the last one behind Klaymen */
+static Puff events[MAX_EVENTS];         /* in the level, until the next step        */
+static int eventCount;
 
 /* The memory of the last stage's layers and sprites is used again for others. */
 extern "C" void vapour_stage(int level, int stage) {
     hiddenCount = 0;
     enabled = 0;
     now = 0;
+    ground = 0;
+    eventCount = 0;
     place = 0;
     for (int i = 0; i < vapour_placeCount; i++)
         if (vapour_places[i].level == level && vapour_places[i].stage == stage) place = &vapour_places[i];
-    if (!place) place = vapour_elsewhere();
+    if (!place) place = vapour_elsewhere(level, stage);
 }
 
-extern "C" void vapour_layer(int number, void *grid) {
+extern "C" void vapour_layer(int number, void *grid, int among) {
+    Drawable *d = (Drawable *)grid;
+    if (among && d->z < BEFORE_KLAYMEN && (!ground || d->z >= ground->z)) {
+        ground = d;
+        groundLayer = number;
+    }
     if (place && number < 32 && (place->hide >> number & 1) && hiddenCount < MAX_HIDDEN) hidden[hiddenCount++] = grid;
 }
+
+extern "C" void vapour_look(VapourGround *out) {
+    GameState *g = g_pGameState;
+    out->x = g->attributeArea.x;
+    out->y = g->attributeArea.y;
+    out->w = g->attributeArea.w;
+    out->h = g->attributeArea.h;
+    out->kinds = g->attributes;
+    out->startX = g->spawnPoint.x;
+    out->startY = g->spawnPoint.y;
+    out->art = 0;
+    if (ground) {
+        LayerDef *d = g->level.Layer(groundLayer);
+        out->artX = d->area.l;
+        out->artY = d->area.t;
+        out->artW = d->area.r;
+        out->artH = d->area.b;
+        out->art = g->level.Tilemap(groundLayer);
+    }
+}
+extern "C" int vapour_height(int kind, int x) { return g_pGameState->SlopeHeight(kind, x); }
 
 extern "C" int vapour_hides(void *grid) {
     if (enabled)
@@ -42,11 +75,37 @@ extern "C" int vapour_hides(void *grid) {
     return 0;
 }
 
+/* What happens once: how much air it sends down, which goes to both sides on the ground, and
+ * how fast it blows away on all sides. */
+extern "C" void evil_vapour_event(const EvilEvent *e) {
+    int down = 0, burst = 0;
+    if (!enabled || !place->among || eventCount == MAX_EVENTS) return;
+    switch (e->what) {
+    case EVIL_LAND: down = 4 + e->count; burst = 2 + e->count / 2; break;
+    case EVIL_JUMP: case EVIL_BOUNCE: down = 8; break;
+    case EVIL_HURT: burst = 5; break;
+    case EVIL_ENEMY_BEATEN: burst = 8; break;
+    case EVIL_USED:
+        if (e->kind == EVIL_PHART_HEAD) burst = 8;
+        if (e->kind == EVIL_UNIVERSE_ENEMA) burst = 18;
+        break;
+    default: break;
+    }
+    if (!down && !burst) return;
+    Puff *p = &events[eventCount++];
+    p->x = e->x;
+    p->y = e->y - (down ? 10 : 20);
+    p->dx = p->dy = 0;
+    p->flap = down;
+    p->burst = burst;
+}
+
 extern "C" void vapour_begin(void *world) {
     GameState *g = g_pGameState;
     enabled = place && g && g == world && !g->demo && g->level.tileHeader && vapour_wanted();
     vapour_collect = enabled && !g->paused;
     if (!enabled) {
+        eventCount = 0;
         now = 0;
         return;
     }
@@ -61,7 +120,20 @@ extern "C" void vapour_begin(void *world) {
     fog.r = place->r;
     fog.g = place->g;
     fog.b = place->b;
+    fog.place = place;
+    fog.lit[0] = g->tint[0];
+    fog.lit[1] = g->tint[1];
+    fog.lit[2] = g->tint[2];
+    fog.windX = fog.windY = 0;
+    if (place->among) vapour_wind(&place->wind, g->frame, &fog.windX, &fog.windY);
     fog.count = 0;
+    for (int i = 0; i < eventCount; i++) {
+        Puff *p = &fog.puffs[fog.count++];
+        *p = events[i];
+        p->x -= fog.x;
+        p->y -= fog.y;
+    }
+    eventCount = 0;
 }
 
 extern "C" void vapour_sprite(void *entity) {
@@ -94,6 +166,7 @@ extern "C" void vapour_sprite(void *entity) {
         p->dx = dx;
         p->dy = dy;
         p->flap = flap;
+        p->burst = 0;
         return;
     }
 }
@@ -103,6 +176,16 @@ extern "C" int vapour_depth(void *world) {
     return enabled && world == g_pGameState && now ? place->depth : 0;
 }
 
+/* Behind Klaymen, and before the ground: what is queued first is drawn last. */
+extern "C" void vapour_before(void *grid) {
+    if (!enabled || !now || grid != ground || !place->among) return;
+    groundDrawn = 1;
+    vapour_front(&fog, SCREEN->frame->ot, SCREEN->buffer);
+}
+
 extern "C" void vapour_draw() {
+    /* While he is made of clay again the level is not there, and so is its air. */
+    if (place->among && !groundDrawn) return;
+    groundDrawn = 0;
     vapour_render(&fog, SCREEN->frame->ot, SCREEN->buffer);
 }

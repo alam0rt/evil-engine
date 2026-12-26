@@ -14,20 +14,95 @@ enum { ROW = FLOW_MAX_W + 2, CELLS = ROW * (FLOW_MAX_H + 2) };
 static int W, H;
 static float airX[CELLS], airY[CELLS], smoke[CELLS];            /* after a step     */
 static float nextX[CELLS], nextY[CELLS], nextSmoke[CELLS];      /* while it is made */
-static float curls[CELLS], squeeze[CELLS], pressures[2][CELLS];
+static float curls[CELLS], squeeze[CELLS], source[CELLS], pressures[2][CELLS];
 static float cells[FLOW_MAX_W * FLOW_MAX_H * 4];
+/* 1 or 0: is there no wall in the cell; and between it and the next one to the right, and below. */
+static float hollow[CELLS], openX[CELLS], openY[CELLS];
+static float share[CELLS];              /* 1 / how many of the four sides are open  */
+static unsigned char solid[CELLS], near[CELLS];     /* near: too close to a wall to jump */
+static float windX, windY;              /* of the last step                         */
+enum { REACH = 4 };                     /* cells per step, the most there is        */
 static float *pressure = pressures[0], *other = pressures[1];
+
+#define WITHIN(v) ((v) > REACH ? REACH : (v) < -REACH ? -REACH : (v))
 
 static int at(int x, int y) { return (y + 1) * ROW + x + 1; }
 
-void flow_start(int w, int h) {
+static void open_up(void) {
+    int i, x, y;
+    memset(near, 0, sizeof near);
+    for (i = 0; i < CELLS; i++) hollow[i] = !solid[i];
+    for (i = 0; i < CELLS - ROW; i++) {
+        openX[i] = hollow[i] * hollow[i + 1];
+        openY[i] = hollow[i] * hollow[i + ROW];
+    }
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+        float sides;
+        i = at(x, y);
+        sides = openX[i] + openX[i - 1] + openY[i] + openY[i - ROW];
+        share[i] = sides > 0 ? 1.0f / sides : 0.0f;
+        if (solid[i]) {
+            int l = x > REACH ? x - REACH : 0, r = x + REACH < W ? x + REACH : W - 1;
+            int t = y > REACH ? y - REACH : 0, b = y + REACH < H ? y + REACH : H - 1;
+            for (; t <= b; t++) memset(near + at(l, t), 1, r - l + 1);
+        }
+    }
+}
+
+void flow_start(int w, int h, float wx, float wy) {
+    int i;
     W = w;
     H = h;
-    memset(airX, 0, sizeof airX);
-    memset(airY, 0, sizeof airY);
+    windX = wx;
+    windY = wy;
+    for (i = 0; i < CELLS; i++) {
+        airX[i] = wx;
+        airY[i] = wy;
+    }
+    /* All of it: what was a cell can be the border now. */
+    memset(nextX, 0, sizeof nextX);
+    memset(nextY, 0, sizeof nextY);
+    memset(nextSmoke, 0, sizeof nextSmoke);
+    memset(curls, 0, sizeof curls);
+    memset(source, 0, sizeof source);
     memset(smoke, 0, sizeof smoke);
     memset(pressures, 0, sizeof pressures);
     memset(cells, 0, sizeof cells);
+    memset(solid, 0, sizeof solid);
+    open_up();
+}
+
+static void shift(float *p, int right, int down, float fresh) {
+    int x, y, up = down < 0;
+    for (y = 0; y < H; y++) {
+        int to = up ? H - 1 - y : y, from = to + down;
+        float *row = p + at(0, to);
+        if (from >= 0 && from < H) memmove(right > 0 ? row : row - right, p + at(right > 0 ? right : 0, from),
+                                           (W - (right > 0 ? right : -right)) * sizeof *p);
+        for (x = 0; x < W; x++) if (from < 0 || from >= H || x + right < 0 || x + right >= W) row[x] = fresh;
+    }
+}
+
+void flow_move(int right, int down) {
+    if (!right && !down) return;
+    if (right >= W || -right >= W || down >= H || -down >= H) {
+        flow_start(W, H, windX, windY);
+        return;
+    }
+    shift(airX, right, down, windX);
+    shift(airY, right, down, windY);
+    shift(smoke, right, down, 0);
+    shift(pressure, right, down, 0);
+}
+
+void flow_walls(const unsigned char *now) {
+    int y, other_walls = 0;
+    for (y = 0; y < H; y++, now += W) {
+        if (!memcmp(solid + at(0, y), now, W)) continue;
+        memcpy(solid + at(0, y), now, W);
+        other_walls = 1;
+    }
+    if (other_walls) open_up();
 }
 
 const float *flow_cells(void) { return cells; }
@@ -37,25 +112,74 @@ static float between(const float *p, float u, float v) {
     return top + v * (bottom - top);
 }
 
+/* Close to a wall the way back is walked, and ends in front of it. From a cell that is
+ * only reached around a corner nothing comes. */
+static float between_walls(const float *p, int from, float u, float v) {
+    float a = (1 - u) * (1 - v), b = u * (1 - v), c = (1 - u) * v, d = u * v;
+    if (solid[from] && solid[from + ROW + 1]) {
+        if (b > c) c = 0;
+        else b = 0;
+    } else if (solid[from + 1] && solid[from + ROW]) {
+        if (a > d) d = 0;
+        else a = 0;
+    }
+    return a * p[from] + b * p[from + 1] + c * p[from + ROW] + d * p[from + ROW + 1];
+}
+
+static void walk(int x, int y, float *u, float *v) {
+    float dx = *u - x, dy = *v - y, m = fmaxf(fabsf(dx), fabsf(dy));
+    int n = (int)(m * 2) + 1, i;
+    dx /= n;
+    dy /= n;
+    *u = x;
+    *v = y;
+    for (i = 0; i < n; i++) {
+        float a = *u + dx, b = *v + dy;
+        int now = at((int)(*u + 0.5f), (int)(*v + 0.5f));
+        if (!(a >= 0 && b >= 0 && a < W - 1 && b < H - 1)) {
+            *u = a;
+            *v = b;
+            return;
+        }
+        if (solid[now + (int)(a + 0.5f) - (int)(*u + 0.5f)]) a = *u;     /* along the wall */
+        if (solid[at((int)(a + 0.5f), (int)(b + 0.5f))]) b = *v;
+        *u = a;
+        *v = b;
+    }
+}
+
 /* Trace the moving air back to its source. Fractional positions matter
  * even for a very slow drift. */
 static void advect(const FlowStep *s) {
     int x, y;
-    memset(nextX, 0, sizeof nextX);
-    memset(nextY, 0, sizeof nextY);
-    memset(nextSmoke, 0, sizeof nextSmoke);
-    /* The outer cells are beyond the visible area, and swallow what gets there. */
+    /* The outer cells are beyond the visible area: there is only wind, and they swallow
+     * the smoke that gets there. */
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+        nextX[at(x, y)] = s->windX;
+        nextY[at(x, y)] = s->windY;
+        nextSmoke[at(x, y)] = 0;
+    }
     for (y = 2; y < H - 2; y++) for (x = 2; x < W - 2; x++) {
         int i = at(x, y), from, l, t;
         float u = x + s->shiftX - airX[i], v = y + s->shiftY - airY[i];
+        if (near[i]) {
+            if (solid[i]) continue;
+            walk(x, y, &u, &v);
+        }
         if (!(u >= 0 && v >= 0 && u < W - 1 && v < H - 1)) continue;
         l = (int)u;
         t = (int)v;
         u -= l;
         v -= t;
         from = at(l, t);
-        nextX[i] = between(airX + from, u, v) * 0.99f;
-        nextY[i] = between(airY + from, u, v) * 0.99f;
+        if (near[i]) {
+            nextX[i] = s->windX + (between_walls(airX, from, u, v) - windX) * 0.99f;
+            nextY[i] = s->windY + (between_walls(airY, from, u, v) - windY) * 0.99f;
+            nextSmoke[i] = between_walls(smoke, from, u, v) * s->keep;
+            continue;
+        }
+        nextX[i] = s->windX + (between(airX + from, u, v) - windX) * 0.99f;
+        nextY[i] = s->windY + (between(airY + from, u, v) - windY) * 0.99f;
         nextSmoke[i] = between(smoke + from, u, v) * s->keep;
     }
 }
@@ -70,6 +194,7 @@ static void push(const FlowPush *p) {
         w = w * w * w;
         nextX[i] += p->dx * w;
         nextY[i] += p->dy * w;
+        source[i] += p->burst * w;
         nextSmoke[i] += (1.0f - nextSmoke[i]) * w * p->smoke;
     }
 }
@@ -96,22 +221,34 @@ static void curl(float strength) {
 
 /* Solve for pressure, then remove the part of the flow that compresses the smoke.
  * Paired backward and forward differences on the same grid. Outside there is none. */
-static void project(int passes) {
+static void project(int passes, float hold) {
     int x, y;
     for (y = 0; y < H; y++) {
-        const float *u = nextX + at(0, y), *v = nextY + at(0, y);
-        float *d = squeeze + at(0, y), *p = pressure + at(0, y);
+        const float *a = openX + at(0, y), *b = openY + at(0, y), *in = hollow + at(0, y);
+        float *u = nextX + at(0, y), *v = nextY + at(0, y), *s = nextSmoke + at(0, y);
         for (x = 0; x < W; x++) {
-            d[x] = u[x] - u[x - 1] + v[x] - v[x - ROW];
-            p[x] = REAL(p[x] * 0.8f);
+            u[x] = WITHIN(u[x]) * a[x];
+            v[x] = WITHIN(v[x]) * b[x];
+            s[x] *= in[x];
+        }
+    }
+    for (y = 0; y < H; y++) {
+        const float *u = nextX + at(0, y), *v = nextY + at(0, y);
+        float *d = squeeze + at(0, y), *p = pressure + at(0, y), *more = source + at(0, y);
+        for (x = 0; x < W; x++) {
+            d[x] = u[x] - u[x - 1] + v[x] - v[x - ROW] - more[x];
+            more[x] = 0;
+            p[x] = REAL(p[x] * hold);
         }
     }
     while (passes-- > 0) {
         float *swap = pressure;
         for (y = 0; y < H; y++) {
-            const float *p = pressure + at(0, y), *d = squeeze + at(0, y);
+            const float *p = pressure + at(0, y), *d = squeeze + at(0, y), *part = share + at(0, y);
+            const float *a = openX + at(0, y), *b = openY + at(0, y);
             float *q = other + at(0, y);
-            for (x = 0; x < W; x++) q[x] = (p[x - 1] + p[x + 1] + p[x - ROW] + p[x + ROW] - d[x]) * 0.25f;
+            for (x = 0; x < W; x++)
+                q[x] = (p[x - 1] * a[x - 1] + p[x + 1] * a[x] + p[x - ROW] * b[x - ROW] + p[x + ROW] * b[x] - d[x]) * part[x];
         }
         pressure = other;
         other = swap;
@@ -119,9 +256,10 @@ static void project(int passes) {
     for (y = 0; y < H; y++) {
         int i = at(0, y);
         const float *p = pressure + i, *u = nextX + i, *v = nextY + i, *s = nextSmoke + i, *c = curls + i;
+        const float *ox = openX + i, *oy = openY + i, *in = hollow + i;
         float *newX = airX + i, *newY = airY + i, *newSmoke = smoke + i, *out = cells + y * W * 4;
         for (x = 0; x < W; x++) {
-            float a = u[x] - (p[x + 1] - p[x]), b = v[x] - (p[x + ROW] - p[x]);
+            float a = u[x] - (p[x + 1] - p[x]) * ox[x], b = v[x] - (p[x + ROW] - p[x]) * oy[x];
             newX[x] = REAL(a);
             newY[x] = REAL(b);
             newSmoke[x] = REAL(s[x]);
@@ -129,7 +267,7 @@ static void project(int passes) {
         for (x = 0; x < W; x++, out += 4) {
             out[0] = newX[x];
             out[1] = newY[x];
-            out[2] = newSmoke[x];
+            out[2] = newSmoke[x] + in[x] - 1;
             out[3] = c[x];
         }
     }
@@ -140,5 +278,7 @@ void flow_step(const FlowStep *s) {
     advect(s);
     for (i = 0; i < s->count; i++) push(&s->push[i]);
     curl(s->curl);
-    project(s->passes);
+    project(s->passes, s->hold);
+    windX = s->windX;
+    windY = s->windY;
 }

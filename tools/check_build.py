@@ -28,8 +28,10 @@ import crash_names
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FORMATS = 'mods/own-files/tests/formats_test.c'
 FILES = 'port/tests/files_test.c'
+WIND = 'mods/vapour/tests/wind_test.c'
 TESTS = {'port/tests/pad_taps_test.c': 'port/include', FILES: 'port/include', 'mods/better-enemies/tests/turning_test.c': 'mods/better-enemies/include',
-         'port/tests/log_file_test.c': 'port/include', 'mods/vapour/tests/flow_test.c': 'mods/vapour/pc', FORMATS: 'mods/own-files/include mods/evil-engine/include'}
+         'port/tests/log_file_test.c': 'port/include', 'mods/vapour/tests/flow_test.c': 'mods/vapour/pc',
+         WIND: 'mods/vapour/pc port/include', FORMATS: 'mods/own-files/include mods/evil-engine/include'}
 SYSTEM = {'libc.so.6', 'libm.so.6', 'libdl.so.2', 'libpthread.so.0', 'librt.so.1', 'ld-linux.so.2'}
 FINDS = ['libX11.so', 'libwayland-client.so', 'libasound.so', 'libpulse', 'libudev.so']
 
@@ -150,6 +152,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for test, include in TESTS.items():
             strict = ['-g', '-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all'] if test in (FORMATS, FILES) else []
+            if test == WIND:                # as in the game, see its build.cmake: where a grain is depends on how it is rounded
+                strict = ['-O2', '-msse2', '-mfpmath=sse']
             subprocess.run([os.environ.get('CC', 'gcc'), *strict, *(f'-I{ROOT}/{i}' for i in include.split()), f'{ROOT}/{test}', '-o', f'{tmp}/t', '-lm'], check=True)
             if run_test(f'{tmp}/t', files_for_formats(tmp) if test == FORMATS else [], f'{tmp}/said'):
                 bad.append(test)
