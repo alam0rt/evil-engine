@@ -19,6 +19,9 @@ and Skullmonkey Gate. `menu = 0` in the settings brings the original title page 
   comes next in the original, and Change Map. Next Part is where the exit he took leads; after a level's
   last part or its bonus room it is Next Level, and after Evil Engine 9 there is nothing. The way to a
   bonus room leads into it without that page.
+  A level's film and the picture with its name are shown before its first part, when it is started from the menu
+  or reached from the level before. Before other parts, at Play Again and at F5 (`replays`) there is only the
+  short loading picture. `tools/check_custom.py` looks at that.
 - **Hall of Records** (`mods/records`) has the best of each part and kind of game, and finished whole
   games. Left and right choose the kind.
 

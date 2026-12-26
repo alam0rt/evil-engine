@@ -4,6 +4,9 @@ HEADERS = ['title.h']
 PATCHES = [
     ('gamestate.cc', 'u8 GameState::StartLevel(u8 stage) {\n    StopAllSPUVoices();\n    StopCDStreaming();',
      'u8 GameState::StartLevel(u8 stage) {\n    stage = port_title_start(stage);\n    StopAllSPUVoices();\n    port_title_stop_song();', 1),
+    # Before a stage that has no film or picture of its own.
+    ('gamestate.cc', 'if (stage < 98 || (stage == 99 && this->level.NextKind() == 6)) ShowLoadingPicture();',
+     'if (stage < 98 || (stage == 99 && this->level.NextKind() == 6) || port_title_short()) ShowLoadingPicture();', 1),
     ('gamestate.cc', '        level.LoadLevel(buffer);', '        stage = port_title_find(stage);\n        level.LoadLevel(buffer);', 1),
     ('gamestate.cc', 'StartCDAudioForLevel(level.Level(), level.Stage());', 'port_title_song(level.Level(), level.Stage());', 1),
     ('gamestate.cc', 'StartCDAudioForLevel(this->level.Level(), this->level.Stage());',

@@ -102,5 +102,5 @@ extern "C" void replay_stepped() { if (g_pGameState->player) replay_done(Sums); 
 
 extern "C" void replay_go(int level, int stage) {
     evil_gave_up();
-    port_title_after(level, stage, 0);
+    port_title_after(level, stage, TITLE_RUN);
 }

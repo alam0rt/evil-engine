@@ -1002,8 +1002,8 @@ static int hold(unsigned pressed) {
         s_part = s_endPart;
         s_browse = s_endLevel << 8 | s_part;
         port_title_after(0, 0, 0);
-    } else if (s_after == AGAIN) port_title_after(s_endLevel, s_endPart, 1);
-    else port_title_after(s_nextLevel, s_nextPart, 0);
+    } else if (s_after == AGAIN) port_title_after(s_endLevel, s_endPart, TITLE_AGAIN);
+    else port_title_after(s_nextLevel, s_nextPart, TITLE_ON);
     return 0;
 }
 

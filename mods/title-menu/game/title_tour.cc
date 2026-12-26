@@ -27,6 +27,7 @@ int g_titleTouring, g_titlePaused;
 static s16 songLevel = -1, songStage;       /* what is being played; -1: not by the menu */
 static u8 movingOn;                         /* to the next scene */
 static u8 pageWanted, partWanted;           /* the original's page, or the part of a level */
+static u8 shortPicture;
 static s8 dirX, dirY;
 static s16 middleX, middleY;
 
@@ -208,6 +209,21 @@ extern "C" void *port_title_make_player(void *state) {
     return e;
 }
 
+/* To a part of a level. Its film and the picture with its name come once, before the first part;
+ * a map that is not on the disc has neither. */
+static void SeekPart(s32 level, s32 part, u8 begins) {
+    GameState *g = g_pGameState;
+    begins = begins && part == 1;
+    g->level.SeekLevel(level, begins, begins);
+    partWanted = part;
+    shortPicture = g->level.NextKind() == STEP_LEVEL;
+}
+extern "C" int port_title_short() {
+    u8 is = shortPicture;
+    shortPicture = 0;
+    return is;
+}
+
 /* What was chosen. The game starts the next level at the end of this step. */
 static void Do(int what, int a, int b) {
     GameState *g = g_pGameState;
@@ -233,8 +249,7 @@ static void Do(int what, int a, int b) {
     case TITLE_LEVEL:
         p->Reset();
         port_saves_start(-1);
-        g->level.SeekLevel(a, 1, 1);
-        partWanted = b;
+        SeekPart(a, b, 1);
         break;
     case TITLE_PASSWORD:
         p->Reset();
@@ -263,21 +278,21 @@ extern "C" void port_title_custom_death() {
 }
 
 /* A stage of a custom game is finished: not on in the running order, but as was chosen. */
-extern "C" void port_title_after(int level, int part, int fresh) {
+extern "C" void port_title_after(int level, int part, int how) {
     GameState *g = g_pGameState;
     g->nextLevel = 99;
-    movingOn = 0;
+    movingOn = shortPicture = 0;
     if (!part) {
         g->level.SeekLevel(0, 0, 0);
         return;
     }
-    if (fresh) {
+    if (how == TITLE_AGAIN) {
         g_pPlayerState->Reset();
         evil_play_next(EVIL_PLAY_CUSTOM, 0);
         port_saves_start(-1);
     }
-    g->level.SeekLevel(level, 1, 1);
-    partWanted = part;
+    if (g->level.Level() == level) g->nextLevel = part;     /* it is loaded: as from one part to the next */
+    else SeekPart(level, part, how == TITLE_ON);
 }
 
 /* An exit leads to a part of the same level; 99 is on in the disc's order, 98 leaves out a level. */
