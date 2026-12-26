@@ -5,7 +5,7 @@
 
 Turns it on in levels of different kinds, in both styles, and without any light: each picture has to be the same as
 without it. With light each has to be another one, or it was not there. Grains have to be there, and
-the same each time. And in Soar Head, which hides its strips of clouds,
+the same each time, and the game itself has to be the same in every byte with and without all this. And in Soar Head, which hides its strips of clouds,
 the pictures without light have to differ, or this check would not notice. SKULLMONKEYS_BLB names the game's data.
 """
 import argparse
@@ -14,6 +14,8 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+
+import check_phantoms
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOAR = (18, 1)
@@ -76,16 +78,66 @@ def check(port, out, place):
     return place, bad
 
 
+def next_step(pipe):
+    head = pipe.read(12)
+    return pipe.read(int.from_bytes(head[8:12], 'little')) if head else b''
+
+
+def not_links(a, b, hides):
+    """Where the console's memory differs, but for the links of the two drawing lists to what is drawn here, which is not in
+    it. They also stay behind in the lists of a stage that was left, each time. Where clouds are hidden a list leaves them out."""
+    if a == b:
+        return []
+    words = [i for at in range(0, len(a), 4096) if a[at:at + 4096] != b[at:at + 4096] for i in range(at, at + 4096, 4) if a[i:i + 4] != b[i:i + 4]]
+    links = [i for i in words if a[i + 3] == 0x80 and (hides or b[i + 3] not in (0, 0x80))]
+    return [i for i in words if i not in links] if len(links) <= (4 if hides else 16) else words
+
+
+def same_game(port, out, place):
+    """Wind, mist and grains are for the eye: the game's memory, with its chance, is the same in every byte and step."""
+    names, runs, logs, bad = ('0', '1'), [], [], ''
+    for number in names:
+        os.mkfifo(f'{out}/{number}')
+        env = {k: v for k, v in os.environ.items() if not k.startswith('PORT_')}
+        env.update(HOME=out, XDG_DATA_HOME=out, SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', PORT_FAST='1', PORT_CONFIG=f'{out}/none.ini',
+                   PORT_LEVEL=str(place[0]), PORT_STAGE=str(place[1]), PORT_AUTOINPUT=INPUT + ',400-900:2000,450-470:40,600-620:40',
+                   PORT_MAX_FRAMES='1000', PORT_TRACE_FIFO=f'{out}/{number}', PORT_TRACE_REGION='full', PORT_TRACE_RAW='1',
+                   PORT_VAPOUR=number, PORT_VAPOUR_EVERYWHERE='1', PORT_VAPOUR_TRY='panel=0,wind=40,swirl=40')
+        logs.append(open(f'{out}/log{number}', 'w'))
+        runs.append(subprocess.Popen(['timeout', '200', port], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=logs[-1], stderr=logs[-1],
+                                     preexec_fn=check_phantoms.fixed_places))
+    with open(f'{out}/0', 'rb') as f, open(f'{out}/1', 'rb') as g:
+        for step in range(1000):
+            a, b = next_step(f), next_step(g)
+            if not a or len(a) != len(b):
+                bad = '' if step > 900 and not a and not b else f'it ended in step {step}'
+                break
+            if where := not_links(a, b, place == SOAR):
+                bad = f'memory differs in step {step} at {0x80000000 + where[0]:x} and {len(where) - 1} more'
+                break
+    for r in runs:
+        if bad:
+            r.kill()
+        r.wait()
+    for log in logs:
+        log.close()
+    return place, bad
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('port', type=os.path.abspath)
     ap.add_argument('--jobs', type=int, default=3)
     ap.add_argument('--out')
+    ap.add_argument('--only-game', action='store_true', help='only whether the game itself is the same')
     args = ap.parse_args()
     failed = 0
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(args.jobs) as pool:
-        for place, bad in pool.map(lambda p: check(args.port, os.path.abspath(args.out or tmp), p), PLACES):
+        for place, bad in pool.map(lambda p: check(args.port, os.path.abspath(args.out or tmp), p), [] if args.only_game else PLACES):
             print(f'level {place[0]}, stage {place[1]}: ' + ('; '.join(bad) or 'ok'), flush=True)
+            failed |= bool(bad)
+        for place, bad in pool.map(lambda p: same_game(args.port, tempfile.mkdtemp(dir=tmp), p), PLACES):
+            print(f'level {place[0]}, stage {place[1]}, the game itself: {bad or "ok"}', flush=True)
             failed |= bool(bad)
     sys.exit(failed)
 

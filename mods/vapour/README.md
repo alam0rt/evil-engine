@@ -109,4 +109,5 @@ and `light`. Good levels to try: `PORT_LEVEL=6` (ledges, a pillar and gaps) and 
 - `tests/flow_test.c`, with `make test`: the solver stays within bounds, nothing comes in on the other side, and
   the same start gives the same air.
 - `tests/wind_test.c`: eddies behind a pillar, more wind in a gap, nothing through walls, no grain in one, heaps lie still.
-- `tools/check_vapour.py PORT`, with `make check-game`: in eight stages no layer goes missing, in both styles, and grains are the same each time.
+- `tools/check_vapour.py PORT`, with `make check-game`: in eight stages no layer goes missing, in both styles, and grains are the same each time. The game's memory
+  is the same in every byte with and without all this, but for the links to what is drawn (`--only-game`).
