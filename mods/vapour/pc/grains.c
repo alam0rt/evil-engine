@@ -225,7 +225,7 @@ void grains_step(const GrainAir *now, int which, int count) {
     h = air->b - air->t;
     for (i = 0; i < have; i++) {
         Grain *g = &grains[i];
-        int in, lay = g->lies ? LIES : FLIES;
+        int in, lay = g->lies || may_lie() ? LIES : FLIES;
         if (g->lies) lie(g);
         else fly(g);
         if (kind->life && ++g->age > kind->life) {
