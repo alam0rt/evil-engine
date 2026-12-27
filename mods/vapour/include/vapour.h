@@ -141,7 +141,18 @@ typedef struct VapourLake {
     unsigned char thick;                    /* 1 = the mist is high, and curls */
     unsigned short hide;                    /* layers it takes the place of, a bit for each */
 } VapourLake;
-enum { ALSO_MIST = 1, ALSO_WATER, ALSO_POOL };   /* a pool: its mirror image is painted */
+enum { ALSO_MIST = 1, ALSO_WATER, ALSO_POOL,     /* a pool: its mirror image is painted */
+       ALSO_WOODS };                             /* no water: mist between the rows of trees, each strip before its layer */
+enum { NO_STRIP = 255 };
+/* A wood: the lifts, which are a layer of its own, and rain, before two of its layers. 0 = none.
+ * The layers they take the place of are in `hide` of its VapourLake. */
+typedef struct VapourWoods {
+    unsigned char level, stage, lifts, rainFar, rainNear;
+    unsigned char r, g, b;                  /* the lifts */
+} VapourWoods;
+enum { LIFTS = 8 };
+void vapour_lifts(const VapourWoods *w, const short *x, int count, int camX, int camY, unsigned time, void *ot, int buffer);
+void vapour_rain(int near, int camX, unsigned time, void *ot, int buffer);
 /* Falls painted in layer 0: they run. `at` as above, their first line, and the colour of light in them. */
 typedef struct VapourFalls { unsigned char level, stage, at, top, r, g, b; } VapourFalls;
 /* Strips that the level leaves where they are when the camera moves. They go with it now, by so many
@@ -164,7 +175,7 @@ int  vapour_also_wanted(void);
 int  vapour_gusts_wanted(void);              /* in Worm Graveyard; Ynt Eggs always has them */
 void vapour_falls(const VapourFalls *f, int x, int down, unsigned time, void *ot, int buffer);
 void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, int buffer);
-void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int camX, unsigned time, void *ot, int buffer);
+void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int side, int camX, unsigned time, void *ot, int buffer);
 
 enum { STEAMS = 7 };
 typedef struct VapourSteam {                /* where they are now                   */

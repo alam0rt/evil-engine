@@ -85,20 +85,31 @@ extern void AddPrim(void *ot, void *p);
     "  float there = smoothstep(grown, grown - 0.25, n) * smoothstep(let - 0.25, let, n) * smoothstep(1.0, 0.62, n) * smoothstep(-thin * 1.4, 0.0, up);\n" \
     "  return vec2((0.25 + 0.95 * puff) * (0.95 + 0.55 * clamp(-d / wide, -1.0, 1.0) + 0.30 * cos(a)), clamp(0.42 * exp(-d3 * d3) + strands, 0.0, 1.0) * there);\n" \
     "}\n"
-#define STRIPS(strip) \
+/* woods = 1: a wood at night. Each strip is the mist between two rows of trees: a bank on the ground, and three rolls above it. */
+#define STRIPS(strip, woods) \
     "#version 120\n" \
     "uniform vec4 uLight;\n" \
     "uniform sampler2D uFlow;\n" \
-    "const float STRIP = " strip ";\n" \
+    "const float STRIP = " strip ", WOODS = " woods ", CLEAR = 1.0 - 0.62 * WOODS;\n" \
     AIR_NOISE ROLL WHIRL \
     "void main() {\n" \
     "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125)).xy;\n" \
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, y = gl_TexCoord[0].y, cam = gl_TexCoord[0].x - sx, t = uLight.w;\n" \
     "  vec3 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875)).rgb;\n" \
     "  vec4 all = vec4(0.0);\n" \
+    "  if (WOODS > 0.5) {\n" \
+    "    float s = (STRIP + 0.5) / 4.0, size = 60.0 + 70.0 * s, x = sx + cam + air.x * (5.0 + 30.0 * s);\n" \
+    "    float top = 0.20 + 1.25 * cloud(vec2(x / size * 0.60, STRIP * 7.0 + t * 0.05)) + 0.60 * cloud(vec2(x / size * 1.9, STRIP * 3.0 - t * 0.08));\n" \
+    "    vec2 q = vec2(x, y * 1.5) / size, curl = vec2(cloud(q * 1.4 + vec2(0.0, t * 0.08)), cloud(q * 1.4 + vec2(5.2, -t * 0.06))) - 0.5;\n" \
+    "    float up = -y / (size * top) + 0.35 * curl.y, puff = 0.6 * cloud(q * 1.6 + 1.2 * curl) + 0.4 * cloud(q * 3.9 + 1.2 * curl);\n" \
+    "    float lies = 1.0 - smoothstep(-0.2, 1.0, up);\n" \
+    "    all = vec4(shade + uLight.rgb * (0.15 + 0.85 * puff) * smoothstep(-0.8, 0.8, up), 1.0) * lies * (0.55 + 0.45 * puff) * 0.62;\n" \
+    "  }\n" \
     "  for (int i = 0; i < 3; i++) {\n" \
     "    float s = (STRIP + (float(i) + 0.5) / 3.0) / 4.0;\n"               /* 0 = far, 1 = near */ \
     "    float base = 94.0 + 138.0 * pow(s, 1.32), near = 0.02 + 0.48 * pow(s, 1.5);\n" \
+    "    if (WOODS > 0.5) { base = -(72.0 - 24.0 * float(i)) * (0.7 + 0.6 * s); near = 1.0; }\n" \
+    "    float high = mix(base * 1.12, 235.0, WOODS);\n" \
     "    vec2 caught = vec2(0.0), up_ = vec2(0.0);\n" \
     "    for (int j = 0; j < 4; j++) {\n" \
     "      vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375));\n" \
@@ -106,11 +117,11 @@ extern void AddPrim(void *ot, void *p);
     "      vec4 d = texture2D(uFlow, vec2((float(j) + 4.5) / 32.0, 0.375));\n" \
     "      float dx = sx - c.y, w = 12.0 + 19.0 * s, from = (dx - w * 5.0) / (w * 4.0), gap = (dx + w * 1.5) / (w * 3.2);\n" \
     "      caught = d.y * vec2(exp(-from * from), 0.95 * exp(-gap * gap));\n"     /* it feeds on the right side, and leaves a gap on the left */ \
-    "      up_ = whirl(dx, base - y, base * 1.12, w, (4.3 + 6.2 * s), float(j), c.w, t, c.z, d.x);\n" \
+    "      up_ = whirl(dx, base - y, high, w, (4.3 + 6.2 * s), float(j), c.w, t, c.z, d.x);\n" \
     "    }\n" \
     "    vec2 one = roll(sx + cam * near, base - y, 4.3 + 6.2 * s, 150.0 + 260.0 * s, s * 12.0 + 1.0, t, air.x * (5.0 + 30.0 * s), air.y, caught);\n" \
-    "    all = mix(all, vec4(shade + uLight.rgb * (1.0 - exp(-1.5 * (0.60 + 0.70 * s) * one.x)), 1.0), one.y * (0.62 + 0.30 * s));\n" \
-    "    all = mix(all, vec4(shade + uLight.rgb * (1.0 - exp(-1.5 * (0.95 + 0.55 * s) * up_.x)), 1.0), up_.y * (0.66 + 0.24 * s));\n" \
+    "    all = mix(all, vec4(shade + uLight.rgb * (1.0 - exp(-1.5 * (0.60 + 0.70 * s) * one.x)), 1.0), one.y * (0.62 + 0.30 * s) * CLEAR);\n" \
+    "    all = mix(all, vec4(shade + uLight.rgb * (1.0 - exp(-1.5 * (0.95 + 0.55 * s) * up_.x)), 1.0), up_.y * (0.66 + 0.24 * s) * (1.0 - 0.25 * WOODS));\n" \
     "  }\n" \
     "  gl_FragColor = all;\n" \
     "}\n"
@@ -136,10 +147,11 @@ static const float LASTS = 12.5f;
 static float part(float x) { return x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x); }
 static float how_near(int roll) { return (roll + 0.5f) / ROLLS; }
 
-static void catch_some(float before, float t, float gone, int camX) {
+static float nears[LAKE_STRIPS];           /* how fast each strip goes with the camera, in a wood */
+static void catch_some(float before, float t, float gone, int camX, int most) {
     static const unsigned char many[8] = { 0, 2, 0, 1, 2, 0, 3, 1 };       /* as strong as the gusts in air.c */
     int turn = (int)(t / 10), i, j, k;
-    for (i = 0; i < many[turn & 7]; i++) {
+    for (i = 0; i < many[turn & 7] && i < most; i++) {
         float at = turn * 10 + 1.2f + 1.7f * i;
         static const float place[3] = { 30, 160, -120 };                /* so that they do not cross */
         unsigned any = (turn * 7 + i + 1) * 2654435761u;
@@ -170,7 +182,7 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
     for (i = 0; i < 3; i++) row[3 * ACROSS * 4 + i] = lake->deep[i] / 255.0f;
     all = 0.45f * t - air_drift(time);
     if (time < last || time - last > 50) for (i = 0; i < SQUALLS; i++) squalls[i].from = -1000;
-    else catch_some(last * 0.02f, t, all, camX);
+    else catch_some(last * 0.02f, t, all, camX, lake->also ? 1 : 3);
     last = time;
     for (i = 0; i < ACROSS; i++) {
         float x = (i + 0.5f) * 32 - 512 + 160, gone = all, gust = (-air_wind(t, x) - 0.32f) / 0.5f;
@@ -184,7 +196,7 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
         c[0] = -1;
         if (age > LASTS) continue;
         c[0] = s->roll;
-        c[1] = s->x + (s->camX - camX) * (0.02f + 0.48f * powf(near, 1.5f)) - (all - s->gone) * (5 + 30 * near);
+        c[1] = s->x + (s->camX - camX) * (lake->also ? nears[s->roll / 3] : 0.02f + 0.48f * powf(near, 1.5f)) - (all - s->gone) * (5 + 30 * near);
         c[2] = 1.25f * part(age / 5.0f);
         c[3] = s->seed;
         c[SQUALLS * 4] = age < 7 ? -0.3f : -0.3f + 1.6f * part((age - 7) / 5.5f);
@@ -198,26 +210,32 @@ int vapour_also_wanted(void) { return wanted(4, lake_also); }
 int vapour_fog_wanted(int level) { return level == 20 ? wanted(16, castle_fog) : vapour_also_wanted(); }
 int vapour_gusts_wanted(void) { return wanted(8, 0); }
 
-void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int camX, unsigned time, void *ot, int buffer) {
+void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int side, int camX, unsigned time, void *ot, int buffer) {
     static LightProgram shaders[2][LAKE_STRIPS] = {
         { { .fragment = SHADER("0.0", "0.0") }, { .fragment = SHADER("1.0", "0.0") },
           { .fragment = SHADER("2.0", "0.0") }, { .fragment = SHADER("3.0", "0.0") } },
         { { .fragment = SHADER("0.0", "1.0") }, { .fragment = SHADER("1.0", "1.0") },
           { .fragment = SHADER("2.0", "1.0") }, { .fragment = SHADER("3.0", "1.0") } } };
-    static LightProgram clouds[LAKE_STRIPS] = {
-        { .fragment = STRIPS("0.0") }, { .fragment = STRIPS("1.0") }, { .fragment = STRIPS("2.0") }, { .fragment = STRIPS("3.0") } };
+    static LightProgram clouds[2][LAKE_STRIPS] = {
+        { { .fragment = STRIPS("0.0", "0.0") }, { .fragment = STRIPS("1.0", "0.0") },
+          { .fragment = STRIPS("2.0", "0.0") }, { .fragment = STRIPS("3.0", "0.0") } },
+        { { .fragment = STRIPS("0.0", "1.0") }, { .fragment = STRIPS("1.0", "1.0") },
+          { .fragment = STRIPS("2.0", "1.0") }, { .fragment = STRIPS("3.0", "1.0") } } };
+    int woods = lake->also == ALSO_WOODS, covers = woods || !lake->also;
     static LightPacket packets[2][LAKE_STRIPS];
     static float still[4 * 4 * 4];
     static SurfaceTable air = { .bend = still, .w = 4, .h = 4 };
     LightPacket *p = &packets[buffer][strip];
     SetLightField(p);
     p->soft = 1;
-    p->shader = lake->also ? &shaders[lake->thick][strip] : &clouds[strip];
-    p->flow = lake->also ? &air : breeze(lake, time, camX);
-    p->covers = !lake->also;
+    nears[strip] = side / 65536.0f;
+    p->shader = covers ? &clouds[woods][strip] : &shaders[lake->thick][strip];
+    p->flow = covers ? breeze(lake, time, camX) : &air;
+    p->covers = covers;
     p->cell = 1024.0f / p->flow->w;          /* so that .z goes over 1024 pixels */
     p->offX = p->offY = -0.5f;
-    p->x = camX;
+    p->x = woods ? camX * nears[strip] : camX;
+    p->level = woods ? nears[strip] : 0;
     p->y = -lake->down - down;
     p->down = sinks / 65536.0f;
     p->time = time * 0.02f;

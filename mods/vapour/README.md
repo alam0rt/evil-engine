@@ -175,6 +175,10 @@ squall: it catches one to three of the twelve, which bend up out of their beds a
 are gone after 12 seconds. As each bit of them has gone with the wind since it rose, a gust goes up in them as a bend. `PORT_LAKE` 8 tries the same on the smoke of Worm Graveyard. For tests:
 `PORT_LAKE=n`, 1 Ynt Eggs, 4 the levels below, 16 the Castle; add them up.
 
+Ynt Weeds goes with `deep_places` too (`woods.c`, and the strips of `lake.c` with `WOODS`): mist between each two rows of trees,
+out of which a squall takes a wisp now and then; in part 2 rain in five depths, which slants with the gusts. The blue columns are
+lifts, so what is drawn for them stands on the same tiles and is as easy to see.
+
 `deep_places` (off by default) does the like for other levels: the ribbons of smoke in Worm Graveyard, mist between the
 clouds of Monk Rushmore (parts 1, 2, 3, 6), whose strips now move with the camera, the nearer the more, and a surface
 for the sludge of the hot dog factory (parts 1, 3, 4), with a smog on it. What runs out of
