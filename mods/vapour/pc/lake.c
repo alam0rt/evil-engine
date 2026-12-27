@@ -76,7 +76,7 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int camX, unsigned
     LightPacket *p = &packets[buffer][strip];
     SetLightField(p);
     p->soft = 1;
-    p->shader = &shaders[lake->also == ALSO_WATER][strip];
+    p->shader = &shaders[lake->thick][strip];
     p->flow = &air;
     p->cell = 1024.0f / air.w;          /* so that .z goes over 1024 pixels */
     p->offX = p->offY = -0.5f;
@@ -243,7 +243,7 @@ static const char k_water[] =
     "  else from.y = clamp(from.y, lines.y - 1.0, lines.z);\n"
     "  vec2 uv = (from + uShown.xy) / uShown.zw;\n"
     "  vec3 seen = texture2D(uScene, vec2(uv.x, 1.0 - uv.y)).rgb;\n"
-    "  if (lines.w > 0.5) seen *= 1.7;\n"        /* sludge is oily, and what it mirrors is dark */
+    "  if (lines.w > 0.5) seen *= 1.7; else if (lines.w < -0.5) seen *= 1.45;\n"        /* sludge is oily, and what it mirrors is dark */
     "  vec3 sky = seen;\n"
     "  float into = 0.10 + 0.42 * depth + 0.42 * slope.y * (0.35 + 0.65 * depth) + 0.20 * (rough - 0.4) * depth;\n"
     "  vec3 colour = mix(sky, deep.rgb, clamp(into, 0.0, 0.88) * in_);\n"
@@ -275,8 +275,8 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int
     }
     c[16][0] = lake->shore + down;
     c[16][1] = lake->line + down;
-    c[16][2] = lake->last;
-    c[16][3] = lake->also == ALSO_WATER;         /* 1 = nothing is painted there: mirror what is above */
+    c[16][2] = lake->last + down;
+    c[16][3] = lake->also == ALSO_WATER ? 1 : lake->also == ALSO_POOL ? -1 : 0;      /* 1 = nothing is painted there: mirror what is above */
     for (i = 0; i < 3; i++) c[17][i] = lake->deep[i] / 255.0f;
     table->bend = cells[buffer];
     table->w = CELLS;
@@ -289,7 +289,7 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int
     p->r = 4096;
     p->t = lake->line + down;
     if (p->t < -200) p->t = -200;
-    p->seen = lake->also == ALSO_WATER ? 1 : lake->line - 4;
+    p->seen = lake->also == ALSO_WATER ? 1 : lake->line + down - 4;
     p->b = 4096;
     p->cell = 1;
     p->x = camX;
@@ -359,6 +359,67 @@ void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, i
     p->r = w->r / 255.0f;
     p->g = w->g / 255.0f;
     p->b = w->b / 255.0f;
+    AddPrim(ot, p);
+}
+
+/* Water that falls: what is painted is drawn from a little higher up, in streaks that run down, and light runs in them.
+ * Only what is yellow is water there; the sky beside it is grey. Larger = slower, and these are very large. */
+static const char k_falls[] =
+    "#version 120\n"
+    "uniform sampler2D uScene, uFumes;\n"
+    "uniform vec4 uShown, uFrom;\n"
+    "float hash(vec2 p) {\n"
+    "  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));\n"
+    "  q += dot(q, q.yzx + 33.33);\n"
+    "  return fract((q.x+q.y)*q.z);\n"
+    "}\n"
+    "float cloud(vec2 p) {\n"
+    "  vec2 a = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n"
+    "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n"
+    "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n"
+    "}\n"
+    "vec3 scene(vec2 at) { vec2 uv = (at + uShown.xy) / uShown.zw; return texture2D(uScene, vec2(uv.x, 1.0 - uv.y)).rgb; }\n"
+    "void main() {\n"
+    "  vec2 at = gl_TexCoord[0].xy;\n"
+    "  vec4 light = texture2D(uFumes, vec2(0.5));\n"
+    "  vec3 here = scene(at);\n"
+    "  float yellow = smoothstep(0.10, 0.26, here.r - here.b), t = uFrom.z;\n"
+    "  float x = at.x + uFrom.x + 2000.0, y = at.y + uFrom.y;\n"
+    "  float lane = 1.0 + 0.35 * cloud(vec2(x * 0.045, 2.0));\n"           /* not all of it equally fast */
+    "  float fine = cloud(vec2(x * 0.30, y * 0.034 - t * 1.0 * lane)), wide = cloud(vec2(x * 0.075 + 7.0, y * 0.018 - t * 0.55 * lane));\n"
+    "  vec3 seen = scene(at + vec2(1.2 * (wide - 0.5), 5.0 * (fine - 0.5)) * yellow);\n"
+    "  float bright = 0.26 * smoothstep(0.50, 0.95, fine) + 0.75 * smoothstep(0.50, 0.90, wide), dark = 0.42 * smoothstep(0.50, 0.12, wide);\n"
+    "  gl_FragColor = vec4(mix(here, seen * (1.0 - dark) + light.rgb * bright * 0.55, yellow), 1.0);\n"
+    "}\n";
+
+void vapour_falls(const VapourFalls *f, int x, int down, unsigned time, void *ot, int buffer) {
+    static LightProgram shader = { .fragment = k_falls };
+    static HazePacket packets[2];
+    static float cells[2][4 * 4 * 4];
+    static SurfaceTable tables[2];
+    HazePacket *p = &packets[buffer];
+    SurfaceTable *table = &tables[buffer];
+    int i;
+    for (i = 0; i < 4 * 4 * 4; i += 4) {
+        cells[buffer][i] = f->r / 255.0f;
+        cells[buffer][i + 1] = f->g / 255.0f;
+        cells[buffer][i + 2] = f->b / 255.0f;
+    }
+    table->bend = cells[buffer];
+    table->w = table->h = 4;
+    table->changed = 1;
+    SetHaze(p);
+    p->shader = &shader;
+    p->fumes = table;
+    p->l = -4096;
+    p->r = 4096;
+    p->t = f->top + down;
+    p->b = 4096;
+    p->seen = p->t - 4;
+    p->cell = 256;
+    p->x = x;
+    p->y = -down;
+    p->time = time * 0.02f;
     AddPrim(ot, p);
 }
 

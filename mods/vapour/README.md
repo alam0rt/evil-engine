@@ -169,4 +169,6 @@ levels below; add them up.
 clouds of Monk Rushmore (parts 1, 2, 3, 6), whose strips now move with the camera, the nearer the more, and a surface
 for the sludge of the hot dog factory (parts 1, 3, 4), with a smog on it. What runs out of
 the pipes there takes the colour of the sludge. The speed and the colour of layers are settled when a part begins, so a
-change of this setting shows in full from the next part on.
+change of this setting shows in full from the next part on. In Monkey Shrines the pool behind the path gets waves (parts
+1, 2) and the painted falls run, with spray at their foot (3, 4). The backdrop of Worm Graveyard has no tiles where it is
+dark; behind them is its own darkest colour now, not black, so that the gaps do not show.
