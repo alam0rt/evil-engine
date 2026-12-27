@@ -6,6 +6,7 @@ extern "C" int vapour_lake_wanted() { return 0; }
 extern "C" void vapour_lake(const VapourLake *, int, int, int, unsigned, void *, int) { }
 extern "C" int vapour_water_wanted() { return 0; }
 extern "C" int vapour_also_wanted() { return 0; }
+extern "C" int vapour_gusts_wanted() { return 0; }
 extern "C" void vapour_falls(const VapourFalls *, int, int, unsigned, void *, int) { }
 extern "C" void vapour_sky(const VapourLake *, int, unsigned, void *, int) { }
 extern "C" void vapour_wisps(const VapourWisps *, int, int, unsigned, void *, int) { }

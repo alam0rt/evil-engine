@@ -162,7 +162,9 @@ columns as high as the screen, tendrils of steam rise from whirls on the water i
 
 `lake_water` (off by default) is the surface: waves in perspective that bend the mirror image in the still picture, rings
 from the whirls, rough and smooth patches, the light of the steam, and the deep, which is seen where the
-water is near or steep. Above it clouds hang so low that the far eggs reach into them (not in part 3, a cave). For tests: `PORT_LAKE=n`, 1 mist and steam, 2 water, 4 the
+water is near or steep. Above it clouds hang so low that the far eggs reach into them (not in part 3, a cave). Gusts go
+over the lake from left to right: tendrils lean one after another, and the water is rough below. `PORT_LAKE` 8 tries the
+same on the smoke of Worm Graveyard. For tests: `PORT_LAKE=n`, 1 mist and steam, 2 water, 4 the
 levels below; add them up.
 
 `deep_places` (off by default) does the like for other levels: the ribbons of smoke in Worm Graveyard, mist between the

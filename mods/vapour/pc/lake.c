@@ -63,6 +63,7 @@ static int wanted(int bit, int setting) {
 int vapour_lake_wanted(void) { return wanted(1, lake_on); }
 int vapour_water_wanted(void) { return wanted(2, lake_water); }
 int vapour_also_wanted(void) { return wanted(4, lake_also); }
+int vapour_gusts_wanted(void) { return wanted(8, 0); }
 
 void vapour_lake(const VapourLake *lake, int strip, int down, int camX, unsigned time, void *ot, int buffer) {
     static LightProgram shaders[2][LAKE_STRIPS] = {
@@ -106,13 +107,15 @@ static const char k_steam[] =
     "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n"
     "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n"
     "}\n"
+    /* wind: gusts that go over the lake from left to right, as fast as large things seem to go */
+    "float gust(float x, float t) { return smoothstep(0.30, 0.85, cloud(vec2(x * 0.0040 - t * 0.30, 0.5))); }\n"
     "void main() {\n"
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0 + 160.0, y = (gl_TexCoord[0].w - 0.5) * 1024.0 + 120.0;\n"
     "  float t = uLight.w, sum = 0.0;\n"
-    "  for (int i = 0; i < 6; i++) {\n"
+    "  for (int i = 0; i < 8; i++) {\n"
     "    vec4 c = texture2D(uFlow, vec2((float(i) + 0.5) / 8.0, 0.5));\n"
     "    float w = c.y, dx = sx - c.x, up = c.w - y;\n"
-    "    if (w < 1.0 || abs(dx) > w * 7.0 || up < -w) continue;\n"
+    "    if (w < 1.0 || dx < -w * 7.0 || dx > w * 7.0 + 130.0 || up < -w) continue;\n"
     "    float high = 110.0 + 5.0 * w, n = max(up, 0.0) / high;\n"
     /* the whirl on the water, seen from the side: flat */
     "    vec2 flat_ = vec2(dx / (w * 2.6), up / (w * 0.60));\n"
@@ -124,6 +127,7 @@ static const char k_steam[] =
     "    }\n"
     "    if (n < 1.0) {\n"
     "      float lean = high * pow(n, 1.35) * (0.17 * sin(n * 3.6 - t * 0.21 + c.z) + 0.34 * (cloud(vec2(n * 1.9 - t * 0.10, c.z)) - 0.5));\n"
+    "      lean += high * pow(n, 1.25) * (0.10 + 0.52 * gust(c.x + 60.0 * n, t));\n"      /* the top is pushed the most */
     "      float x = dx - lean;\n"
     "      vec2 p = vec2(x / w, (up - t * 5.0) / w);\n"                                       /* slowly up */
     "      vec2 curl = vec2(cloud(p * 0.9 + c.z), cloud(p * 0.9 + vec2(c.z, 7.7))) - 0.5;\n"
@@ -211,6 +215,8 @@ static const char k_water[] =
     "  float k = 6.2832 / length_;\n"
     "  return to * cos(dot(p, to) * k - speed * uFrom.z) * smoothstep(1.5, 5.0, length_ / fine);\n"
     "}\n"
+    /* wind: gusts that go over the lake from left to right, as fast as large things seem to go */
+    "float gust(float x, float t) { return smoothstep(0.30, 0.85, cloud(vec2(x * 0.0040 - t * 0.30, 0.5))); }\n"
     "void main() {\n"
     "  vec2 at = gl_TexCoord[0].xy;\n"
     "  vec4 lines = cell(16), deep = cell(17), light = cell(18);\n"
@@ -219,7 +225,7 @@ static const char k_water[] =
     "  vec2 p = place(at.x, at.y, near);\n"
     "  fine = abs(60.0 / near - 60.0 / nearness(at.y + 1.0));\n"                 /* so much of the lake in one line */
     "  float patches = cloud(p * vec2(0.0032, 0.0050) + vec2(t * 0.030, t * 0.018)) * 0.65 + cloud(p * vec2(0.0085, 0.0130) - vec2(t * 0.02, 0.0)) * 0.35;\n"
-    "  float rough = smoothstep(0.36, 0.68, patches);\n"                        /* where a breath of wind is on it */
+    "  float rough = clamp(smoothstep(0.36, 0.68, patches) + 0.55 * gust(at.x + (cloud(vec2(at.x * 0.01, at.y * 0.05)) - 0.5) * 90.0, t), 0.0, 1.3);\n"                        /* where a breath of wind is on it */
     "  vec2 swirl = 26.0 * vec2(cloud(p * 0.014), cloud(p * 0.014 + 5.2));\n"  /* so that they are not straight */
     "  vec2 slope = 0.20 * wave(p + swirl * 2.0, vec2(0.05, 1.00), 96.0, 0.30) + 0.18 * wave(p - swirl, vec2(-0.07, 1.00), 57.0, 0.40);\n"
     "  slope += (0.04 + 0.13 * rough) * (wave(p + swirl, vec2(0.06, 1.00), 25.0, 0.60) + wave(p - swirl, vec2(-0.08, 1.00), 16.0, 0.75)\n"
@@ -265,6 +271,10 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int
     memset(cells[buffer], 0, sizeof(cells[buffer]));
     for (i = 0; i < with->count; i++) for (j = 0; j < with->from[i].count && n < TENDRILS; j++, n++) {
         const VapourSteam *s = &with->from[i];
+        if (s->x[j] < -160 - 8 * s->wide) {     /* too far left to be in the water */
+            n--;
+            continue;
+        }
         c[n][0] = s->x[j];
         c[n][1] = s->wide;
         c[n][2] = s->seed[j] / 10.0f;
@@ -316,7 +326,7 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int
     "}\n" \
     "void main() {\n" \
     "  vec2 at = gl_TexCoord[0].xy + 40000.0;\n" \
-    "  float t = uLight.w, sum = texture2D(uFlow, vec2(0.5)).x * 0.0;\n" \
+    "  float t = uLight.w, sum = 0.0, wind = texture2D(uFlow, vec2(0.5)).x;\n" \
     "  float lane = (at.x + 0.62 * at.y) / ACROSS;\n"                         /* they rise to the right */ \
     "  for (int i = -1; i < 2; i++) {\n" \
     "    float id = floor(lane) + float(i), own = hash(vec2(id, 3.0));\n" \
@@ -327,9 +337,10 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int
     "    float x = (lane - id - 0.3 - 0.4 * own) * ACROSS - bow;\n" \
     "    float ends = smoothstep(0.0, 0.35, f) * smoothstep(1.0, 0.45, f);\n" \
     "    float wide = WIDE * (0.45 + 0.9 * ends * (0.5 + seed));\n" \
-    "    if (abs(x) > wide * 4.0) continue;\n" \
+    "    if (x < -wide * 4.0 || x > wide * 4.0 + wind * WIDE * 4.0) continue;\n" \
     "    vec2 p = vec2(x / WIDE, at.y / WIDE * 0.42) + own * 31.0;\n" \
     "    vec2 curl = vec2(cloud(p * 0.8 + vec2(0, t * 0.10)), cloud(p * 0.8 + vec2(5.2, t * 0.08))) - 0.5;\n" \
+    "    if (wind > 0.0) x -= WIDE * 4.0 * (1.0 - f) * smoothstep(0.30, 0.85, cloud(vec2((at.x - 40000.0) * 0.0030 - t * 0.24 + 500.0, 0.5)));\n" \
     "    x += WIDE * 1.5 * curl.x;\n" \
     "    float puff = 0.6 * cloud(p * 1.1 + 1.6 * curl) + 0.4 * cloud(p * 2.6 + 1.6 * curl);\n" \
     "    float a = at.y / WIDE * 0.55 + own * 6.0 + t * 0.15;\n"                 /* two strands round each other */ \
@@ -346,7 +357,12 @@ void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, i
     static LightPacket packets[2][3];
     static float still[4 * 4 * 4];
     static SurfaceTable air = { .bend = still, .w = 4, .h = 4 };
+    int i, gusts = vapour_gusts_wanted();
     LightPacket *p = &packets[buffer][w->size];
+    if (still[0] != gusts) {
+        for (i = 0; i < 4 * 4 * 4; i++) still[i] = gusts;
+        air.changed = 1;
+    }
     SetLightField(p);
     p->soft = 1;
     p->shader = &shaders[w->size];
@@ -445,7 +461,7 @@ static const char k_sky[] =
     "  float sum = 0.0, down = y / lines.x;\n"
     "  if (down < 1.35) {\n"
     "    float far = 1.0 / (1.25 - 0.62 * clamp(down, -0.6, 1.35));\n"          /* the lower, the further: smaller and flatter */
-    "    vec2 p = vec2(x * 0.0100, y * 0.034) * far + vec2(40.0 + t * 0.012, 9.0);\n"
+    "    vec2 p = vec2(x * 0.0100, y * 0.034) * far + vec2(4000.0 - t * 0.040, 9.0);\n"
     "    vec2 q = p + 0.7 * vec2(cloud(p * 1.7 + t * 0.010), cloud(p * 1.7 + vec2(7.7, -t * 0.013)));\n"
     "    float puff = 0.50 * cloud(q * 1.3) + 0.27 * cloud(q * 3.1 + 3.1) + 0.15 * cloud(q * 7.0) + 0.08 * cloud(q * 15.0);\n"
     "    sum = 0.62 * smoothstep(0.34 + 0.22 * max(down, 0.0), 0.88, puff) * smoothstep(1.35, 0.60, down);\n"

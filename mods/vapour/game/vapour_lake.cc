@@ -165,12 +165,13 @@ extern "C" int lake_hides(void *grid) {
     return 0;
 }
 
+enum { LEANS = 130 };       /* so far a gust pushes the top of a tendril to the right */
 /* With the camera to the sides, as the layer. The lake does not go up and down with it, and so they do not. */
 static void Place(int which, VapourSteam &steam) {
     GameState *g = g_pGameState;
     const VapourPlumes *p = plumes[which];
     LayerDef *d = g->level.Layer(p->layer);
-    int wrap = d->repeatY ? d->w * 16 : 0, cam = (g->camX * d->scrollX) >> 16, most = PLUMES_MOST + 2;
+    int wrap = d->repeatY ? d->w * 16 : 0, cam = (g->camX * d->scrollX) >> 16, most = STEAMS;
     steam.count = 0;
     steam.wide = p->wide;
     steam.foot = p->foot;
@@ -179,9 +180,9 @@ static void Place(int which, VapourSteam &steam) {
     steam.b = d->tint.b * p->b / 50;
     for (int i = 0; i < PLUMES_MOST && p->x[i]; i++) {
         int x = p->x[i] - cam;
-        if (wrap) while (x < -160 - 8 * p->wide) x += wrap;
+        if (wrap) while (x < -160 - LEANS - 8 * p->wide) x += wrap;
         for (; x < 480 + 8 * p->wide && steam.count < most; x += wrap) {
-            if (x > -160 - 8 * p->wide) {
+            if (x > -160 - LEANS - 8 * p->wide) {
                 steam.x[steam.count] = x;
                 steam.seed[steam.count++] = i * 73 + p->layer * 31;
             }
@@ -205,7 +206,7 @@ static void Water() {
         GameState *g = g_pGameState;
         s.count = s.r = s.g = s.b = 0;
         s.wide = 4;
-        for (int i = 0; i < pourCount && s.count < PLUMES_MOST + 2; i++) {
+        for (int i = 0; i < pourCount && s.count < STEAMS; i++) {
             int x = pours[i].x - g->camX;
             if (x < -160 || x > 480) continue;
             s.x[s.count] = x;

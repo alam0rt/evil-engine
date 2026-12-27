@@ -157,13 +157,14 @@ void lake_draw(void *grid);                 /* it would be drawn now */
 int  vapour_lake_wanted(void);
 int  vapour_water_wanted(void);
 int  vapour_also_wanted(void);
+int  vapour_gusts_wanted(void);              /* in Worm Graveyard; Ynt Eggs always has them */
 void vapour_falls(const VapourFalls *f, int x, int down, unsigned time, void *ot, int buffer);
 void vapour_sky(const VapourLake *lake, int camX, unsigned time, void *ot, int buffer);
 void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, int buffer);
 void vapour_lake(const VapourLake *lake, int strip, int down, int camX, unsigned time, void *ot, int buffer);
 
 /* Tendrils of steam that rise from it, in the place of a layer with columns. */
-enum { PLUMES_MOST = 4, PLUME_LAYERS = 3 };
+enum { PLUMES_MOST = 4, PLUME_LAYERS = 3, STEAMS = 8 };
 typedef struct VapourPlumes {
     unsigned char level, stage, layer;
     unsigned char wide;                     /* the larger, the wider and the higher */
@@ -172,7 +173,7 @@ typedef struct VapourPlumes {
     short x[PLUMES_MOST];                   /* the middle of each, in the layer; 0 = no more */
 } VapourPlumes;
 typedef struct VapourSteam {                /* where they are now                   */
-    short x[PLUMES_MOST + 2], seed[PLUMES_MOST + 2];     /* seed: in tenths */
+    short x[STEAMS], seed[STEAMS];     /* seed: in tenths */
     int count, wide, foot;
     short r, g, b;                          /* 256 = all of it */
 } VapourSteam;
