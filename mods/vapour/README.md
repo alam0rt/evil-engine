@@ -83,6 +83,13 @@ Most of it is the way back to where the air came from, so fewer passes gain litt
 options that the loops need to do four cells at once, also in a build to try things out. Values below 1e-12 become 0:
 in air that comes to rest they would get so small that the processor is slow with them.
 
+## What moves the air
+
+Every sprite that moves and stands in the level: its place is one in the level, as it is or with a scale (`InLevel` in
+`game/vapour.cc`). What adds the camera to its place, as the HUD does, does not, and neither does what a mod draws
+over the finished picture (phantoms, stains, messages, ghosts), which is no sprite of the game at all. Something that a mod puts
+in the level only to be seen has its sprite in `vapour_shown` (`game/vapour_places.cc`), as the game's own boxes with hints.
+
 ## Trying it
 
 `PORT_VAPOUR` is 0 (original), 1 (PC) or 2 (PSX) for scripted runs; Klassic still takes precedence.
@@ -109,5 +116,7 @@ and `light`. Good levels to try: `PORT_LEVEL=6` (ledges, a pillar and gaps) and 
 - `tests/flow_test.c`, with `make test`: the solver stays within bounds, nothing comes in on the other side, and
   the same start gives the same air.
 - `tests/wind_test.c`: eddies behind a pillar, more wind in a gap, nothing through walls, no grain in one, heaps lie still.
+- `tools/check_vapour.py PORT` also plays with the whole HUD out (`PORT_VAPOUR_COUNTERS=1`), with phantoms, stains and messages, and with a
+  ghost: `PORT_VAPOUR_SUMS=file` writes sums of the air and of the grains for each step, and they have to be the same as without.
 - `tools/check_vapour.py PORT`, with `make check-game`: in eight stages no layer goes missing, in both styles, and grains are the same each time. The game's memory
   is the same in every byte with and without all this, but for the links to what is drawn (`--only-game`).

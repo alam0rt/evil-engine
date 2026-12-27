@@ -14,6 +14,10 @@ static const VapourCue soarHead[] = {
     { SPR_FX_PICKUP_SPARKLE, VAPOUR_CALM, 0, 0 },
 };
 
+/* The floating boxes with a hint: the text, and what is behind it. */
+extern "C" const unsigned vapour_shown[] = { SPR_OBJECT_TEXT_BOX_MESSAGES, SPR_OBJECT_TEXT_BOX };
+extern "C" const int vapour_shownCount = COUNT(vapour_shown);
+
 extern "C" const VapourPlace vapour_places[] = {
     /* level, stage, tint, depth, layers to hide, cues; among, grains, how many, wind */
     { 18, 1, 46, 58, 66, 800, 1 | 2, soarHead, COUNT(soarHead), 0, 0, 0, { 0, 0, 0, 0, 0, 0 } },   /* Soar Head: its two strips of clouds */
