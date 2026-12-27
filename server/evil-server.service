@@ -1,0 +1,36 @@
+[Unit]
+Description=Shares the runs of Evil Engine
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/evil-server --data /var/lib/evil-server/evil-server.db serve --proxy
+DynamicUser=yes
+StateDirectory=evil-server
+Restart=on-failure
+MemoryMax=512M
+CapabilityBoundingSet=
+IPAddressDeny=any
+IPAddressAllow=localhost
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

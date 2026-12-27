@@ -27,6 +27,18 @@ jobs:
           found=$(git ls-files | grep -iE '\.(blb|bin|iso|img|cue|str|xa|vag|tim|exe|wav|mp4)$|SLES|SLUS' || true)
           [ -z "$found" ] || { echo "$found"; exit 1; }
 
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
   # Debian 12, so that the program also runs on systems that are some years old.
   linux:
     runs-on: ubuntu-latest
