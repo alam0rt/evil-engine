@@ -10,7 +10,7 @@
 
 enum { FADE = 160, NONE_TO_FULL = 100 };        /* so many pixels beyond the picture nothing is heard, as in the original */
 
-static int s_clear = 1, s_place = 1, s_ears, s_rooms;
+static int s_clear = 1, s_place = 1, s_ears, s_rooms = 1;
 static int s_height = SOUND_MIDDLE, s_dull, s_side;
 
 /* PORT_SOUND: 0 to 15, 1 = clear, 2 = place, 4 = headphones, 8 = rooms, for tests; they are off there otherwise. */
@@ -69,6 +69,6 @@ static const PortSetting k_settings[] = {
     { "headphones", &s_ears, 0, 1, "with sound_place: a sound from one side reaches the other ear a little later, as round a head",
       SETTING_SOUND, "HEADPHONES", "WITH SOUNDS BY PLACE: YOU HEAR WHERE THEY COME FROM", .looks = 1 },
     { "rooms", &s_rooms, 0, 1, "sounds echo in the levels that are indoors, each in its own way; the music does not",
-      SETTING_SOUND, "ROOMS", "SOUNDS ECHO IN CAVES, HALLS AND CANALS", .looks = 1, .locked = evil_locked, .play = EVIL_FIXED },
+      SETTING_SOUND, "ROOMS", "SOUNDS ECHO IN CAVES, HALLS AND CANALS", .looks = 1, .locked = evil_locked, .play = EVIL_PART },
 };
 const EvilMod evil_better_sound = { .name = "better-sound", .settings = k_settings, .settingCount = 4, .frame = frame, .event = event, .sound = sound };
