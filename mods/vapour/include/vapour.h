@@ -164,7 +164,7 @@ void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, i
 void vapour_lake(const VapourLake *lake, int strip, int down, int camX, unsigned time, void *ot, int buffer);
 
 /* Tendrils of steam that rise from it, in the place of a layer with columns. */
-enum { PLUMES_MOST = 4, PLUME_LAYERS = 3, STEAMS = 8 };
+enum { PLUMES_MOST = 4, PLUME_LAYERS = 3, STEAMS = 7 };
 typedef struct VapourPlumes {
     unsigned char level, stage, layer;
     unsigned char wide;                     /* the larger, the wider and the higher */

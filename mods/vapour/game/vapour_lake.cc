@@ -166,7 +166,7 @@ extern "C" int lake_hides(void *grid) {
     return 0;
 }
 
-enum { LEANS = 130 };       /* so far a gust pushes the top of a tendril to the right */
+enum { LEANS = 130 };       /* so far the wind pushes the top of a tendril to a side */
 /* With the camera to the sides, as the layer. The lake does not go up and down with it, and so they do not. */
 static void Place(int which, VapourSteam &steam) {
     GameState *g = g_pGameState;
@@ -182,7 +182,7 @@ static void Place(int which, VapourSteam &steam) {
     for (int i = 0; i < PLUMES_MOST && p->x[i]; i++) {
         int x = p->x[i] - cam;
         if (wrap) while (x < -160 - LEANS - 8 * p->wide) x += wrap;
-        for (; x < 480 + 8 * p->wide && steam.count < most; x += wrap) {
+        for (; x < 480 + LEANS + 8 * p->wide && steam.count < most; x += wrap) {
             if (x > -160 - LEANS - 8 * p->wide) {
                 steam.x[steam.count] = x;
                 steam.seed[steam.count++] = i * 73 + p->layer * 31;

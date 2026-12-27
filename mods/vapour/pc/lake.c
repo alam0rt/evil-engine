@@ -2,6 +2,7 @@
  *
  * Each strip becomes three sheets that stand on the water one behind the other, seen from the
  * side. The further away, the flatter, the higher up in the picture and the slower. */
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -107,15 +108,14 @@ static const char k_steam[] =
     "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n"
     "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n"
     "}\n"
-    /* wind: gusts that go over the lake from left to right, as fast as large things seem to go */
-    "float gust(float x, float t) { return smoothstep(0.30, 0.85, cloud(vec2(x * 0.0040 - t * 0.30, 0.5))); }\n"
     "void main() {\n"
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0 + 160.0, y = (gl_TexCoord[0].w - 0.5) * 1024.0 + 120.0;\n"
     "  float t = uLight.w, sum = 0.0;\n"
-    "  for (int i = 0; i < 8; i++) {\n"
+    "  vec4 wind = texture2D(uFlow, vec2(7.5 / 8.0, 0.5));\n"
+    "  for (int i = 0; i < 7; i++) {\n"
     "    vec4 c = texture2D(uFlow, vec2((float(i) + 0.5) / 8.0, 0.5));\n"
     "    float w = c.y, dx = sx - c.x, up = c.w - y;\n"
-    "    if (w < 1.0 || dx < -w * 7.0 || dx > w * 7.0 + 130.0 || up < -w) continue;\n"
+    "    if (w < 1.0 || dx < -w * 7.0 - 130.0 || dx > w * 7.0 + 130.0 || up < -w) continue;\n"
     "    float high = 110.0 + 5.0 * w, n = max(up, 0.0) / high;\n"
     /* the whirl on the water, seen from the side: flat */
     "    vec2 flat_ = vec2(dx / (w * 2.6), up / (w * 0.60));\n"
@@ -127,7 +127,7 @@ static const char k_steam[] =
     "    }\n"
     "    if (n < 1.0) {\n"
     "      float lean = high * pow(n, 1.35) * (0.15 * sin(n * 3.0 - t * 0.17 + c.z) + 0.18 * (cloud(vec2(n * 1.9 - t * 0.10, c.z)) - 0.5));\n"
-    "      lean += high * pow(n, 1.25) * (0.10 + 0.52 * gust(c.x + 60.0 * n, t));\n"      /* the top is pushed the most */
+    "      lean += high * pow(n, 1.25) * 0.70 * mix(wind.x, wind.y, n);\n"      /* the top is pushed the most, and last */
     "      lean += w * smoothstep(0.0, 0.25, n) * (1.15 * sin(up / w * 0.62 - t * 0.16 + c.z * 3.0) + 1.3 * (cloud(vec2(up / w * 0.45 - t * 0.10, c.z)) - 0.5));\n"
     "      float x = dx - lean;\n"
     /* as the smoke of Worm Graveyard: one body, and two strands that wind round each other in it */
@@ -147,6 +147,31 @@ static const char k_steam[] =
     "  gl_FragColor = vec4(uLight.rgb * colour, 1.0);\n"
     "}\n";
 
+/* The wind over the lake. Every ten seconds it turns, or blows harder or softer, and everything swings over at once,
+ * a little too far, and back. -1 to 1, 1 = hard to the right. */
+static float strength(int turn) {
+    static const float turns[8] = { 0.85f, -0.50f, -1.0f, 0.35f, 0.95f, -0.80f, 0.45f, -0.65f };
+    return turns[(turn + 8) & 7];
+}
+static float lake_wind(float seconds) {
+    enum { TURN = 10 };
+    int turn;
+    float in, over;
+    if (seconds < 0) seconds = 0;
+    turn = (int)(seconds / TURN);
+    in = seconds - turn * TURN;
+    over = 1.0f - expf(-0.95f * in) * cosf(1.5f * in);
+    return strength(turn - 1) + (strength(turn) - strength(turn - 1)) * over;
+}
+/* How far it has carried what drifts. */
+static float lake_drift(unsigned time) {
+    static unsigned last;
+    static float gone;
+    if (time > last && time - last < 50) gone += lake_wind(time * 0.02f) * (time - last) * 0.02f;
+    last = time;
+    return gone;
+}
+
 void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, int buffer) {
     enum { CELLS = 8 };
     static LightProgram shader = { .fragment = k_steam };
@@ -159,6 +184,10 @@ void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, 
     int x, y;
     for (y = 0; y < CELLS; y++) for (x = 0; x < CELLS; x++, c += 4) {
         c[0] = c[1] = c[2] = c[3] = 0;
+        if (x == CELLS - 1) {
+            c[0] = lake_wind(time * 0.02f);
+            c[1] = lake_wind(time * 0.02f - 0.7f);
+        }
         if (x >= steam->count) continue;
         c[0] = steam->x[x];
         c[1] = steam->wide;
@@ -210,17 +239,15 @@ static const char k_water[] =
     "  float k = 6.2832 / length_;\n"
     "  return to * cos(dot(p, to) * k - speed * uFrom.z) * smoothstep(1.5, 5.0, length_ / fine);\n"
     "}\n"
-    /* wind: gusts that go over the lake from left to right, as fast as large things seem to go */
-    "float gust(float x, float t) { return smoothstep(0.30, 0.85, cloud(vec2(x * 0.0040 - t * 0.30, 0.5))); }\n"
     "void main() {\n"
     "  vec2 at = gl_TexCoord[0].xy;\n"
-    "  vec4 lines = cell(16), deep = cell(17), light = cell(18);\n"
+    "  vec4 lines = cell(16), deep = cell(17), light = cell(18), wind = cell(19);\n"
     "  shore = lines.x;\n"
     "  float t = uFrom.z, near = nearness(at.y);\n"
     "  vec2 p = place(at.x, at.y, near);\n"
     "  fine = abs(60.0 / near - 60.0 / nearness(at.y + 1.0));\n"                 /* so much of the lake in one line */
-    "  float patches = cloud(p * vec2(0.0032, 0.0050) + vec2(t * 0.030, t * 0.018)) * 0.65 + cloud(p * vec2(0.0085, 0.0130) - vec2(t * 0.02, 0.0)) * 0.35;\n"
-    "  float rough = clamp(smoothstep(0.36, 0.68, patches) + 0.55 * gust(at.x + (cloud(vec2(at.x * 0.01, at.y * 0.05)) - 0.5) * 90.0, t), 0.0, 1.3);\n"                        /* where a breath of wind is on it */
+    "  float patches = cloud(p * vec2(0.0032, 0.0050) + vec2(-wind.z * 0.10, t * 0.018)) * 0.65 + cloud(p * vec2(0.0085, 0.0130) - vec2(t * 0.02, 0.0)) * 0.35;\n"
+    "  float rough = clamp(smoothstep(0.36, 0.68, patches) + 0.60 * abs(wind.x) - 0.12, 0.0, 1.3);\n"                        /* where a breath of wind is on it */
     "  vec2 swirl = 26.0 * vec2(cloud(p * 0.014), cloud(p * 0.014 + 5.2));\n"  /* so that they are not straight */
     "  vec2 slope = 0.20 * wave(p + swirl * 2.0, vec2(0.05, 1.00), 96.0, 0.30) + 0.18 * wave(p - swirl, vec2(-0.07, 1.00), 57.0, 0.40);\n"
     "  slope += (0.04 + 0.13 * rough) * (wave(p + swirl, vec2(0.06, 1.00), 25.0, 0.60) + wave(p - swirl, vec2(-0.08, 1.00), 16.0, 0.75)\n"
@@ -282,6 +309,10 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int
     c[16][1] = lake->line + down;
     c[16][2] = lake->last + down;
     c[16][3] = lake->also == ALSO_WATER ? 1 : lake->also == ALSO_POOL ? -1 : 0;      /* 1 = nothing is painted there: mirror what is above */
+    if (!lake->also) {
+        c[19][0] = lake_wind(time * 0.02f);
+        c[19][2] = lake_drift(time);
+    }
     for (i = 0; i < 3; i++) c[17][i] = lake->deep[i] / 255.0f;
     table->bend = cells[buffer];
     table->w = CELLS;
@@ -456,7 +487,7 @@ static const char k_sky[] =
     "  float sum = 0.0, down = y / lines.x;\n"
     "  if (down < 1.35) {\n"
     "    float far = 1.0 / (1.25 - 0.62 * clamp(down, -0.6, 1.35));\n"          /* the lower, the further: smaller and flatter */
-    "    vec2 p = vec2(x * 0.0100, y * 0.034) * far + vec2(4000.0 - t * 0.040, 9.0);\n"
+    "    vec2 p = vec2(x * 0.0100, y * 0.034) * far + vec2(4000.0 - lines.z * 0.10, 9.0);\n"
     "    vec2 q = p + 0.7 * vec2(cloud(p * 1.7 + t * 0.010), cloud(p * 1.7 + vec2(7.7, -t * 0.013)));\n"
     "    float puff = 0.50 * cloud(q * 1.3) + 0.27 * cloud(q * 3.1 + 3.1) + 0.15 * cloud(q * 7.0) + 0.08 * cloud(q * 15.0);\n"
     "    sum = 0.62 * smoothstep(0.34 + 0.22 * max(down, 0.0), 0.88, puff) * smoothstep(1.35, 0.60, down);\n"
@@ -477,6 +508,7 @@ void vapour_sky(const VapourLake *lake, int camX, unsigned time, void *ot, int b
     for (i = 0; i < 4 * 4 * 4; i += 4) {
         lines[buffer][i] = lake->sky;
         lines[buffer][i + 1] = lake->shore - 9;
+        lines[buffer][i + 2] = lake_drift(time);
     }
     table->bend = lines[buffer];
     table->w = table->h = 4;
