@@ -1,5 +1,6 @@
 /* gpu_light.c -- light that is laid over the picture, and grains (surface.h). */
 #include <math.h>
+#include <stdlib.h>
 #include "gpu_parts.h"
 #include "view.h"
 #include "budget.h"
@@ -41,18 +42,61 @@ static SurfaceTable *on_its_way(const LightPacket *p) {
     return &mixed;
 }
 
+static float fract(float x) { return x - floorf(x); }
+static float noise_at(int x, int y) {
+    float a = fract(x * .1031f), b = fract(y * .1030f), c = fract(x * .0973f), d = a * (b + 33.33f) + b * (c + 33.33f) + c * (a + 33.33f);
+    return fract((a + d + b + d) * (c + d));
+}
+/* On a unit of its own, where it stays. */
+static void noise_make(void) {
+    static GLuint texture;
+    float *one;
+    unsigned short *cells;
+    int x, y;
+    if (texture) return;
+    one = malloc((NOISE_W + 1) * (NOISE_H + 1) * sizeof *one);
+    cells = malloc(NOISE_W * NOISE_H * 4 * sizeof *cells);
+    if (!one || !cells) return free(one), free(cells);
+    for (y = 0; y <= NOISE_H; y++) for (x = 0; x <= NOISE_W; x++)       /* the last ones are the first again */
+        one[y * (NOISE_W + 1) + x] = noise_at(x % NOISE_W - NOISE_LEFT, y % NOISE_H - NOISE_TOP) * 65535 + 0.5f;
+    for (y = 0; y < NOISE_H; y++) for (x = 0; x < NOISE_W; x++) {
+        const float *from = &one[y * (NOISE_W + 1) + x];
+        unsigned short *to = &cells[(y * NOISE_W + x) * 4];
+        to[0] = (unsigned short)from[0];
+        to[1] = (unsigned short)from[1];
+        to[2] = (unsigned short)from[NOISE_W + 1];
+        to[3] = (unsigned short)from[NOISE_W + 2];
+    }
+    glGenTextures(1, &texture);
+    pglActiveTexture(0x84C2);                               /* the third one */
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, 0x805B, NOISE_W, NOISE_H, 0, GL_RGBA, GL_UNSIGNED_SHORT, cells);      /* RGBA16 */
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    pglActiveTexture(0x84C0);
+    free(one);
+    free(cells);
+}
+
 /* What a shader of a packet can ask for. */
-enum { FLOW, LIGHT, SCENE, FUMES, SHOWN, FROM, TINT, ASKS };
+enum { FLOW, LIGHT, SCENE, FUMES, SHOWN, FROM, TINT, NOISE, ASKS };
 static int program_use(LightProgram *s) {
-    static const char *names[ASKS] = { "uFlow", "uLight", "uScene", "uFumes", "uShown", "uFrom", "uTint" };
+    static const char *names[ASKS] = { "uFlow", "uLight", "uScene", "uFumes", "uShown", "uFrom", "uTint", "uNoise" };
     int i;
     if (!s->tried) {
         s->tried = 1;
         s->program = field_program(s->fragment);
         for (i = 0; s->program && i < ASKS; i++) s->places[i] = pglGetUniformLocation(s->program, names[i]);
     }
-    if (s->program) pglUseProgram(s->program);
-    return s->program != 0;
+    if (!s->program) return 0;
+    pglUseProgram(s->program);
+    if (s->places[NOISE] >= 0) {
+        noise_make();
+        pglUniform1i(s->places[NOISE], 2);
+    }
+    return 1;
 }
 
 static void shine(const GpuPlace *at, const LightPacket *p) {

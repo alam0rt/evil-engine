@@ -60,11 +60,15 @@ void SetOwn(OwnPacket *p, void (*draw)(const OwnPacket *p));
  * uFlow is an RGBA table with its middle in that of the picture, addressed by
  * gl_TexCoord[0].zw; offX and offY move it, in cells. It is drawn smaller and
  * enlarged where the window has more than two pixels for one of the game's.
+ * uNoise, if it asks for it: a table of random numbers, for clouds. The texel of a cell has those of the cell and of its
+ * neighbours to the right, below, and below to the right: one look for what is worked out in between. It begins at
+ * -NOISE_LEFT, -NOISE_TOP and repeats.
  * Keep the program for the lifetime of the renderer. */
+enum { NOISE_W = 1024, NOISE_H = 512, NOISE_LEFT = 256, NOISE_TOP = 64 };
 typedef struct LightProgram {
     const char *fragment;
     unsigned program;                   /* the renderer's: 0 at first, and if it cannot be used */
-    int tried, places[7];
+    int tried, places[8];
     const char *name;                   /* for budget.h */
 } LightProgram;
 typedef struct SheetBox { int l, t, r, b; } SheetBox;

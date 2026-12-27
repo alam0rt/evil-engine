@@ -99,7 +99,9 @@ extern void AddPrim(void *ot, void *p);
     "void main() {\n" \
     "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125)).xy;\n" \
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, y = gl_TexCoord[0].y, cam = gl_TexCoord[0].x - sx, t = uLight.w;\n" \
-    "  vec3 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875)).rgb;\n" \
+    "  vec4 shade4 = texture2D(uFlow, vec2(0.5 / 32.0, 0.875));\n" \
+    "  vec3 shade = shade4.rgb;\n" \
+    "  int squalls = shade4.a > 1.01 ? 4 : 0;\n"                            /* mostly there are none: nothing to look up */ \
     "  vec4 all = vec4(0.0);\n" \
     "  if (WOODS > 0.5) {\n" \
     "    float s = (STRIP + 0.5) / 4.0, size = 60.0 + 70.0 * s, x = sx + cam + air.x * (5.0 + 30.0 * s);\n" \
@@ -115,7 +117,7 @@ extern void AddPrim(void *ot, void *p);
     "    if (WOODS > 0.5) { base = -(72.0 - 24.0 * float(i)) * (0.7 + 0.6 * s); near = 1.0; }\n" \
     "    float high = mix(base * 1.12, 235.0, WOODS);\n" \
     "    vec2 caught = vec2(0.0), up_ = vec2(0.0);\n" \
-    "    for (int j = 0; j < 4; j++) {\n" \
+    "    for (int j = 0; j < squalls; j++) {\n" \
     "      vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375));\n" \
     "      if (abs(c.x - STRIP * 3.0 - float(i)) > 0.4) continue;\n" \
     "      vec4 d = texture2D(uFlow, vec2((float(j) + 4.5) / 32.0, 0.375));\n" \
@@ -143,14 +145,16 @@ extern void AddPrim(void *ot, void *p);
     "void main() {\n" \
     "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125)).xy;\n" \
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, x = gl_TexCoord[0].x, y = gl_TexCoord[0].y, t = uLight.w, s = (STRIP + 0.5) / 4.0;\n" \
-    "  vec3 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875)).rgb;\n" \
+    "  vec4 shade4 = texture2D(uFlow, vec2(0.5 / 32.0, 0.875));\n" \
+    "  vec3 shade = shade4.rgb;\n" \
+    "  int squalls = shade4.a > 1.01 ? 4 : 0;\n"                            /* mostly there are none: nothing to look up */ \
     "  float n = floor(y / APART), other = y / APART - n < 0.5 ? -1.0 : 1.0;\n" \
     "  vec4 all = vec4(0.0);\n" \
     "  for (int i = 0; i < 2; i++) {\n" \
     "    float one = n + (i == 0 ? other : 0.0), base = bed(one), own = hash(vec2(one, STRIP * 5.0 + 2.0)), high = (6.5 + 13.0 * s) * (0.45 + 1.25 * own * own + 0.3 * own);\n" \
     "    if (abs(base - y) > high * 3.2) continue;\n"                       /* most of the sky: roll() would say the same */ \
     "    vec2 caught = vec2(0.0);\n" \
-    "    for (int j = 0; j < 4; j++) {\n" \
+    "    for (int j = 0; j < squalls; j++) {\n" \
     "      vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375));\n" \
     "      if (abs(c.x - STRIP * 3.0) > 0.4) continue;\n" \
     "      vec4 d = texture2D(uFlow, vec2((float(j) + 4.5) / 32.0, 0.375));\n" \
@@ -161,7 +165,7 @@ extern void AddPrim(void *ot, void *p);
     "    vec2 r = roll(x, base - y, high, 170.0 + 260.0 * s, own * 40.0 + STRIP * 3.0, t, air.x * (5.0 + 30.0 * s), air.y, caught);\n" \
     "    all = mix(all, vec4(shade + uLight.rgb * (1.0 - exp(-1.5 * (0.75 + 0.55 * s) * r.x)), 1.0), r.y * CLEAR);\n" \
     "  }\n" \
-    "  for (int j = 0; j < 4; j++) {\n" \
+    "  for (int j = 0; j < squalls; j++) {\n" \
     "    vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375));\n" \
     "    if (abs(c.x - STRIP * 3.0) > 0.4) continue;\n" \
     "    vec4 d = texture2D(uFlow, vec2((float(j) + 4.5) / 32.0, 0.375));\n" \
@@ -239,7 +243,7 @@ static void catch_some(float before, float t, float gone, int camX, const Vapour
 
 /* The wind over the lake, four rows. 0: for each 32 pixels how far it has carried what drifts to the left, and how
  * hard a gust is there. 1: the squalls: which roll (-1 = none), where on screen, how far up, a number of its own; then how far
- * up it has let go, and how much of the roll it has. 2: how each leans, from its foot to its top. 3: the colour of a cloud where no light falls on it. */
+ * up it has let go, and how much of the roll it has. 2: how each leans, from its foot to its top. 3: the colour of a cloud where no light falls on it, and 2 = there is a squall. */
 static struct { SurfaceTable *before; int camX, went; } was;    /* the same one step ago */
 static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
     static float cells[2][ACROSS * 4 * 4], went[ACROSS * 4 * 4], allBefore;
@@ -276,6 +280,7 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
         c[0] = -1;
         if (age > LASTS) continue;
         c[0] = s->roll;
+        if (lake->also != ALSO_HAZE) row[3 * ACROSS * 4 + 3] = 2;       /* the shaders look for it only then */
         c[1] = s->x + (s->camX - camX) * (lake->also ? nears[s->roll / 3] : 0.02f + 0.48f * powf(near, 1.5f)) - (all - s->gone) * (5 + 30 * near);
         c[2] = 1.25f * part(age / 5.0f);
         c[3] = s->seed;

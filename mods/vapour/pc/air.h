@@ -13,6 +13,7 @@
 
 /* For a shader: hash() and cloud(), 0 to 1. */
 #define AIR_NOISE \
+    "uniform sampler2D uNoise;\n" \
     "float hash(vec2 p) {\n" \
     "  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));\n" \
     "  q += dot(q, q.yzx + 33.33);\n" \
@@ -20,8 +21,8 @@
     "}\n" \
     "float cloud(vec2 p) {\n" \
     "  vec2 a = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n" \
-    "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n" \
-    "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n" \
+    "  vec4 h = texture2D(uNoise, (a + vec2(256.5, 64.5)) / vec2(1024.0, 512.0));\n"        /* hash() of the four corners: surface.h */ \
+    "  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);\n" \
     "}\n"
 
 /* How much the seconds have gained since the picture before this one: 0 while the game is paused. */

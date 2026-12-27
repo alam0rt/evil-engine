@@ -175,7 +175,7 @@ int main(int argc, char **argv) {
     int k;
     if (argc > 1) {
         FlowStep s = steady(0.4f);
-        GrainAir a = { speed, blocked, 0, 0, 384, 288, 1.6f, 0 };
+        GrainAir a = { .speed = speed, .blocked = blocked, .r = 384, .b = 288, .windX = 1.6f };
         double t[3], air = 0, grain = 0;
         flow_start(WIDE, HIGH, 0.4f, 0);
         set_walls();

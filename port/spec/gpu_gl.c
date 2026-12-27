@@ -165,7 +165,7 @@ static void glBlendEquation_compat(GLenum eq) {
 }
 
 static GLuint s_clut_prog;          /* CLUT-expansion shader program */
-static GLuint s_tiles_prog;         /* the same for a batch of tiles, or 0 */
+static GLuint s_tiles_prog, s_tiles_lit;       /* the same for a batch of tiles, or 0; and where there are lamps */
 static int    s_have_shader;        /* 1 once the program links */
 static GLint s_u_bitdepth, s_u_pagebase, s_u_clutbase, s_u_vram, s_u_debugtransp, s_u_stpmode, s_u_smooth, s_u_first, s_u_last;
 #endif
@@ -1147,8 +1147,8 @@ static void tiles_flush(void) {
     if (!s_tile_count) return;
     vram_upload();
     glBindTexture(GL_TEXTURE_2D, s_vram_tex);
-    pglUseProgram(s_tiles_prog);
-    { static int have; lamps_use(s_tiles_prog, &have); }
+    pglUseProgram(s_lamps.count ? s_tiles_lit : s_tiles_prog);
+    if (s_lamps.count) { static int have; lamps_use(s_tiles_lit, &have); }
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glEnableClientState(GL_COLOR_ARRAY);
@@ -1784,10 +1784,10 @@ static const char *k_vs_src =
     "  return vec3(float(color & 0x1F), float((color >> 5) & 0x1F), float((color >> 10) & 0x1F)) / 31.0;\n" \
     "}\n" \
     /* A sprite is lit at the edge towards the lamp: where nothing is a few pixels on that way. */ \
-    "vec3 lamps(){\n" \
+    "vec3 lamps(vec2 per){\n" \
     "  vec3 sum = vec3(0.0);\n" \
-    "  vec2 per = uSprite == 0 || uStpMode == 2 ? vec2(0.0) : vec2(dFdx(vTexel.x) / dFdx(vAt.x), dFdy(vTexel.y) / dFdy(vAt.y));\n" \
     "  for (int i = 0; i < uLamps; i++) {\n" \
+    "    if ((uNear >> i & 1) == 0) continue;\n" \
     "    vec2 to = uLampAt[i].xy - vAt;\n" \
     "    float far = length(to), near = max(1.0 - far / uLampAt[i].z, 0.0);\n" \
     "    if (near <= 0.0) continue;\n" \
@@ -1814,7 +1814,9 @@ static const char *k_vs_src =
     "  if (uFaint != 0 && (color & 0x7BDE) == 0) discard;\n"   /* no channel above 1 */ \
     "  vec3 own = rgbOf(color), tint = vTint.rgb;\n" \
     /* What is nearly black is meant to be: light would only show the tiles it is made of. */ \
-    "  if (uLamps != 0) tint += lamps() * smoothstep(0.06, 0.22, max(own.r, max(own.g, own.b)));\n" \
+    "  float takes = uLamps != 0 && uNear != 0 ? smoothstep(0.06, 0.22, max(own.r, max(own.g, own.b))) : 0.0;\n" \
+    "  vec2 per = uSprite == 0 || uStpMode == 2 ? vec2(0.0) : vec2(dFdx(vTexel.x) / dFdx(vAt.x), dFdy(vTexel.y) / dFdy(vAt.y));\n"     /* must not be in the branch */ \
+    "  if (takes > 0.0) tint += lamps(per) * takes;\n" \
     "  oColor = vec4(own * tint, 1.0);\n" \
     "  if (uExact != 0) oColor.rgb = floor(min(floor(floor(own * 31.0 + 0.5) * floor(tint * 128.0 + 0.5) / 16.0), 255.0) / 8.0) / 31.0;\n" \
     "}\n"
@@ -1843,6 +1845,11 @@ static const char *k_tiles_vs_src =
     "out vec4 vTint;\n"
     "flat out ivec4 vWhere;\n"
     "flat out ivec3 vModes;\n"
+    "#if LAMPS\n"
+    "flat out int vNear;\n"             /* the lamps that shine as far as this tile, a bit for each */
+    "uniform int uLamps;\n"
+    "uniform vec4 uLampAt[8];\n"
+    "#endif\n"
     "out vec2 vAt;\n"
     "void main(){\n"
     "  vAt = (gl_ModelViewMatrix * gl_Vertex).xy;\n"
@@ -1852,6 +1859,11 @@ static const char *k_tiles_vs_src =
     "  vTint = gl_Color;\n"
     "  vWhere = ivec4((tpage & 15) << 6, ((tpage >> 4) & 1) << 8 | ((tpage >> 11) & 1) << 9, (clut & 63) << 4, (clut >> 6) & 1023);\n"
     "  vModes = ivec3((tpage >> 7) & 3, (tpage >> 12) & 3, (tpage >> 14) & 1);\n"
+    "#if LAMPS\n"
+    "  float across = 24.0 * max(1.0, length(gl_ModelViewMatrix[0].xy));\n"       /* from one corner to the other, and a little */
+    "  vNear = 0;\n"
+    "  for (int i = 0; i < uLamps; i++) if (distance(vAt, uLampAt[i].xy) < uLampAt[i].z + across) vNear |= 1 << i;\n"
+    "#endif\n"
     "}\n";
 #define FS_HEAD \
     "#version 130\n" \
@@ -1865,13 +1877,19 @@ static const char *k_fs_src =
     "uniform int   uStpMode;\n"   /* 0=all, 1=only STP==0, 2=only STP==1 */
     "uniform int   uSmooth;\n"
     "const int uFaint = 0;\n"
-    "const int uSprite = 1;\n"
+    "const int uSprite = 1, uNear = -1;\n"
     "uniform ivec2 uFirst, uLast;\n"     /* smooth: the part of the page that is this picture */
     FS_BODY;
 static const char *k_tiles_fs_src =
     FS_HEAD
     "flat in ivec4 vWhere;\n"
     "flat in ivec3 vModes;\n"
+    "#if LAMPS\n"
+    "flat in int vNear;\n"
+    "#define uNear vNear\n"
+    "#else\n"
+    "#define uNear 0\n"
+    "#endif\n"
     "const int uSmooth = 0;\n"
     "const int uSprite = 0;\n"
     "#define uFaint vModes.z\n"
@@ -1998,6 +2016,30 @@ static GLuint net_program(void) {
     return ok ? prog : 0;
 }
 
+/* Most levels have no lamps, and their tiles do not carry what is for them. */
+static GLuint tiles_shader(GLenum type, const char *src, int lamps) {
+    char text[8192];
+    snprintf(text, sizeof text, "#version 130\n#define LAMPS %d\n%s", lamps, strchr(src, '\n') + 1);
+    return compile_shader(type, text);
+}
+static GLuint tiles_program(int lamps) {
+    GLuint vs = tiles_shader(GL_VERTEX_SHADER, k_tiles_vs_src, lamps), fs = tiles_shader(GL_FRAGMENT_SHADER, k_tiles_fs_src, lamps), program;
+    GLint ok = 0;
+    if (!vs || !fs) return 0;
+    program = pglCreateProgram();
+    pglAttachShader(program, vs);
+    pglAttachShader(program, fs);
+    pglLinkProgram(program);
+    pglGetProgramiv(program, GL_LINK_STATUS, &ok);
+    if (!ok) return 0;
+    pglUseProgram(program);
+    pglUniform1i(pglGetUniformLocation(program, "uVram"), 0);
+    pglUniform1i(pglGetUniformLocation(program, "uDebugTransp"), getenv("PORT_SHOW_TRANSP") != NULL);
+    pglUniform1i(pglGetUniformLocation(program, "uExact"), s_exact);
+    pglUseProgram(0);
+    return program;
+}
+
 /* The console cuts a shaded colour to 5 bits before it adds it to the picture. */
 static const char k_shaded_fs[] =
     "#version 120\n"
@@ -2018,24 +2060,11 @@ static int gpu_init_shader(void) {
         pglBlendColor(0.25f, 0.25f, 0.25f, 0.5f);     /* see blend_for_abe */
     }
 
-    vs = compile_shader(GL_VERTEX_SHADER, k_tiles_vs_src);
-    fs = compile_shader(GL_FRAGMENT_SHADER, k_tiles_fs_src);
-    if (vs && fs) {
-        s_tiles_prog = pglCreateProgram();
-        pglAttachShader(s_tiles_prog, vs);
-        pglAttachShader(s_tiles_prog, fs);
-        pglLinkProgram(s_tiles_prog);
-        pglGetProgramiv(s_tiles_prog, GL_LINK_STATUS, &ok);
-        if (ok) {
-            pglUseProgram(s_tiles_prog);
-            pglUniform1i(pglGetUniformLocation(s_tiles_prog, "uVram"), 0);
-            pglUniform1i(pglGetUniformLocation(s_tiles_prog, "uDebugTransp"), getenv("PORT_SHOW_TRANSP") != NULL);
-            pglUniform1i(pglGetUniformLocation(s_tiles_prog, "uExact"), s_exact);
-            pglUseProgram(0);
-        } else {
-            port_log("gpu: tiles are drawn one by one");
-            s_tiles_prog = 0;
-        }
+    s_tiles_prog = tiles_program(0);
+    s_tiles_lit = tiles_program(1);
+    if (!s_tiles_prog || !s_tiles_lit) {
+        port_log("gpu: tiles are drawn one by one");
+        s_tiles_prog = 0;
     }
 
     vs = compile_shader(GL_VERTEX_SHADER, k_vs_src);

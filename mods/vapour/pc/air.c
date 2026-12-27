@@ -54,6 +54,8 @@ static float hash(float x, float y) {
 }
 float air_cloud(float x, float y) {
     float ax = air_whole(x), ay = air_whole(y), fx = x - ax, fy = y - ay, top, low;
+    ax -= air_whole((ax + NOISE_LEFT) / NOISE_W) * NOISE_W;             /* it repeats, as that of the shaders does (surface.h) */
+    ay -= air_whole((ay + NOISE_TOP) / NOISE_H) * NOISE_H;
     fx = fx * fx * (3 - 2 * fx);
     fy = fy * fy * (3 - 2 * fy);
     top = hash(ax, ay) + (hash(ax + 1, ay) - hash(ax, ay)) * fx;
