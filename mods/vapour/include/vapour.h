@@ -44,14 +44,6 @@ typedef struct VapourFire {
 } VapourFire;
 extern const VapourFire vapour_fires[];
 extern const int vapour_fireCount;
-/* Flames that are painted into the level have no sprite, but the game has a sound of each where it is. */
-typedef struct VapourTorch {
-    short sound;            /* its number in the level's list of objects           */
-    short x, y, w, h;       /* the flame, from where the sound is                  */
-    short heat, soot, up, part;
-} VapourTorch;
-extern const VapourTorch vapour_torches[];
-extern const int vapour_torchCount;
 /* Sprites that stand in the level, but only to be read: they do not move the air. Whatever keeps its place on
  * the screen, and what a mod draws over the picture, does not anyway. A mod that puts something in the
  * level only to show it adds its sprite. */

@@ -14,11 +14,7 @@ extern "C" const VapourFire vapour_fires[] = {
     { SPR_PROJECTILE_FIRE_SHOT_1, 0, 9, 90, 12, 0, 100 },       /* Joe-Head-Joe spits them */
     { SPR_FX_EXPLODE_NORMAL, 1, 4, 90, 40, 1, 100 },    /* small explosions, everywhere: an enemy, a shot, a platform */
     { SPR_OBJECT_SPARKS, 0, 5, 45, 9, 1, 100 },         /* from the glowing monkeys of the Shrines */
+    /* The bowls of Soar Head. In the Castle the same number is an axe, with picture 0 only. */
+    { SPR_CLAYBALL_PARALLAX_C, 1, 37, 90, 8, 1, 45 },
 };
 extern "C" const int vapour_fireCount = sizeof(vapour_fires) / sizeof(vapour_fires[0]);
-
-/* 226 is FX_AMBIENT_TORCH: the burning bowls of Soar Head, the only painted flames in the game. */
-extern "C" const VapourTorch vapour_torches[] = {
-    { 226, -8, -38, 32, 52, 90, 8, 1, 45 },
-};
-extern "C" const int vapour_torchCount = sizeof(vapour_torches) / sizeof(vapour_torches[0]);

@@ -43,9 +43,8 @@ The PlayStation and the PSX style have the wind's numbers, but no walls, no grai
 smoke along, which curls, is lit by what is hot near it, slides along ceilings, and is gone about 2.5 seconds after the fire.
 Loose grains go up with it. It is only for the eye: what hurts, and when, is the game's as before.
 
-`game/vapour_fires.cc` has two tables in whole numbers. The first has sprites, by the pictures in which they burn: how hot, how much smoke, how fast
-it blows up, and how much of its height smokes. The second has flames painted into a level. They have no sprite, but the game has a sound
-at each, and it goes by that.
+`game/vapour_fires.cc` is a table in whole numbers: a sprite, the pictures in which it burns, how hot, how much smoke, how fast
+it blows up, and how much of its height smokes. The size is that of the picture shown.
 
 | What burns | Where |
 |---|---|
@@ -54,10 +53,12 @@ at each, and it goes by that.
 | hot shots | Joe-Head-Joe |
 | sparks of glowing monkeys | Monkey Shrines |
 | small explosions: a beaten enemy, a shot, a platform | everywhere |
-| bowls (painted) | Soar Head, Parts 2 and 3; Part 1 has its own mist instead |
+| burning bowls | Soar Head, Parts 2 and 3; Part 1 has its own mist instead |
 
-No other flame is painted into any level: the bowls of the Monkey Shrines are empty or hold a lamp. The boxes in the table are those of the pictures,
-so another fire is a line, and a mod adds its own there. The row with level 0 in `game/vapour_places.cc` is for all levels without
+A sprite's number can be another thing in another level: that of the bowls' flames is an axe in the Castle. The pictures keep them apart.
+All flames of the game that were found are sprites. The bowls of the Monkey Shrines are empty or hold a lamp, and the Castle's windows only glow.
+
+A mod that lets something burn adds its line, and that is all. The row with level 0 in `game/vapour_places.cc` is for all levels without
 one, and the rows with `fires` have no mist, no grains and no wind.
 
 **How long smoke stays** is one number, `SMOKE_GOES` in `pc/flow.h`: twice as much is half the time.

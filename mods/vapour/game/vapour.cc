@@ -105,30 +105,6 @@ extern "C" void evil_vapour_event(const EvilEvent *e) {
     p->burst = burst;
 }
 
-/* As far around the picture as the widest view shows; mist.c takes what it needs. */
-static void Torches(GameState *g) {
-    enum { SOUND_SPOT = 95, AROUND = 400 };
-    for (DefNode *n = g->defs; n; n = n->next) {
-        SpawnDef *d = n->item;
-        if (d->type != SOUND_SPOT) continue;
-        int x = d->x - fog.x, y = d->y - fog.y;
-        if (x < -AROUND || x > 320 + AROUND || y < -AROUND || y > 240 + AROUND) continue;
-        for (int i = 0; i < vapour_torchCount; i++) {
-            const VapourTorch *t = &vapour_torches[i];
-            if (t->sound != d->group || fog.fireCount == MAX_FIRES) continue;
-            Fire *to = &fog.fires[fog.fireCount++];
-            to->x = x + t->x;
-            to->y = y + t->y;
-            to->w = t->w;
-            to->h = t->h;
-            to->heat = t->heat;
-            to->soot = t->soot;
-            to->up = t->up;
-            to->part = t->part;
-        }
-    }
-}
-
 extern "C" void vapour_begin(void *world) {
     GameState *g = g_pGameState;
     enabled = place && g && g == world && !g->demo && g->level.tileHeader && (place->fires ? vapour_fire_wanted() : vapour_wanted());
@@ -158,7 +134,6 @@ extern "C" void vapour_begin(void *world) {
     fog.windX = fog.windY = 0;
     if (place->among) vapour_wind(&place->wind, g->frame, &fog.windX, &fog.windY);
     fog.fireCount = 0;
-    if (place->fires) Torches(g);
     fog.count = 0;
     for (int i = 0; i < eventCount; i++) {
         Puff *p = &fog.puffs[fog.count++];
