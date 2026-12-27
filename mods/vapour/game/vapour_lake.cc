@@ -252,8 +252,8 @@ extern "C" void lake_draw(void *grid) {
     }
     if (falls && grid == fallsGrid && vapour_also_wanted()) Falls();
     if (!lake) return;
-    if (grid == still && lake->also != ALSO_MIST && (lake->also ? vapour_also_wanted() : vapour_water_wanted())) Water();
-    if (grid == still && lake->sky && vapour_water_wanted()) vapour_sky(lake, g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+    if (grid == still && lake->also >= ALSO_WATER && vapour_also_wanted()) Water();
+    if (grid == still && lake->sky && Shown()) vapour_sky(lake, g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
     if (!Shown()) return;
     for (i = 0; i < LAKE_STRIPS; i++)
         if (strips[i] == grid) vapour_lake(lake, i, StripDown(i), lake->also ? g_pGameState->level.Layer(lake->strips[i])->scrollY : 0, g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);

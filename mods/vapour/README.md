@@ -163,19 +163,16 @@ a row for fires start without wind, mist and grains. A panel shows the numbers:
 
 ## Mist on a lake
 
-Ynt Eggs lays four see-through strips over its lake, which repeat. `lake_mist` puts three sheets of
-mist in the place of each, at the same depth, in the same colours and as fast (`game/vapour_lake.cc`, `pc/lake.c`).
-Where parts 2, 3 and 5 have
-columns as high as the screen, tendrils of steam rise from whirls on the water instead. Nothing pushes either yet.
+Ynt Eggs lays four see-through strips over its lake, which repeat and drift to the left. `lake_mist` puts three long
+clouds in the place of each, in the same colours (`game/vapour_lake.cc`, `pc/lake.c`): twelve, one behind the other, the
+nearer the longer and the faster. A few faint ones are high behind the eggs (not in part 3, a cave). The lake itself is the level's
+own still picture, a mirror. Where parts 2, 3 and 5 have columns as high as the screen, tendrils of steam rise from whirls
+on the water instead.
 
-`lake_water` (off by default) is the surface: waves in perspective that bend the mirror image in the still picture, rings
-from the whirls, rough and smooth patches, the light of the steam, and the deep, which is seen where the
-water is near or steep. Above it clouds hang so low that the far eggs reach into them (not in part 3, a cave). Every ten
-seconds the wind turns or changes its strength: it comes from one side, and as each bit of a tendril
-has gone with the wind since it left the water, the change goes up in it as a bend. The water is rough when it blows hard. Those far
-away are out of focus, as the picture behind them is. `PORT_LAKE` 8 tries the
-same on the smoke of Worm Graveyard. For tests: `PORT_LAKE=n`, 1 mist and steam, 2 water, 4 the
-levels below; add them up.
+There is a breeze to the left. Now and then a gust goes over from the right, and the clouds swing where it is. As each bit
+of a tendril has gone with the wind since it left the water, the gust goes up in it as a bend. Those far away are out of
+focus, as the picture behind them is. `PORT_LAKE` 8 tries the same on the smoke of Worm Graveyard. For tests:
+`PORT_LAKE=n`, 1 Ynt Eggs, 4 the levels below, 16 the Castle; add them up.
 
 `deep_places` (off by default) does the like for other levels: the ribbons of smoke in Worm Graveyard, mist between the
 clouds of Monk Rushmore (parts 1, 2, 3, 6), whose strips now move with the camera, the nearer the more, and a surface

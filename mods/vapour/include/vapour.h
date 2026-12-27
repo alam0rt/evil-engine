@@ -159,7 +159,6 @@ int  lake_sink(int number, int scroll);
 void *lake_tint(int number, void *tint);    /* its colours */
 void lake_draw(void *grid);                 /* it would be drawn now */
 int  vapour_lake_wanted(void);
-int  vapour_water_wanted(void);
 int  vapour_also_wanted(void);
 int  vapour_gusts_wanted(void);              /* in Worm Graveyard; Ynt Eggs always has them */
 void vapour_falls(const VapourFalls *f, int x, int down, unsigned time, void *ot, int buffer);

@@ -2,10 +2,10 @@
 #include <math.h>
 #include "air.h"
 
-/* The weather: the one wind that all of it is moved by, x on screen. Every ten seconds another one comes up, from the side it blows from, and takes
- * some seconds to do so. It is never even. -1 to 1, 1 = hard to the right. */
+/* The weather: the one wind that all of it is moved by, x on screen. It always blows to the left, mostly a breeze. Now and then a gust comes up,
+ * goes over from the right, and dies down again. It is never even. -1 to 1, 1 = hard to the right. */
 static float strength(int turn) {
-    static const float turns[8] = { 0.85f, -0.50f, -1.0f, 0.35f, 0.95f, -0.80f, 0.45f, -0.65f };
+    static const float turns[8] = { -0.25f, -0.75f, -0.20f, -0.30f, -0.60f, -0.22f, -0.85f, -0.28f };
     return turns[(turn + 8) & 7];
 }
 float air_wind(float seconds, float x) {

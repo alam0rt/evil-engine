@@ -42,9 +42,41 @@ extern void AddPrim(void *ot, void *p);
     "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-0.75 * sum)), 1.0);\n" \
     "}\n"
 
-int lake_on = 1, lake_water, lake_also, castle_fog;
+/* A long cloud, as thin as a veil: at x, so many pixels above its middle. It has drifted so far to the left. A gust
+ * lets it swing, and more where the gust is now; it goes through it from one side to the other. */
+#define BAND \
+    "float band(float x, float up, float high, float wide, float seed, float t, float gone, float gust) {\n" \
+    "  float u = (x + gone) / wide + seed * 7.31;\n" \
+    "  up -= high * ((0.10 + 1.15 * gust) * sin(x / wide * 5.0 + t * 1.0 + seed) + 0.60 * gust * sin(x / wide * 11.0 + t * 1.8 + seed * 3.0));\n" \
+    "  if (abs(up) > high * 3.6) return 0.0;\n" \
+    "  vec2 p = vec2(u, seed * 5.0 + t * 0.03);\n" \
+    "  float there = smoothstep(0.34, 0.86, 0.75 * cloud(vec2(u * 0.80, seed * 9.0)) + 0.25 * cloud(vec2(u * 2.3, seed * 4.0)) + 0.06);\n" \
+    "  float v = up / high + 1.5 * (cloud(p * vec2(1.6, 1.0)) - 0.5) + 0.5 * (cloud(p * vec2(5.0, 1.0) + 7.7) - 0.5);\n" \
+    "  float thick = (0.55 + 0.90 * cloud(vec2(u * 1.3 + 4.0, seed * 3.0)) + 0.30 * gust) * (0.45 + 0.75 * there);\n" \
+    "  float body = exp(-v * v / (thick * thick));\n" \
+    "  float silk = 0.55 * cloud(vec2(u * 3.2 + v * 0.3, v * 1.1 + seed)) + 0.30 * cloud(vec2(u * 8.0 + v * 0.8, v * 2.0 + seed)) + 0.15 * cloud(vec2(u * 19.0 + v, v * 3.4));\n" \
+    "  return there * body * (0.25 + 0.75 * smoothstep(0.22, 0.78, silk));\n" \
+    "}\n"
+#define STRIPS(strip) \
+    "#version 120\n" \
+    "uniform vec4 uLight;\n" \
+    "uniform sampler2D uFlow;\n" \
+    "const float STRIP = " strip ";\n" \
+    AIR_NOISE BAND \
+    "void main() {\n" \
+    "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.5)).xy;\n" \
+    "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, y = gl_TexCoord[0].y, cam = gl_TexCoord[0].x - sx, t = uLight.w, sum = 0.0;\n" \
+    "  for (int i = 0; i < 3; i++) {\n" \
+    "    float s = (STRIP + (float(i) + 0.5) / 3.0) / 4.0;\n"               /* 0 = far, 1 = near */ \
+    "    float base = 153.0 + 80.0 * pow(s, 1.15), near = pow((base - 148.0) / 68.0, 1.25) * 0.5;\n" \
+    "    sum += (0.58 + 0.10 * s) * band(sx + cam * near, base - y, 2.6 + 7.4 * s, 110.0 + 260.0 * s, s * 12.0 + 1.0, t, air.x * (5.0 + 30.0 * s), air.y);\n" \
+    "  }\n" \
+    "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-1.5 * sum)), 1.0);\n" \
+    "}\n"
 
-/* PORT_LAKE: 1 = mist and steam, 2 = water, 4 = the other levels, 16 = fog in the Castle, for tests; they are off there otherwise. */
+int lake_on = 1, lake_also, castle_fog;
+
+/* PORT_LAKE: 1 = clouds and steam in Ynt Eggs, 4 = the other levels, 16 = fog in the Castle, for tests; they are off there otherwise. */
 static int wanted(int bit, int setting) {
     static int forced = -2;
     if (forced == -2) {
@@ -54,7 +86,30 @@ static int wanted(int bit, int setting) {
     return !evil_classic() && (forced >= 0 ? (forced & bit) != 0 : !evil_test_plain() && setting);
 }
 int vapour_lake_wanted(void) { return wanted(1, lake_on); }
-int vapour_water_wanted(void) { return wanted(2, lake_water); }
+
+/* The wind over the lake, for each 32 pixels: how far it has carried what drifts to the left, and how hard a gust is there. */
+enum { ACROSS = 32 };
+static SurfaceTable *breeze(unsigned time) {
+    static float cells[2][ACROSS * 4 * 4];
+    static SurfaceTable tables[2];
+    static unsigned last = ~0u;
+    static int now;
+    int i, n, y;
+    float t = time * 0.02f, all;
+    if (time == last) return &tables[now];
+    last = time;
+    now ^= 1;
+    all = 0.45f * t - air_drift(time);
+    for (i = 0; i < ACROSS; i++) {
+        float x = (i + 0.5f) * 32 - 512 + 160, gone = all, gust = (-air_wind(t, x) - 0.32f) / 0.5f, *c = cells[now] + i * 4;
+        for (n = 0; n < 16; n++) gone += (air_wind(t - n * 0.4f, 160) - air_wind(t - n * 0.4f, x)) * 0.4f * (1 - n / 16.0f);
+        c[0] = gone;
+        c[1] = gust < 0 ? 0 : gust > 1 ? 1 : gust * gust * (3 - 2 * gust);
+        for (y = 1; y < 4; y++) memcpy(c + y * ACROSS * 4, c, 4 * sizeof *c);
+    }
+    tables[now] = (SurfaceTable){ .bend = cells[now], .w = ACROSS, .h = 4, .changed = 1 };
+    return &tables[now];
+}
 int vapour_also_wanted(void) { return wanted(4, lake_also); }
 int vapour_fog_wanted(int level) { return level == 20 ? wanted(16, castle_fog) : vapour_also_wanted(); }
 int vapour_gusts_wanted(void) { return wanted(8, 0); }
@@ -65,15 +120,17 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int cam
           { .fragment = SHADER("2.0", "0.0") }, { .fragment = SHADER("3.0", "0.0") } },
         { { .fragment = SHADER("0.0", "1.0") }, { .fragment = SHADER("1.0", "1.0") },
           { .fragment = SHADER("2.0", "1.0") }, { .fragment = SHADER("3.0", "1.0") } } };
+    static LightProgram clouds[LAKE_STRIPS] = {
+        { .fragment = STRIPS("0.0") }, { .fragment = STRIPS("1.0") }, { .fragment = STRIPS("2.0") }, { .fragment = STRIPS("3.0") } };
     static LightPacket packets[2][LAKE_STRIPS];
     static float still[4 * 4 * 4];
     static SurfaceTable air = { .bend = still, .w = 4, .h = 4 };
     LightPacket *p = &packets[buffer][strip];
     SetLightField(p);
     p->soft = 1;
-    p->shader = &shaders[lake->thick][strip];
-    p->flow = &air;
-    p->cell = 1024.0f / air.w;          /* so that .z goes over 1024 pixels */
+    p->shader = lake->also ? &shaders[lake->thick][strip] : &clouds[strip];
+    p->flow = lake->also ? &air : breeze(time);
+    p->cell = 1024.0f / p->flow->w;          /* so that .z goes over 1024 pixels */
     p->offX = p->offY = -0.5f;
     p->x = camX;
     p->y = -lake->down - down;
@@ -407,44 +464,26 @@ static const char k_sky[] =
     "#version 120\n"
     "uniform vec4 uLight;\n"
     "uniform sampler2D uFlow;\n"
-    AIR_NOISE
+    AIR_NOISE BAND
     "void main() {\n"
-    "  vec4 lines = texture2D(uFlow, vec2(0.5));\n"
-    "  float x = gl_TexCoord[0].x - 160.0, y = gl_TexCoord[0].y, t = uLight.w;\n"
-    "  float sum = 0.0, down = y / lines.x;\n"
-    "  if (down < 1.35) {\n"
-    "    float far = 1.0 / (1.25 - 0.62 * clamp(down, -0.6, 1.35));\n"          /* the lower, the further: smaller and flatter */
-    "    vec2 p = vec2(x * 0.0100, y * 0.034) * far + vec2(4000.0 - lines.z * 0.10, 9.0);\n"
-    "    vec2 q = p + 0.7 * vec2(cloud(p * 1.7 + t * 0.010), cloud(p * 1.7 + vec2(7.7, -t * 0.013)));\n"
-    "    float puff = 0.55 * cloud(q * 1.3) + 0.29 * cloud(q * 3.1 + 3.1) + 0.13 * cloud(q * 7.0) + 0.03 * cloud(q * 15.0);\n"
-    "    sum = 0.62 * smoothstep(0.34 + 0.22 * max(down, 0.0), 0.88, puff) * smoothstep(1.35, 0.60, down);\n"
+    "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.5)).xy;\n"
+    "  float x = gl_TexCoord[0].x, y = gl_TexCoord[0].y, t = uLight.w, sum = 0.0;\n"
+    "  for (int i = 0; i < 4; i++) {\n"                                   /* the lower, the further away */
+    "    float s = 1.0 - (float(i) + 0.5) / 4.0;\n"
+    "    sum += (0.26 + 0.16 * s) * band(x, 126.0 - 112.0 * pow(s, 1.3) - y, 3.0 + 10.0 * s, 120.0 + 230.0 * s, s * 11.0 + 40.0, t, air.x * (3.0 + 11.0 * s), air.y * 0.5);\n"
     "  }\n"
-    "  float off = (y - lines.y) / (y < lines.y ? 26.0 : 8.0);\n"
-    "  if (abs(off) < 2.5) sum += exp(-off * off) * (0.16 + 0.42 * cloud(vec2(x * 0.011 - t * 0.015, 3.0 + y * 0.03)));\n"
     "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-1.3 * sum)), 1.0);\n"
     "}\n";
 
 void vapour_sky(const VapourLake *lake, int camX, unsigned time, void *ot, int buffer) {
     static LightProgram shader = { .fragment = k_sky };
     static LightPacket packets[2];
-    static float lines[2][4 * 4 * 4];
-    static SurfaceTable tables[2];
     LightPacket *p = &packets[buffer];
-    SurfaceTable *table = &tables[buffer];
-    int i;
-    for (i = 0; i < 4 * 4 * 4; i += 4) {
-        lines[buffer][i] = lake->sky;
-        lines[buffer][i + 1] = lake->shore - 9;
-        lines[buffer][i + 2] = time * 0.02f * 0.5f + 0.4f * air_drift(time);     /* high up it blows on */
-    }
-    table->bend = lines[buffer];
-    table->w = table->h = 4;
-    table->changed = 1;
     SetLightField(p);
     p->soft = 1;
     p->shader = &shader;
-    p->flow = table;
-    p->cell = 256;
+    p->flow = breeze(time);
+    p->cell = 1024.0f / p->flow->w;
     p->offX = p->offY = -0.5f;
     p->x = camX * 0.02f;                /* the picture behind stands still; these all but */
     p->y = 0;
