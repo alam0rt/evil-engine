@@ -8,6 +8,10 @@ extern "C" int vapour_also_wanted() { return 0; }
 extern "C" int vapour_gusts_wanted() { return 0; }
 extern "C" void vapour_lifts(const VapourWoods *, const VapourField *, const short *, int, int, int, unsigned, void *, int) { }
 extern "C" void vapour_rain(int, const VapourBody *, int, int, int, unsigned, void *, int) { }
+extern "C" void vapour_no_flakes() { }
+extern "C" int vapour_has_flakes(int) { return 1; }
+extern "C" void vapour_flakes(int, unsigned *, int, int) { }
+extern "C" void vapour_snow(int, int, int, int, unsigned, void *, int) { }
 extern "C" void vapour_falls(const VapourFalls *, int, int, unsigned, void *, int) { }
 extern "C" void vapour_wisps(const VapourWisps *, int, int, unsigned, void *, int) { }
 extern "C" void vapour_water(const VapourLake *, const VapourWater *, int, int, unsigned, void *, int) { }

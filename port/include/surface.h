@@ -98,12 +98,13 @@ typedef struct HazePacket {
 } HazePacket;
 void SetHaze(HazePacket *p);
 
-/* Many small squares of one colour each, in whole game pixels. */
-typedef struct Dot { short x, y; unsigned char size, r, g, b; } Dot;
+/* Many small squares of one colour each. x, y on screen; dx, dy: how far it came in the last step, beside the level. */
+typedef struct Dot { float x, y, dx, dy; unsigned char size, r, g, b; } Dot;
 typedef struct DotPacket {
     OwnPacket own;
     const Dot *dots;
     int count;
+    float level;                        /* it goes with the level, 1 = as fast */
 } DotPacket;
 void SetDots(DotPacket *p);
 

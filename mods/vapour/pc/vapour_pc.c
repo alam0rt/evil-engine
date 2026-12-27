@@ -5,6 +5,7 @@
 #include "port_runtime.h"
 #include "air.h"
 #include "evil.h"
+#include "flakes.h"
 #include "grains.h"
 #include "ground.h"
 #include "lake.h"
@@ -168,6 +169,42 @@ static VapourField as_set(const VapourField *source) {
 static int psx_style(const VapourField *f) { return s_forced >= 0 ? s_forced == 2 : s_psx && !f->place->among; }
 
 static void grain_air(float x, float y, float *dx, float *dy) { mist_speed(x, y, dx, dy); }
+/* Snow goes through small whirls besides, less where the air stands still. */
+static void snow_air(float x, float y, float *dx, float *dy) {
+    float ax, ay, much;
+    mist_speed(x, y, dx, dy);
+    much = fabsf(*dx) + fabsf(*dy);
+    much = much > 0.6f ? 1 : much / 0.6f;
+    flakes_whirl(x, y, &ax, &ay);
+    *dx += ax * much;
+    *dy += ay * much;
+}
+/* It bounces off whoever stands there, a little. They are as in the rain (woods.c). */
+static VapourBody standing[BODIES];
+static int standingCount, standingX, standingY;
+static int off_bodies(float *x, float *y, float *dx, float *dy) {
+    int i;
+    for (i = 0; i < standingCount; i++) {
+        const VapourBody *b = &standing[i];
+        float wide = b->w * (b->h * 5 > b->w * 6 ? 0.30f : 0.48f), high = b->h * 0.48f;
+        float u = (*x - standingX - b->x - b->w * 0.5f) / wide, v = (*y - standingY - b->y - b->h * 0.5f) / high, far = u * u + v * v, size;
+        if (far >= 1) continue;
+        if (far < 0.01f) v = -0.1f, far = 0.01f + u * u;
+        far = sqrtf(far);
+        *x += u / far * wide * (1 - far);
+        *y += v / far * high * (1 - far);
+        u /= wide;
+        v /= high;
+        size = sqrtf(u * u + v * v);
+        far = (*dx * u + *dy * v) / size;                   /* so fast into it */
+        if (far < 0) {
+            *dx -= 1.5f * far * u / size;
+            *dy -= 1.5f * far * v / size;
+        }
+        return 1;
+    }
+    return 0;
+}
 
 int vapour_test_counters(void) {
     static int asked = -1;
@@ -215,7 +252,7 @@ Mist *mist_now(const VapourField *source) {
 /* Grains, in front of the ground. They go on by one step with the air. */
 void vapour_front(const VapourField *source, void *ot, int buffer) {
     static DotPacket packets[2];
-    static Dot dots[2][GRAINS_MOST];
+    static Dot dots[2][GRAINS_MOST * 2];
     static unsigned step;
     const VapourPlace *place = source->place;
     VapourField field = as_set(source);
@@ -227,7 +264,12 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
     if (!mist) return;
     from = SDL_GetPerformanceCounter();
     if (step != field.time || !grains_at(0, &(int){ 0 }, &(int){ 0 })) {
-        GrainAir air = { grain_air, ground_blocked, 0, 0, 0, 0, field.windX / 256.0f, field.windY / 256.0f };
+        GrainAir air = { place->flakes ? snow_air : grain_air, ground_blocked, place->flakes ? off_bodies : 0, 0, 0, 0, 0,
+                         field.windX / 256.0f, field.windY / 256.0f };
+        standingCount = place->flakes ? lake_bodies(standing) : 0;
+        standingX = field.x;
+        standingY = field.y;
+        flakes_step(field.time);
         mist_area(&air.l, &air.t, &air.r, &air.b);
         if (step + 1 != field.time) grains_reset();
         grains_step(&air, place->grains, place->grainCount);
@@ -237,7 +279,8 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
     write_sums(&field, mist);
     SetDots(p);
     p->dots = dots[buffer];
-    p->count = grains_dots(dots[buffer], field.x, field.y, field.lit);
+    p->count = grains_dots(dots[buffer], GRAINS_MOST * 2, field.x, field.y, field.lit, place->flakes);
+    p->level = 1;
     if (p->count) AddPrim(ot, p);
     haze(&field, mist, ot, buffer);             /* behind the grains, in front of the ground */
 }

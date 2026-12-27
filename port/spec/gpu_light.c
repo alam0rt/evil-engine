@@ -201,24 +201,42 @@ static void haze_draw(const OwnPacket *own) {
     glEnd();
 }
 
+/* There are thousands: all in one go, and none that is not in the picture. */
 static void dots_draw(const OwnPacket *own) {
+    enum { AT_ONCE = 2048 };
+    static struct Corner { float x, y; unsigned char r, g, b, a; } corners[AT_ONCE * 4];
     const DotPacket *p = (const DotPacket *)own;
     GpuPlace at = gpu_place();
-    int i;
+    float back = gpu_back(), scale = (float)at.h / (VIEW_H + 2 * at.marginY), moveX = at.moveX * p->level, moveY = at.moveY * p->level;
+    float l = -at.marginX - 4, r = VIEW_W + at.marginX, t = -at.marginY - 4, b = VIEW_H + at.marginY;
+    int i, k, n = 0;
     if (at.haveShader) pglUseProgram(0);
     glDisable(GL_TEXTURE_2D);
     blend_for_abe(0, 0);
-    glBegin(GL_QUADS);
-    for (i = 0; i < p->count; i++) {
-        const Dot *d = &p->dots[i];
-        float x = d->x + at.moveX, y = d->y + at.moveY;
-        glColor3ub(d->r, d->g, d->b);
-        glVertex2f(x, y);
-        glVertex2f(x + d->size, y);
-        glVertex2f(x + d->size, y + d->size);
-        glVertex2f(x, y + d->size);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+    glVertexPointer(2, GL_FLOAT, sizeof corners[0], &corners[0].x);
+    glColorPointer(4, GL_UNSIGNED_BYTE, sizeof corners[0], &corners[0].r);
+    for (i = 0; i <= p->count; i++) {
+        if (n && (i == p->count || n == AT_ONCE)) {
+            glDrawArrays(GL_QUADS, 0, n * 4);
+            n = 0;
+        }
+        if (i < p->count) {
+            const Dot *d = &p->dots[i];
+            float x = d->x + moveX - d->dx * back, y = d->y + moveY - d->dy * back;
+            struct Corner *c = &corners[n * 4];
+            if (x < l || x >= r || y < t || y >= b) continue;
+            /* To whole pixels of the window: all are equally large. */
+            x = ((int)((x + 4096) * scale + 0.5f)) / scale - 4096;
+            y = ((int)((y + 4096) * scale + 0.5f)) / scale - 4096;
+            for (k = 0; k < 4; k++) c[k] = (struct Corner){ x + (k == 1 || k == 2) * d->size, y + (k > 1) * d->size, d->r, d->g, d->b, 255 };
+            n++;
+        }
     }
-    glEnd();
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glColor4f(1, 1, 1, 1);
 }
 
 /* Each goes on by its own way between two steps. As sharp as the picture is. */

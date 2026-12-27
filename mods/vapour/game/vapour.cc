@@ -116,7 +116,7 @@ extern "C" void vapour_begin(void *world) {
     if (enabled) {
         fog.burning = place->fires && vapour_fire_wanted();
         fog.foggy = place->fog && vapour_fog_wanted(place->level);
-        enabled = fog.burning || fog.foggy || (!place->fires && !place->fog && vapour_wanted());
+        enabled = fog.burning || fog.foggy || (place->flakes ? vapour_also_wanted() : !place->fires && !place->fog && vapour_wanted());
         if (!g->paused) fog.liftCount = place->among ? lake_lifts(fog.lifts) : 0;
         enabled |= fog.liftCount > 0;
     }

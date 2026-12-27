@@ -71,6 +71,7 @@ typedef struct VapourPlace {
     unsigned char fires;    /* 1 = what burns there heats the air and smokes */
     /* Fog on the floors, in the light of r, g, b: how thick, in percent (more than 100 is well), and so many pixels high. */
     short fog, fogHigh;
+    unsigned char flakes;   /* 1 = its grains are the flakes of the level's own layers of snow, see VapourSnow */
 } VapourPlace;
 
 extern const VapourPlace vapour_places[];
@@ -168,6 +169,13 @@ enum { BODIES = 48 };
 int lake_rains(void);                       /* 1 = tell lake_body of each sprite */
 void lake_dry(void);                        /* a new step: nobody yet */
 void lake_body(int x, int y, int w, int h);
+int lake_bodies(VapourBody *out);           /* the sprites of this step, BODIES at most */
+/* Snow that is painted on two layers, one behind the level and one in front of it: their flakes, each by itself. */
+typedef struct VapourSnow { unsigned char level, stage, far, near; } VapourSnow;
+void vapour_no_flakes(void);
+int  vapour_has_flakes(int near);
+void vapour_flakes(int near, unsigned *rgb, int w, int h);      /* 0xBBGGRR, 0 = nothing; it is used up */
+void vapour_snow(int near, int camX, int camY, int scroll, unsigned time, void *ot, int buffer);
 void vapour_rain(int near, const VapourBody *bodies, int count, int camX, int camY, unsigned time, void *ot, int buffer);
 /* Falls painted in layer 0: they run. `at` as above, their first line, and the colour of light in them. */
 typedef struct VapourFalls { unsigned char level, stage, at, top, r, g, b; } VapourFalls;

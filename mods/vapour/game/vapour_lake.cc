@@ -3,6 +3,8 @@
 #include "screen.hh"
 #include "vapour.h"
 
+extern "C" void StoreImage(VramRect *r, void *p);
+
 #define COUNT(list) (sizeof(list) / sizeof(list[0]))
 
 /* Ynt Eggs: four strips of 16 lines, which drift to the left, the nearer the faster. The layers it hides besides have columns
@@ -16,7 +18,7 @@ extern "C" const VapourLake vapour_lakes[] = {
     /* Sno: between its houses on poles. In part 4 the last strip is before all, as the snow that blew there was. */
     { 7, 1, { 0, 1, 2, NO_STRIP }, 0, 38, 30, 14, 0, 0, 0, { 158, 178, 216 }, ALSO_SKY, 0, 0, 0, 0 },
     { 7, 2, { 0, 1, 2, NO_STRIP }, 0, 38, 30, 14, 0, 0, 0, { 158, 178, 216 }, ALSO_SKY, 0, 0, 0, 0 },
-    { 7, 3, { NO_STRIP, NO_STRIP, 0, NO_STRIP }, 0, 38, 30, 14, 0, 0, 0, { 158, 178, 216 }, ALSO_SKY, 0, 0, 0, 0 },
+    { 7, 3, { NO_STRIP, NO_STRIP, 0, NO_STRIP }, 0, 38, 30, 14, 0, 0, 0, { 158, 178, 216 }, ALSO_SKY, 0, 0, 0, 1 << 1 | 1 << 5 },
     { 7, 4, { 0, 1, NO_STRIP, 5 }, 0, 32, 26, 12, 0, 0, 0, { 172, 188, 220 }, ALSO_SKY, 0, 0, 0, 1 << 5 },
     /* Ynt Weeds. */
     { 13, 1, { 0, 1, 2, 4 }, 0, 16, 34, 42, 0, 0, 0, { 9, 24, 38 }, ALSO_WOODS, 0, 0, 0, 0 },
@@ -42,6 +44,8 @@ extern "C" const int vapour_lakeCount = COUNT(vapour_lakes);
 
 static const VapourWoods woodsAt[] = { { 13, 2, 3, 1, 4, 82, 100, 196 }, { 13, 3, 6, 0, 0, 62, 104, 190 }, { 13, 4, 6, 0, 0, 62, 104, 190 } };
 static const VapourWoods *woods;
+static const VapourSnow snowAt[] = { { 7, 3, 1, 5 } };
+static const VapourSnow *snow;
 static short liftAt[LIFTS];
 static int liftCount;
 
@@ -79,6 +83,9 @@ extern "C" void lake_stage(int level, int stage) {
     still = fallsGrid = 0;
     falls = 0;
     woods = 0;
+    snow = 0;
+    vapour_no_flakes();
+    for (int i = 0; i < (int)COUNT(snowAt); i++) if (snowAt[i].level == level && snowAt[i].stage == stage) snow = &snowAt[i];
     liftCount = 0;
     for (int i = 0; i < (int)COUNT(woodsAt); i++) if (woodsAt[i].level == level && woodsAt[i].stage == stage) woods = &woodsAt[i];
     for (int i = 0; i < (int)COUNT(fallsAt); i++) if (fallsAt[i].level == level && fallsAt[i].stage == stage) falls = &fallsAt[i];
@@ -148,7 +155,7 @@ extern "C" void lake_layer(int number, void *grid) {
     }
     if (Pours(number)) FindPours();
     if (woods && number == woods->lifts) FindLifts();
-    if (woods && number < 16) woodGrids[number] = grid;
+    if ((woods || snow) && number < 16) woodGrids[number] = grid;
     for (int i = 0; i < (int)COUNT(wisps); i++) {
         if (wisps[i].level != levelNow || (wisps[i].stage && wisps[i].stage != stageNow) || wisps[i].layer != number || ribbonCount == WISPS) continue;
         ribbons[ribbonCount].layer = grid;
@@ -236,7 +243,11 @@ extern "C" int lake_lifts(short *x) {
     }
     return n;
 }
-extern "C" int lake_rains() { return woods && woods->rainNear && Shown(); }
+extern "C" int lake_rains() { return ((woods && woods->rainNear) || snow) && Shown(); }
+extern "C" int lake_bodies(VapourBody *out) {
+    for (int i = 0; i < bodyCount; i++) out[i] = bodies[i];
+    return bodyCount;
+}
 extern "C" void lake_dry() { bodyCount = 0; }
 extern "C" void lake_body(int x, int y, int w, int h) {
     if (w < 6 || h < 6 || w > 200 || h > 200 || x + w < -200 || x > 600 || bodyCount == BODIES) return;
@@ -252,6 +263,51 @@ static void Woods(void *grid) {
     if (woods->rainFar && grid == woodGrids[woods->rainFar]) vapour_rain(0, 0, 0, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
     if (woods->rainNear && grid == woodGrids[woods->rainNear]) vapour_rain(1, bodies, bodyCount, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
+/* What a layer shows now, from the video memory. */
+static void CutFlakes(int near, int number) {
+    enum { WIDE = 21 * 16, HIGH = 16 * 16 };
+    static u32 picture[HIGH * WIDE];
+    GameState *g = g_pGameState;
+    LayerDef *d = g->level.Layer(number);
+    u16 *map = g->level.Tilemap(number);
+    if (d->area.r * 16 > WIDE || d->area.b * 16 > HIGH) return;
+    int wide = d->area.r * 16;
+    for (int row = 0; row < d->area.b; row++) for (int col = 0; col < d->area.r; col++) {
+        int number = map[row * d->area.r + col] & 0xFFF;
+        const TileInfo *t = number && number < g->tileCount ? &g->tiles[number] : 0;
+        u16 dots[16 * 10], colours[256];
+        VramRect r;
+        int deep = t ? (t->tpage >> 7 & 3) == 1 : 0;
+        if (t) {
+            r.x = ((t->tpage & 15) << 6) + (t->u >> (deep ? 1 : 2));
+            r.y = (t->tpage >> 4 & 1) << 8 | (t->tpage >> 11 & 1) << 9 | t->v;
+            r.w = deep ? 9 : 5;
+            r.h = 16;
+            StoreImage(&r, dots);
+            r.x = (t->clut & 63) << 4;
+            r.y = t->clut >> 6;
+            r.w = deep ? 256 : 16;
+            r.h = 1;
+            StoreImage(&r, colours);
+        }
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+            u32 c = 0;
+            if (deep) c = dots[y * 9 + ((x + (t->u & 1)) >> 1)] >> ((x + t->u & 1) * 8) & 255;
+            else if (t) c = dots[y * 5 + ((x + (t->u & 3)) >> 2)] >> ((x + t->u & 3) * 4) & 15;
+            c = t ? colours[c] : 0;
+            if (c) c = (c & 31) * 2106 >> 8 | (c >> 5 & 31) * 2106 >> 8 << 8 | (c >> 10 & 31) * 2106 >> 8 << 16;
+            picture[(row * 16 + y) * wide + col * 16 + x] = c;
+        }
+    }
+    vapour_flakes(near, picture, wide, d->area.b * 16);
+}
+static void Snow(int near) {
+    GameState *g = g_pGameState;
+    int number = near ? snow->near : snow->far;
+    LayerDef *d = g->level.Layer(number);
+    if (!vapour_has_flakes(near)) CutFlakes(near, number);
+    vapour_snow(near, g->camX, g->camY, d->scrollX, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+}
 extern "C" void lake_draw(void *grid) {
     int i;
     if (!grid || !Here()) return;
@@ -264,6 +320,7 @@ extern "C" void lake_draw(void *grid) {
     if (grid == still && lake->also >= ALSO_WATER && lake->also < ALSO_WOODS && vapour_also_wanted()) Water();
     if (!Shown()) return;
     if (woods) Woods(grid);
+    if (snow && (grid == woodGrids[snow->far] || grid == woodGrids[snow->near])) Snow(grid == woodGrids[snow->near]);
     for (i = LAKE_STRIPS - 1; i >= 0; i--)     /* the last that is added is behind the others */
         if (strips[i] == grid) vapour_lake(lake, i, StripDown(i), lake->also ? g_pGameState->level.Layer(lake->strips[i])->scrollY : 0,
             g_pGameState->level.Layer(lake->strips[i])->scrollX, g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);

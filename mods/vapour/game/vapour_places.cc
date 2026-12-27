@@ -36,6 +36,8 @@ extern "C" const VapourPlace vapour_places[] = {
     SHRINE(3, 18, 16, 14, 110, 52),
     SHRINE(4, 19, 17, 8, 110, 52),
     FIRES(6),               /* the Boiler: its vents */
+    /* Sno, where it snows. */
+    { 7, 3, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_SNOW, 2600, { 42, 0, 0, VAPOUR_WEATHER, 0, 24 }, 1, 0, 0, 1 },
     CASTLE(1, 115, 52),
     CASTLE(2, 115, 52),
     CASTLE(3, 115, 52),

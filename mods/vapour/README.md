@@ -186,6 +186,11 @@ Sno has the clouds of Ynt Eggs at every height of its sky (`SKY` in `lake.c`), e
 that they pass between the houses. In part 4 the last strip takes the place of the snow that blew there. The faint squares round
 its houses are in their pictures; the mod clean-picture takes them away.
 
+Where it snows in Sno (part 3), the level has two layers of painted snow. `flakes.c` cuts each flake out of them while the level
+runs, and lets it go with the wind from where it was drawn, through small whirls. Between the two there are more of the same
+flakes at Klaymen's distance: those are grains, so platforms stop them, they bounce off sprites, gather in dips, and a gust
+takes them away again.
+
 `deep_places` (off by default) does the like for other levels: the ribbons of smoke in Worm Graveyard, mist between the
 clouds of Monk Rushmore (parts 1, 2, 3, 6), whose strips now move with the camera, the nearer the more, and a surface
 for the sludge of the hot dog factory (parts 1, 3, 4), with a smog on it. What runs out of

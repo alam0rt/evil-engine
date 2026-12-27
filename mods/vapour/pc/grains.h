@@ -24,14 +24,15 @@ extern const GrainKind grain_kinds[GRAIN_KINDS];
 typedef struct GrainAir {               /* what the air does at a place             */
     void (*speed)(float x, float y, float *dx, float *dy);
     int  (*blocked)(int x, int y);
+    int  (*turned)(float *x, float *y, float *dx, float *dy);   /* somebody was in its way; or 0 */
     int  l, t, r, b;                    /* there are grains in here                 */
     float windX, windY;
 } GrainAir;
 
 void grains_reset(void);
 void grains_step(const GrainAir *air, int kind, int count);
-/* As they are to be drawn, l and t at 0, 0; how many. lit: 128 = in their own colours. */
-int  grains_dots(Dot *out, int l, int t, const unsigned char *lit);
+/* As they are to be drawn, l and t at 0, 0; how many. lit: 128 = in their own colours. flakes: snow that flies looks like the level's. */
+int  grains_dots(Dot *out, int most, int l, int t, const unsigned char *lit, int flakes);
 int  grains_lying(void);
 int  grains_at(int i, int *x, int *y);  /* 0 = no more of them                      */
 
