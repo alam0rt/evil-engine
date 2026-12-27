@@ -21,6 +21,8 @@
     "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n" \
     "}\n"
 
+/* How much the seconds have gained since the picture before this one: 0 while the game is paused. */
+float air_pace(unsigned time, int buffer);
 float air_cloud(float x, float y);          /* cloud() of the shaders, the same */
 float air_wind(float seconds, float x);     /* -1 to 1, x on screen */
 /* How far what rises there leans at so many heights, from the bottom to the top. */

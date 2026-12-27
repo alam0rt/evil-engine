@@ -60,3 +60,8 @@ float air_cloud(float x, float y) {
     low = hash(ax, ay + 1) + (hash(ax + 1, ay + 1) - hash(ax, ay + 1)) * fx;
     return top + (low - top) * fy;
 }
+float air_pace(unsigned time, int buffer) {
+    static unsigned at[2];
+    at[buffer & 1] = time;
+    return time - at[(buffer & 1) ^ 1] == 1 ? 0.02f : 0;
+}

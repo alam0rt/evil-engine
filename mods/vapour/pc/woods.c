@@ -9,7 +9,7 @@
 
 extern void AddPrim(void *ot, void *p);
 
-static void send(LightPacket *p, LightProgram *shader, SurfaceTable *flow, float x, float y, unsigned time, void *ot) {
+static void send(LightPacket *p, LightProgram *shader, SurfaceTable *flow, float x, float y, unsigned time, void *ot, int buffer) {
     SetLightField(p);
     p->soft = 1;
     p->covers = 1;
@@ -20,7 +20,7 @@ static void send(LightPacket *p, LightProgram *shader, SurfaceTable *flow, float
     p->x = x;
     p->y = y;
     p->time = time * 0.02f;
-    p->pace = 0.02f;
+    p->pace = air_pace(time, buffer);
     AddPrim(ot, p);
 }
 
@@ -75,7 +75,7 @@ void vapour_lifts(const VapourWoods *w, const VapourField *air, const short *x, 
         for (i = 1; i < 4 * 4 * 4; i += 4) still[i] = -0.4f;
         calm.changed = 1;
     }
-    send(p, &shader, mist ? (SurfaceTable *)&mist->table : &calm, camX, camY, time, ot);
+    send(p, &shader, mist ? (SurfaceTable *)&mist->table : &calm, camX, camY, time, ot, buffer);
     if (mist) {
         p->cell = mist->cell;
         p->offX = mist->offX;
@@ -257,8 +257,8 @@ void vapour_rain(int near, const VapourBody *bodies, int count, int camX, int ca
         }
         draw_drops(camX, camY, ot, buffer);
     }
-    *table = (SurfaceTable){ .bend = c, .w = RAYS, .h = 2, .changed = 1 };
-    send(p, &shaders[near], table, camX, 0, time, ot);
+    *table = (SurfaceTable){ .bend = c, .w = RAYS, .h = 2, .changed = 1, .exact = 1, .texture = table->texture };
+    send(p, &shaders[near], table, camX, 0, time, ot, buffer);
     if (near) p->level = p->down = 1;
     p->r = 0.62f;
     p->g = 0.66f;

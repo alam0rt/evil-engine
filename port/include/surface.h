@@ -16,6 +16,7 @@ typedef struct SurfaceTable {
     int      w, h;
     const float *bend;                  /* w * h times: to the right and down in pixels, light, how much (0 to 1) */
     int      changed;                   /* set it when bend has new contents        */
+    int      exact;                     /* 1 = it has large numbers, of which small parts count */
 } SurfaceTable;
 
 typedef struct SurfacePacket {
@@ -72,6 +73,8 @@ typedef struct LightPacket {
     float cell, offX, offY;
     float x, y, time, r, g, b;
     float pace;                         /* what `time` gains in a step, for the pictures between two; 0 = it waits */
+    float paceX;                        /* and `x`, where `level` does not say it */
+    const SurfaceTable *before;         /* `flow` one step ago, as large: between two steps it is on its way; or 0 */
     int covers;                         /* 0 = light, which is added. 1 = it hides what is behind it, by its alpha, which its
                                          * colour has been multiplied with */
     int soft;                           /* 1 = one pixel for one of the game's is enough */

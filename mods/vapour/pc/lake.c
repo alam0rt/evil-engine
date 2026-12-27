@@ -213,14 +213,19 @@ static void catch_some(float before, float t, float gone, int camX, const Vapour
 /* The wind over the lake, four rows. 0: for each 32 pixels how far it has carried what drifts to the left, and how
  * hard a gust is there. 1: the squalls: which roll (-1 = none), where on screen, how far up, a number of its own; then how far
  * up it has let go, and how much of the roll it has. 2: how each leans, from its foot to its top. 3: the colour of a cloud where no light falls on it. */
+static struct { SurfaceTable *before; int camX, went; } was;    /* the same one step ago */
 static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
-    static float cells[2][ACROSS * 4 * 4];
-    static SurfaceTable tables[2];
+    static float cells[2][ACROSS * 4 * 4], went[ACROSS * 4 * 4], allBefore;
+    static SurfaceTable tables[2], before = { .bend = went, .w = ACROSS, .h = 4 };
     static unsigned last = ~0u;
     static int now;
-    int i, n;
+    int i, n, on = time == last + 1;
     float t = time * 0.02f, all, *row;
     if (time == last) return &tables[now];
+    memcpy(went, cells[now], sizeof went);
+    was.before = on ? &before : 0;
+    was.went = on && abs(camX - was.camX) < 64 ? camX - was.camX : 0;
+    was.camX = camX;
     now ^= 1;
     row = cells[now];
     memset(row, 0, sizeof cells[now]);
@@ -248,8 +253,18 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
         c[SQUALLS * 4 + 1] = part(age / 2.0f) * (1 - part((age - 7) / 4.0f));
         c[SQUALLS * 4 + 2] = s->base;
         air_leans(t, c[1] + 160, row + (2 * ACROSS + i * LEANS) * 4, 4, LEANS);
+        if (on) {                       /* where it was, seen from here; what has just begun was nowhere */
+            float *b = went + (ACROSS + i) * 4;
+            if (b[0] != c[0] || b[3] != c[3]) {
+                memcpy(b, c, 4 * sizeof *b);
+                memcpy(b + SQUALLS * 4, c + SQUALLS * 4, 4 * sizeof *b);
+                memcpy(went + (2 * ACROSS + i * LEANS) * 4, row + (2 * ACROSS + i * LEANS) * 4, LEANS * 4 * sizeof *b);
+            }
+            b[1] = c[1] + (all - allBefore) * (5 + 30 * near) + (lake->also ? 0 : was.went * (0.02f + 0.48f * powf(near, 1.5f)));
+        }
     }
-    tables[now] = (SurfaceTable){ .bend = row, .w = ACROSS, .h = 4, .changed = 1 };
+    allBefore = all;
+    tables[now] = (SurfaceTable){ .bend = row, .w = ACROSS, .h = 4, .changed = 1, .exact = 1, .texture = tables[now].texture };
     return &tables[now];
 }
 int vapour_also_wanted(void) { return wanted(4, lake_also); }
@@ -288,7 +303,9 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
     p->y = -lake->down - down;
     p->down = sinks / 65536.0f;
     p->time = time * 0.02f;
-    p->pace = 0.02f;
+    p->pace = air_pace(time, buffer);
+    p->before = covers && p->pace > 0 ? was.before : 0;
+    p->paceX = p->before && !woods ? was.went : 0;
     p->r = lake->r / 100.0f;
     p->g = lake->g / 100.0f;
     p->b = lake->b / 100.0f;

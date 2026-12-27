@@ -7,6 +7,7 @@ enum { ADDED = 1 << 5, PER_PIXEL = 2, HAZE_REACH = 6 };
 
 static void sheet(const GpuPlace *at, const LightPacket *p) {
     int i;
+    float fromX = p ? p->x - gpu_back() * p->paceX : 0;
     float moveX = p ? at->moveX * p->level : 0, moveY = p ? at->moveY * p->down : 0;
     glBegin(GL_TRIANGLE_STRIP);
     for (i = 0; i < 4; i++) {
@@ -14,7 +15,7 @@ static void sheet(const GpuPlace *at, const LightPacket *p) {
         int y = (i & 2) ? VIEW_H + at->marginY : -at->marginY;
         if (p) {
             float u = (x - moveX - VIEW_W / 2) / p->cell, v = (y - moveY - VIEW_H / 2) / p->cell;
-            glTexCoord4f(x - moveX + p->x, y - moveY + p->y, 0.5f + (u + 0.5f + p->offX) / p->flow->w, 0.5f + (v + 0.5f + p->offY) / p->flow->h);
+            glTexCoord4f(x - moveX + fromX, y - moveY + p->y, 0.5f + (u + 0.5f + p->offX) / p->flow->w, 0.5f + (v + 0.5f + p->offY) / p->flow->h);
         } else {
             glTexCoord2f((float)(i & 1), (float)!(i & 2));
         }
@@ -23,9 +24,25 @@ static void sheet(const GpuPlace *at, const LightPacket *p) {
     glEnd();
 }
 
+/* Between two steps, a small table is on its way from one to the other. */
+static SurfaceTable *on_its_way(const LightPacket *p) {
+    enum { MOST = 1024 * 4 };
+    static float cells[MOST];
+    static SurfaceTable mixed = { .bend = cells };
+    float back = gpu_back();
+    int i, n = p->flow->w * p->flow->h * 4;
+    if (back <= 0 || !p->before || n > MOST) return p->flow;
+    for (i = 0; i < n; i++) cells[i] = p->flow->bend[i] + (p->before->bend[i] - p->flow->bend[i]) * back;
+    mixed.w = p->flow->w;
+    mixed.h = p->flow->h;
+    mixed.exact = p->flow->exact;
+    mixed.changed = 1;
+    return &mixed;
+}
+
 static void shine(const GpuPlace *at, const LightPacket *p) {
     unsigned program = p->shader->program;
-    bind_field(p->flow);
+    bind_field(on_its_way(p));
     pglUseProgram(program);
     pglUniform1i(pglGetUniformLocation(program, "uFlow"), 0);
     pglUniform4f(pglGetUniformLocation(program, "uLight"), p->r, p->g, p->b, p->time - gpu_back() * p->pace);
