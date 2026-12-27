@@ -108,7 +108,7 @@ static void begin(Grain *g, int l, int t, int r, int b, int how) {
     rise(g);
     g->age = kind->life ? (short)(any() % (kind->life / 2)) : 0;
     g->any = any();
-    g->look = (unsigned char)((any() & 3) | (any() % 100 < (unsigned)kind->large ? 4 : 0));
+    g->look = (unsigned char)((any() & 3) | ((int)(any() % 100) < (air->large ? air->large : kind->large) ? 4 : 0));
     g->dx = air->windX;
     g->dy = air->windY + kind->weight / kind->drag;
     for (n = 0; n < 8; n++) {
@@ -165,6 +165,10 @@ static void fly(Grain *g) {
         } else if (tx != x && !full(tx, y)) {   /* along the ground or a roof */
             int down = g->dy > 0;
             g->x = nx;
+            if (!down && kind->life) {                  /* held against a roof it goes out */
+                g->x = air->l - 1;
+                return;
+            }
             g->dy = 0;
             g->dx *= 0.8f;
             if (down && may_lie() && SIZE(g->dx) < kind->lift) {
@@ -177,6 +181,10 @@ static void fly(Grain *g) {
         } else {
             if (g->dy > 0 && may_lie()) {
                 settle(g);
+                return;
+            }
+            if (g->dy < 0 && kind->life) {
+                g->x = air->l - 1;
                 return;
             }
             g->dx = g->dy = 0;

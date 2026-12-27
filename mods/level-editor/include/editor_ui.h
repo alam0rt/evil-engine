@@ -55,6 +55,9 @@ void box(double x, double y, double w, double h, unsigned c);
 void frame(double x, double y, double w, double h, double thick, unsigned c);
 void text(int x, int y, unsigned c, const char *format, ...);
 void text_part(int x, int y, unsigned c, const char *text, int most);
+void pen(double x, double y, double size, unsigned c, const char *t);       /* the title menu's letters */
+int  pen_width(const char *t);
+void ui_picture(unsigned id, int x, int y, int size);
 int  over(int x, int y, int w, int h);
 int  button(int x, int y, int w, int lit, const char *label);
 int  button_raw(int x, int y, int w, int h, int lit, int hot, const char *label);

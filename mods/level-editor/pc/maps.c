@@ -120,9 +120,7 @@ Stage *map_new(const char *id, int part, int width, int height) {
     s->map.part = part;
     snprintf(s->map.base, sizeof(s->map.base), "%s", id);
     strcpy(s->map.title, "NEW MAP");
-    s->map.air.own = 1;
-    s->map.air.high = 40;
-    s->map.air.most = 6;
+    map_air_new(&s->map.air);
     new_key(s->map.key);
     empty(s, width, height);
     map_parallax(s);
@@ -188,13 +186,17 @@ int map_size(Stage *s, int width, int height, int dx, int dy) {
 
 /* ---- the air ---------------------------------------------------------------- */
 
-static const char *const k_air[AIR_NUMBERS] = { "own", "fog", "high", "red", "green", "blue", "wind", "gusts", "grains", "count", "sky", "thick",
-                                                "skyred", "skygreen", "skyblue", "birds", "flock" };
-static const short k_airLimits[AIR_NUMBERS][2] = AIR_LIMITS;
+static const char *const k_air[AIR_NUMBERS] = { "own", "fog", "high", "red", "green", "blue", "size", "speed", "wind", "up", "gusts", "gust", "every", "sway", "swirl",
+                                                "stir", "grains", "count", "large", "sky", "thick", "skysize", "skyspeed", "skyred", "skygreen", "skyblue", "birds", "flock" };
+static const short k_airLimits[AIR_NUMBERS][3] = AIR_LIMITS;
 void map_air_limit(EvilAir *a) {
     short *v = &a->own;
     int i;
     for (i = 0; i < AIR_NUMBERS; i++) v[i] = v[i] < k_airLimits[i][0] ? k_airLimits[i][0] : v[i] > k_airLimits[i][1] ? k_airLimits[i][1] : v[i];
+}
+void map_air_new(EvilAir *a) {
+    int i;
+    for (i = 0; i < AIR_NUMBERS; i++) (&a->own)[i] = k_airLimits[i][2];
 }
 static void air_line(FILE *f, const EvilAir *a) {
     const short *v = &a->own;
@@ -203,9 +205,10 @@ static void air_line(FILE *f, const EvilAir *a) {
     for (i = 1; i < AIR_NUMBERS && !a->own; i++) fprintf(f, " %s %d", k_air[i], v[i]);
     fputc('\n', f);
 }
-static void read_air(const char *at, EvilAir *a) {
+void map_air_read(const char *at, EvilAir *a) {
     char name[16];
     int value, n, i;
+    map_air_new(a);
     for (; sscanf(at, " %15s %d%n", name, &value, &n) == 2; at += n) {
         if (value < -3000 || value > 3000) value = 0;
         for (i = 0; i < AIR_NUMBERS; i++) if (!strcmp(name, k_air[i])) (&a->own)[i] = (short)value;
@@ -311,7 +314,7 @@ Stage *map_load(const char *path, char *why, size_t size) {
     rewind(f);
     while (fgets(line, sizeof(line), f)) {
         StageLayer *l;
-        if (!strncmp(line, "map air ", 8)) { read_air(line + 8, &s->map.air); continue; }
+        if (!strncmp(line, "map air ", 8)) { map_air_read(line + 8, &s->map.air); continue; }
         if (sscanf(line, "map platform %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4]) == 5) {
             if (s->map.platformCount == STAGE_PLATFORMS || v[0] < -300 || v[0] > w || v[1] < -30 || v[1] > h || v[2] < 1 || v[2] > 200 || v[3] < 1 || v[3] > 300) { bad++; continue; }
             s->map.platforms[s->map.platformCount++] = (struct MapPlatform){ (short)v[0], (short)v[1], (short)v[2], (short)v[3], v[4] };

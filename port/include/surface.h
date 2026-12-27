@@ -68,7 +68,7 @@ enum { NOISE_W = 1024, NOISE_H = 512, NOISE_LEFT = 256, NOISE_TOP = 64 };
 typedef struct LightProgram {
     const char *fragment;
     unsigned program;                   /* the renderer's: 0 at first, and if it cannot be used */
-    int tried, places[8];
+    int tried, places[9];
     const char *name;                   /* for budget.h */
 } LightProgram;
 typedef struct SheetBox { int l, t, r, b; } SheetBox;
@@ -85,6 +85,7 @@ typedef struct LightPacket {
                                          * colour has been multiplied with */
     int soft;                           /* 1 = one pixel for one of the game's is enough */
     float level, down;                  /* it goes with the level to the sides and down, also between two steps: 1 = as fast */
+    float grow, much;                   /* uSize: so many times as large, and so much of it; 0 = 1 */
     SheetBox only;                      /* on screen: there is nothing outside of that, which saves time. All 0 = it can be everywhere */
 } LightPacket;
 void SetLightField(LightPacket *p);

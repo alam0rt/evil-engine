@@ -35,11 +35,16 @@ static EvilAirMap map;
 static int isMap;
 static VapourPlace own;                 /* of a map that says itself what is in its air */
 static void OwnPlace(const EvilAir *a, int level, int stage) {
-    VapourPlace p = { level, stage, a->r, a->g, a->b, 1040, 0, 0, 0, 1, 0, 0, { a->wind, 0, 40, 150, 0, 20 }, 1, a->fog, a->high, 0 };
+    VapourPlace p = { level, stage, a->r, a->g, a->b, 1040, 0, 0, 0, 1, 0, 0, { a->wind, -a->up, 0, 0, a->sway, a->swirl }, 1, a->fog, a->high, 0,
+                      a->fogSize, a->fogSpeed ? a->fogSpeed : -1, a->stir ? a->stir : -1, a->large ? a->large : -1 };
     static const u8 grains[AIR_GRAINS] = { VAPOUR_NOTHING, VAPOUR_SNOW, VAPOUR_DUST, VAPOUR_EMBERS };
     p.grains = grains[a->grains];
     p.grainCount = a->grains ? a->count : 0;
-    if (a->weather) p.wind.every = VAPOUR_WEATHER;
+    if (a->weather == AIR_WEATHER) p.wind.every = VAPOUR_WEATHER;
+    else if (a->weather == AIR_GUSTS || a->sway) {
+        p.wind.every = a->every * 50;
+        p.wind.gust = a->weather == AIR_GUSTS ? a->gust : 0;
+    }
     own = p;
     place = &own;
 }

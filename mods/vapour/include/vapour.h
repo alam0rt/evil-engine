@@ -72,6 +72,10 @@ typedef struct VapourPlace {
     /* Fog on the floors, in the light of r, g, b: how thick, in percent (more than 100 is well), and so many pixels high. */
     short fog, fogHigh;
     unsigned char flakes;   /* 1 = its grains are the flakes of the level's own layers of snow, see VapourSnow */
+    /* For maps, in percent; 0 = as it always is, and stir and large: less than 0 = none. */
+    short fogSize, fogSpeed;
+    short stir;             /* how much whoever moves stirs it                     */
+    short large;            /* so many of its grains are                           */
 } VapourPlace;
 
 extern const VapourPlace vapour_places[];
@@ -151,6 +155,8 @@ typedef struct VapourLake {
     unsigned char at;                       /* the water lies before this layer, and over what is behind it */
     unsigned char thick;                    /* 1 = the mist is high, and curls. ALSO_HAZE: so many percent of it, and without rays of light; 0 = all */
     unsigned short hide;                    /* layers it takes the place of, a bit for each */
+    short size, speed, much;                /* for maps, ALSO_SKY and ALSO_HAZE, in percent; size and much: 0 = 100.
+                                             * speed is so much more or less than always; less than -100 = the other way */
 } VapourLake;
 enum { ALSO_MIST = 1, ALSO_WATER, ALSO_POOL,     /* a pool: its mirror image is painted */
        ALSO_WOODS,                             /* no water: mist between the rows of trees, each strip before its layer */

@@ -80,12 +80,13 @@ static const char k_fog[] =
     "#version 120\n"
     "uniform vec4 uLight;\n"
     "uniform sampler2D uFlow;\n"
+    "uniform vec4 uSize;\n"
     AIR_NOISE
     "void main() {\n"
     "  vec4 air = texture2D(uFlow, gl_TexCoord[0].zw);\n"
     "  if (air.z < 0.02) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"    /* `thick` would be 0 */
     "  float t = uLight.w * 0.25;\n"
-    "  vec2 p = gl_TexCoord[0].xy * vec2(0.030,0.052) - clamp(air.xy*0.15, -0.08, 0.08);\n"
+    "  vec2 p = gl_TexCoord[0].xy * vec2(0.030,0.052) / uSize.x - clamp(air.xy*0.15, -0.08, 0.08);\n"
     "  p += 0.9 * vec2(cloud(p*0.7+vec2(t*0.5,0)), cloud(p*0.9+vec2(7,-t*0.4)));\n"
     "  float puffs = 0.52*cloud(p-vec2(t*0.6,0)) + 0.30*cloud(p*2.2+t*vec2(0.3,0.4)) + 0.18*cloud(p*4.9-vec2(t,0));\n"
     "  float thick = smoothstep(0.05, 0.95, max(air.z, 0.0) * (0.35 + 1.5*puffs));\n"
@@ -157,12 +158,14 @@ static VapourField as_set(const VapourField *source) {
     field.g = source->g * light / 100;
     field.b = source->b * light / 100;
     if (source->place->wind.every == VAPOUR_WEATHER) field.windX = (int)(source->windX * air_wind(source->time * 0.02f, 160));
+    int stir = source->place->stir < 0 ? 0 : source->place->stir ? source->place->stir : 100;
     field.count = 0;
     for (i = 0; i < source->count; i++) {
         Puff p = source->puffs[i];
-        p.dx = (short)roundf(p.dx * (s_wake / 100.0f));
-        p.dy = (short)roundf(p.dy * (s_wake / 100.0f));
-        p.flap = (short)roundf(p.flap * (s_flap / 100.0f));
+        p.dx = (short)roundf(p.dx * (s_wake * stir / 10000.0f));
+        p.dy = (short)roundf(p.dy * (s_wake * stir / 10000.0f));
+        p.flap = (short)roundf(p.flap * (s_flap * stir / 10000.0f));
+        p.burst = (short)(p.burst * stir / 100);
         if (p.dx || p.dy || p.flap || p.burst) field.puffs[field.count++] = p;
     }
     return field;
@@ -273,7 +276,7 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
     if (step != field.time || !grains_at(0, &(int){ 0 }, &(int){ 0 })) {
         BUDGET(BUDGET_FLUID);
         GrainAir air = { place->flakes ? snow_air : grain_air, ground_blocked, place->flakes ? off_bodies : 0, 0, 0, 0, 0,
-                         field.windX / 256.0f, field.windY / 256.0f };
+                         field.windX / 256.0f, field.windY / 256.0f, place->large };
         standingCount = place->flakes ? lake_bodies(standing) : 0;
         standingX = field.x;
         standingY = field.y;
@@ -332,6 +335,8 @@ void vapour_render(const VapourField *source, void *ot, int buffer) {
     p->only = (SheetBox){ 0, 0, 0, 0 };
     if (f->foggy && !mist_foggy(&p->only)) return;
     p->time = f->time * 0.012f;
+    p->grow = f->foggy ? f->place->fogSize / 100.0f : 0;
+    if (f->foggy && f->place->fogSpeed) p->time *= f->place->fogSpeed < 0 ? 0 : f->place->fogSpeed / 100.0f;
     p->r = f->r / 255.0f;
     p->g = f->g / 255.0f;
     p->b = f->b / 255.0f;

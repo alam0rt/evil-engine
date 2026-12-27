@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "editor_ui.h"
+#include "Game/asset_ids.h"
 #include "joiner.h"
 #include "maps.h"
 #include "port_files.h"
@@ -51,12 +52,15 @@ int map_type_key(int key) {
     return 1;
 }
 static void word_row(int x, int y, int w, int what, const char *label, const char *value) {
-    int most = (w - 6 * U) / (6 * U), n = (int)strlen(value), at;
+    int most = (w - 6 * U) / (6 * U), n = (int)strlen(value), at, i;
     char buf[48];
     text(x, y, GREY, "%s", label);
     at = s_typing == what && n >= most ? n - most + 1 : 0;      /* the end, while it is written */
-    snprintf(buf, sizeof(buf), "%s%s", value + at, s_typing == what && SDL_GetTicks() / 400 % 2 ? "_" : "");
-    if (button(x, y + 9 * U, w, s_typing == what, buf)) type_what(s_typing == what ? NOTHING : what);
+    snprintf(buf, sizeof(buf), "%s", value + at);
+    i = button(x, y + 9 * U, w, s_typing == what, "");
+    text_part(x + 3 * U, y + 11 * U, WHITE, buf, most);
+    if (s_typing == what && SDL_GetTicks() / 400 % 2) ui_picture(SPR_OPTION_PASSWORD_CURSOR, x + (3 + 6 * (int)strlen(buf)) * U, y + 18 * U, 6 * U);
+    if (i) type_what(s_typing == what ? NOTHING : what);
     else if (in.click && s_typing == what) type_what(NOTHING);
 }
 
@@ -322,71 +326,97 @@ void platform_panel(int x, int y, int w) {
 
 /* ---- the air --------------------------------------------------------------------- */
 
-static const struct { const char *name; EvilAir air; } k_airs[] = {
-    /*                 own  fog high   r   g   b  wind gusts  grains count      sky        thick  r    g    b  birds flock */
-    { "As its level",  { 1,   0, 40,   0,  0,  0,   0, 0, AIR_NOTHING, 0,    AIR_CLEAR,      0,   0,   0,   0,   0,  6 } },
-    { "Clear",         { 0,   0, 40,   0,  0,  0,   0, 0, AIR_NOTHING, 0,    AIR_CLEAR,      0,   0,   0,   0,   0,  6 } },
-    { "Morning mist",  { 0,  90, 44,  30, 32, 36,   8, 1, AIR_NOTHING, 0,    AIR_HAZE,      60, 120, 130, 145,   0,  6 } },
-    { "Thick fog",     { 0, 170, 84,  52, 54, 58,   4, 0, AIR_NOTHING, 0,    AIR_HAZE,     100, 150, 156, 165,   0,  6 } },
-    { "Castle fog",    { 0, 115, 52,  60, 30, 27,   0, 0, AIR_NOTHING, 0,    AIR_CLEAR,      0,   0,   0,   0,   0,  6 } },
-    { "Smog",          { 0, 110, 60,  34, 34, 12,   6, 0, AIR_NOTHING, 0,    AIR_HAZE,      90,  88,  86,  34,   0,  6 } },
-    { "Snow",          { 0,   0, 40,   0,  0,  0,  12, 1, AIR_SNOW, 1500,    AIR_CLOUDS,   100,   0,   0,   0,   0,  6 } },
-    { "Blizzard",      { 0,  60, 60,  50, 54, 62,  46, 1, AIR_SNOW, 3000,    AIR_HAZE,     100,   0,   0,   0,   0,  6 } },
-    { "Jungle haze",   { 0,  50, 40,  20, 26, 10,   4, 0, AIR_NOTHING, 0,    AIR_HAZE,     100,  58,  62,  16,  60,  6 } },
-    { "Embers",        { 0,  70, 40,  48, 24, 12,   8, 0, AIR_EMBERS, 500,   AIR_HAZE,      70,  70,  34,  20,   0,  6 } },
-    { "Dust storm",    { 0,  60, 50,  44, 34, 20,  50, 1, AIR_DUST,  1500,   AIR_HAZE,      90, 130, 104,  64,   0,  6 } },
-    { "Sea of clouds", { 0,   0, 40,   0,  0,  0,   6, 1, AIR_NOTHING, 0,    AIR_CLOUDS,   100,   0,   0,   0,  45,  8 } },
+/* A preset says only what is not as in map_air_new(), by the words of the file. */
+static const struct { const char *name, *air; } k_airs[] = {
+    { "As its level",  "" },
+    { "Clear",         "own 0" },
+    { "Morning mist",  "own 0 fog 90 high 44 red 30 green 32 blue 36 wind 8 gusts 1 sky 2 thick 60 skyred 120 skygreen 130 skyblue 145" },
+    { "Thick fog",     "own 0 fog 170 high 84 red 52 green 54 blue 58 size 140 wind 4 sky 2 thick 100 skysize 140 skyred 150 skygreen 156 skyblue 165" },
+    { "Castle fog",    "own 0 fog 115 high 52 red 60 green 30 blue 27 speed 70" },
+    { "Smog",          "own 0 fog 110 high 60 red 34 green 34 blue 12 size 130 wind 6 sky 2 thick 90 skyred 88 skygreen 86 skyblue 34" },
+    { "Snow",          "own 0 wind 12 gusts 1 grains 1 count 1500 sky 1 thick 100" },
+    { "Blizzard",      "own 0 fog 60 high 60 red 50 green 54 blue 62 speed 200 wind 46 gusts 1 swirl 40 grains 1 count 3000 large 40 sky 2 thick 100 skyspeed 250" },
+    { "Jungle haze",   "own 0 fog 50 high 40 red 20 green 26 blue 10 wind 4 sky 2 thick 100 skyred 58 skygreen 62 skyblue 16 birds 60" },
+    { "Embers",        "own 0 fog 70 high 40 red 48 green 24 blue 12 wind 8 up 4 swirl 40 grains 3 count 500 sky 2 thick 70 skyred 70 skygreen 34 skyblue 20" },
+    { "Dust storm",    "own 0 fog 60 high 50 red 44 green 34 blue 20 speed 200 wind 40 gusts 2 gust 120 every 5 sway 20 swirl 40 grains 2 count 1500 sky 2 thick 90 skyspeed 250 skyred 130 skygreen 104 skyblue 64" },
+    { "Sea of clouds", "own 0 wind 6 gusts 1 sky 1 thick 100 skysize 130 birds 45 flock 8" },
 };
 enum { AIRS = sizeof(k_airs) / sizeof(k_airs[0]) };
-static void air_row(int x, int *y, int w, const char *label, short *field, int step, const char *const *names) {
+static int s_air_y;
+static void air_row(int x, int w, const char *label, short *field, int step, const char *const *names) {
     char buf[16];
     int d;
     snprintf(buf, sizeof(buf), "%d", *field);
-    d = number_row(x, *y, w, label, names ? names[*field] : buf);
-    *y += 12 * U;
+    d = number_row(x, s_air_y, w, label, names ? names[*field] : buf);
+    s_air_y += 12 * U;
     if (!d) return;
     change();
     *field = (short)(*field + d * step);
     map_air_limit(&s_now->map.air);
 }
+static void air_colour(int x, int w, short *rgb, int step, int most, const char *none) {
+    static const char *const names[3] = { "Red", "Green", "Blue" };
+    int i, start = s_air_y;
+    for (i = 0; i < 3; i++) air_row(x + 7 * U, w - 7 * U, names[i], &rgb[i], step, NULL);
+    box(x, start, 5 * U, s_air_y - start - 3 * U, (unsigned)(rgb[0] * 255 / most) << 24 | (unsigned)(rgb[1] * 255 / most) << 16 | (unsigned)(rgb[2] * 255 / most) << 8 | 255);
+    if (none && !rgb[0] && !rgb[1] && !rgb[2]) s_air_y = lines(x, s_air_y, w, GREY, none) + 3 * U;
+}
 void air_panel(int x, int y, int w) {
-    static const char *const k_grains[AIR_GRAINS] = { "none", "snow", "dust", "sparks" }, *const k_sky[AIR_SKIES] = { "none", "cloud", "haze" };
+    static const char *const k_grains[AIR_GRAINS] = { "none", "snow", "dust", "sparks" }, *const k_sky[AIR_SKIES] = { "none", "cloud", "haze" },
+                      *const k_winds[AIR_WINDS] = { "none", "sky", "own" }, *const k_parts[4] = { "Fog", "Wind", "Fall", "Sky" };
+    static EvilAir made[AIRS];
+    static int part;
     EvilAir *a = &s_now->map.air;
     int i, at = -1, to;
-    text(x, y, GREY, "What is in the air"); y += 9 * U;
-    for (i = 0; i < AIRS; i++) if (!memcmp(a, &k_airs[i].air, sizeof(*a))) at = i;
+    if (!made[1].fogSize) for (i = 0; i < AIRS; i++) map_air_read(k_airs[i].air, &made[i]);
+    text(x, y, GREY, "What is in the air"); y += 10 * U;
+    for (i = 0; i < AIRS; i++) if (!memcmp(a, &made[i], sizeof(*a))) at = i;
     if (a->own) at = 0;
     to = at;
     if (button(x, y, 10 * U, 0, "<")) to = at <= 0 ? AIRS - 1 : at - 1;
     if (button(x + w - 10 * U, y, 10 * U, 0, ">")) to = (at + 1) % AIRS;
     text_part(x + 13 * U, y + 2 * U, YELLOW, at < 0 ? "Your own" : k_airs[at].name, (w - 26 * U) / (6 * U));
     y += 16 * U;
-    if (to != at) { change(); *a = k_airs[to].air; return; }
+    if (to != at) { change(); *a = made[to]; return; }
     if (a->own) {
         lines(x, y, w, GREY, "What the level has that this is made of, as it is set in the options: clouds over the lake of Ynt Eggs, rain in Ynt Weeds, fog in the Castle. The arrows choose another.");
         return;
     }
-    air_row(x, &y, w, "Fog", &a->fog, 10, NULL);
-    air_row(x, &y, w, "How high", &a->high, 4, NULL);
-    air_row(x, &y, w, "Red", &a->r, 2, NULL);
-    air_row(x, &y, w, "Green", &a->g, 2, NULL);
-    air_row(x, &y, w, "Blue", &a->b, 2, NULL);
-    y += 4 * U;
-    air_row(x, &y, w, "Wind", &a->wind, 2, NULL);
-    if (button(x, y, w, a->weather, "Gusts")) { change(); a->weather = !a->weather; }
-    y += 16 * U;
-    air_row(x, &y, w, "Falling", &a->grains, 1, k_grains);
-    air_row(x, &y, w, "How many", &a->count, 100, NULL);
-    y += 4 * U;
-    air_row(x, &y, w, "Far away", &a->sky, 1, k_sky);
-    air_row(x, &y, w, "How much", &a->thick, 10, NULL);
-    air_row(x, &y, w, "Red", &a->skyR, 5, NULL);
-    air_row(x, &y, w, "Green", &a->skyG, 5, NULL);
-    air_row(x, &y, w, "Blue", &a->skyB, 5, NULL);
-    if (a->sky && !a->skyR && !a->skyG && !a->skyB) { text(x, y, GREY, "0 0 0: as the level"); y += 9 * U; }
-    y += 4 * U;
-    air_row(x, &y, w, "Birds: s", &a->birds, 5, NULL);
-    air_row(x, &y, w, "Flock", &a->most, 1, NULL);
+    for (i = 0; i < 4; i++) if (button(x + w * i / 4, y, w / 4 - U, part == i, k_parts[i])) part = i;
+    s_air_y = y + 18 * U;
+    if (part == 0) {
+        air_row(x, w, "Fog", &a->fog, 10, NULL);
+        air_row(x, w, "High", &a->high, 4, NULL);
+        air_row(x, w, "Size", &a->fogSize, 10, NULL);
+        air_row(x, w, "Speed", &a->fogSpeed, 10, NULL);
+        air_colour(x, w, &a->r, 2, 120, NULL);
+        lines(x, s_air_y + 3 * U, w, GREY, "It lies on the floors, rolls off their ends, and goes with the wind.");
+    } else if (part == 1) {
+        air_row(x, w, "Wind", &a->wind, 2, NULL);
+        air_row(x, w, "Rises", &a->up, 1, NULL);
+        air_row(x, w, "Gusts", &a->weather, 1, k_winds);
+        if (a->weather == AIR_GUSTS) air_row(x, w, "Harder", &a->gust, 10, NULL);
+        if (a->weather == AIR_GUSTS || a->sway) air_row(x, w, "Every s", &a->every, 1, NULL);
+        air_row(x, w, "Turns", &a->sway, 5, NULL);
+        air_row(x, w, "Eddies", &a->swirl, 5, NULL);
+        air_row(x, w, "Stirred", &a->stir, 10, NULL);
+        lines(x, s_air_y + 3 * U, w, GREY, "Less than 0 blows to the left. Gusts can go with the clouds in the sky, or be its own. Stirred: how much Klaymen and the others move it.");
+    } else if (part == 2) {
+        air_row(x, w, "What", &a->grains, 1, k_grains);
+        air_row(x, w, "Many", &a->count, 100, NULL);
+        air_row(x, w, "Large %", &a->large, 5, NULL);
+        lines(x, s_air_y + 3 * U, w, GREY, "It flies with the wind, and snow and dust lie where they land.");
+    } else {
+        air_row(x, w, "What", &a->sky, 1, k_sky);
+        air_row(x, w, "Thick", &a->thick, 10, NULL);
+        air_row(x, w, "Size", &a->skySize, 10, NULL);
+        air_row(x, w, "Speed", &a->skySpeed, 10, NULL);
+        air_colour(x, w, &a->skyR, 5, 220, "All 0: as the level");
+        s_air_y += 4 * U;
+        air_row(x, w, "Birds s", &a->birds, 5, NULL);
+        air_row(x, w, "Flock", &a->most, 1, NULL);
+        lines(x, s_air_y + 3 * U, w, GREY, "Between the far layers. Speed below 0 goes to the right. Birds: a flock every so many seconds, 0 = none.");
+    }
 }
 
 /* ---- one out of nothing ------------------------------------------------------------ */
@@ -558,7 +588,7 @@ void maps_window(void) {
     box(0, 0, s_w, s_h, 0x00000090);
     box(x, y, w, h, 0x202030FF);
     frame(x, y, w, h, U, LINE);
-    text(x + 6 * U, y + 5 * U, YELLOW, "MAPS");
+    pen(x + 6 * U, y + 4 * U, U * 0.75, YELLOW, "Maps");
     if (button(x + w - 14 * U, y + 3 * U, 11 * U, 0, "X")) editor_maps = 0;
     /* The list. */
     y += 18 * U;
@@ -568,8 +598,9 @@ void maps_window(void) {
         const MapEntry *e = &s_maps[i];
         int ry = y + (i - s_scroll) * 21 * U;
         if (button_raw(lx, ry, 142 * U, 20 * U, i == s_at, over(lx, ry, 142 * U, 20 * U), "")) choose(i);
-        text_part(lx + 3 * U, ry + 2 * U, WHITE, e->title, 23);
-        text(lx + 3 * U, ry + 11 * U, i == s_at ? WHITE : GREY, "%.14s %dx%d", s_levels[level_of(e->base)].name, e->width, e->height);
+        if (i == s_at) ui_picture(SPR_OBJECT_BALL_COLLECT_ONE, lx + 3 * U, ry + 4 * U, 12 * U);
+        text_part(lx + 18 * U, ry + 2 * U, WHITE, e->title, 20);
+        text(lx + 18 * U, ry + 11 * U, i == s_at ? WHITE : GREY, "%.14s %dx%d", s_levels[level_of(e->base)].name, e->width, e->height);
     }
     if (s_mapCount > rows) box(lx + 143 * U, y + rows * 21 * U * s_scroll / s_mapCount, U, rows * 21 * U * rows / s_mapCount, GREY);
     if (!s_mapCount) lines(lx, y + 4 * U, 140 * U, GREY, "There are none yet. Make one with New map, or drop a file that ends in .smm on this window.");
@@ -591,6 +622,7 @@ void maps_window(void) {
         small_picture(s_seen, rx, ry, rw, 62 * U); ry += 66 * U;
         text_part(rx, ry, YELLOW, s_seen->map.title, 24); ry += 10 * U;
         text(rx, ry, GREY, "%s%.21s", s_seen->map.author[0] ? "by " : "", s_seen->map.author); ry += 10 * U;
+        if (wrong) ui_picture(SPR_OPTION_MONKEY_IDLE, rx + rw - 26 * U, ry - 12 * U, 26 * U);
         text(rx, ry, wrong ? RED : GREEN, wrong ? "Not finished" : odd ? "Can be played, but:" : pc ? "Good, for PC only" : "Good, also for a PSX"); ry += 10 * U;
         if (wrong || odd) ry = lines(rx, ry, rw, GREY, worst);
         ry = y + 132 * U;

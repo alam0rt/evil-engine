@@ -140,18 +140,19 @@ extern void AddPrim(void *ot, void *p);
     "uniform vec4 uLight;\n" \
     "uniform sampler2D uFlow;\n" \
     "const float STRIP = " strip ", APART = " APART ", CLEAR = " clear ";\n" \
+    "uniform vec4 uSize;\n" \
     AIR_NOISE ROLL WHIRL \
-    "float bed(float n) { return (n + 0.5 + 0.34 * sin(n * 2.4 + STRIP * 1.7)) * APART; }\n"      /* as bed() below */ \
+    "float bed(float n) { return (n + 0.5 + 0.34 * sin(n * 2.4 + STRIP * 1.7)) * APART * uSize.x; }\n"      /* as bed() below */ \
     "void main() {\n" \
     "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125)).xy;\n" \
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, x = gl_TexCoord[0].x, y = gl_TexCoord[0].y, t = uLight.w, s = (STRIP + 0.5) / 4.0;\n" \
     "  vec4 shade4 = texture2D(uFlow, vec2(0.5 / 32.0, 0.875));\n" \
     "  vec3 shade = shade4.rgb;\n" \
     "  int squalls = shade4.a > 1.01 ? 4 : 0;\n"                            /* mostly there are none: nothing to look up */ \
-    "  float n = floor(y / APART), other = y / APART - n < 0.5 ? -1.0 : 1.0;\n" \
+    "  float n = floor(y / (APART * uSize.x)), other = y / (APART * uSize.x) - n < 0.5 ? -1.0 : 1.0;\n" \
     "  vec4 all = vec4(0.0);\n" \
     "  for (int i = 0; i < 2; i++) {\n" \
-    "    float one = n + (i == 0 ? other : 0.0), base = bed(one), own = hash(vec2(one, STRIP * 5.0 + 2.0)), high = (6.5 + 13.0 * s) * (0.45 + 1.25 * own * own + 0.3 * own);\n" \
+    "    float one = n + (i == 0 ? other : 0.0), base = bed(one), own = hash(vec2(one, STRIP * 5.0 + 2.0)), high = uSize.x * (6.5 + 13.0 * s) * (0.45 + 1.25 * own * own + 0.3 * own);\n" \
     "    if (abs(base - y) > high * 3.2) continue;\n"                       /* most of the sky: roll() would say the same */ \
     "    vec2 caught = vec2(0.0);\n" \
     "    for (int j = 0; j < squalls; j++) {\n" \
@@ -162,7 +163,7 @@ extern void AddPrim(void *ot, void *p);
     "      float dx = sx - c.y, w = 12.0 + 19.0 * s, from = (dx - w * 5.0) / (w * 4.0), gap = (dx + w * 1.5) / (w * 3.2);\n" \
     "      caught = d.y * vec2(exp(-from * from), 0.95 * exp(-gap * gap));\n" \
     "    }\n" \
-    "    vec2 r = roll(x, base - y, high, 170.0 + 260.0 * s, own * 40.0 + STRIP * 3.0, t, air.x * (5.0 + 30.0 * s), air.y, caught);\n" \
+    "    vec2 r = roll(x, base - y, high, (170.0 + 260.0 * s) * uSize.x, own * 40.0 + STRIP * 3.0, t, air.x * (5.0 + 30.0 * s), air.y, caught);\n" \
     "    all = mix(all, vec4(shade + uLight.rgb * (1.0 - exp(-1.5 * (0.75 + 0.55 * s) * r.x)), 1.0), r.y * CLEAR);\n" \
     "  }\n" \
     "  for (int j = 0; j < squalls; j++) {\n" \
@@ -172,9 +173,9 @@ extern void AddPrim(void *ot, void *p);
     "    vec2 r = whirl(sx - c.y, d.z - y, 215.0, 12.0 + 19.0 * s, 6.0 + 11.0 * s, float(j), c.w, t, c.z, d.x);\n" \
     "    all = mix(all, vec4(shade + uLight.rgb * (1.0 - exp(-1.5 * (0.95 + 0.55 * s) * r.x)), 1.0), r.y * CLEAR);\n" \
     "  }\n" \
-    "  gl_FragColor = all;\n" \
+    "  gl_FragColor = all * uSize.y;\n" \
     "}\n"
-static float bed(int n, int strip) { return (n + 0.5f + 0.34f * sinf(n * 2.4f + strip * 1.7f)) * 124; }
+static float bed(int n, int strip, float size) { return size * (n + 0.5f + 0.34f * sinf(n * 2.4f + strip * 1.7f)) * 124; }
 
 /* Damp air in a jungle: it covers what stands behind it, all of it a little and more here than there, and rises very slowly.
  * Light comes in from above, aslant. */
@@ -183,12 +184,13 @@ static float bed(int n, int strip) { return (n + 0.5f + 0.34f * sinf(n * 2.4f + 
     "uniform vec4 uLight;\n" \
     "uniform sampler2D uFlow;\n" \
     "const float STRIP = " strip ", DENSE = " dense ";\n" \
+    "uniform vec4 uSize;\n" \
     AIR_NOISE \
     "void main() {\n" \
     "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125)).xy;\n" \
     "  vec4 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875));\n"               /* and how much of it */ \
     "  float t = uLight.w, y = gl_TexCoord[0].y, lit = 1.0 - smoothstep(-30.0, 260.0, y);\n" \
-    "  float x = gl_TexCoord[0].x + air.x * (7.0 + 4.0 * STRIP), size = 130.0 + 45.0 * STRIP;\n" \
+    "  float x = gl_TexCoord[0].x + air.x * (7.0 + 4.0 * STRIP), size = (130.0 + 45.0 * STRIP) * uSize.x;\n" \
     "  vec2 p = vec2(x / size, (y + t * (3.0 + 2.0 * STRIP)) / (size * 0.55)) + STRIP * 7.3;\n" \
     "  vec2 curl = vec2(cloud(p * 1.4 + vec2(0.0, t * 0.05)), cloud(p * 1.4 + vec2(5.2, -t * 0.04))) - 0.5;\n" \
     "  float puff = 0.62 * cloud(p + 1.1 * curl) + 0.38 * cloud(p * 2.4 + 1.6 * curl + 3.1);\n" \
@@ -217,6 +219,7 @@ static float part(float x) { return x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
 static float how_near(int roll) { return (roll + 0.5f) / ROLLS; }
 
 static float nears[LAKE_STRIPS], tops[LAKE_STRIPS];     /* how fast each strip goes with the camera, and what of its layer is at the top of the screen */
+static float size_of(const VapourLake *lake) { return lake->size ? lake->size / 100.0f : 1; }
 static void catch_some(float before, float t, float gone, int camX, const VapourLake *lake) {
     int most = lake->also == ALSO_WOODS ? 1 : lake->also ? 2 : 3;
     static const unsigned char many[8] = { 0, 2, 0, 1, 2, 0, 3, 1 };       /* as strong as the gusts in air.c */
@@ -233,8 +236,8 @@ static void catch_some(float before, float t, float gone, int camX, const Vapour
         for (j = 0; j < SQUALLS; j++) if (t - squalls[j].from <= LASTS && abs(squalls[j].roll - k) < 2) k = (k + 3) % ROLLS, j = -1;
         if (lake->also == ALSO_SKY) {           /* the lowest that is well in the picture */
             k = lake->strips[k / 3] == NO_STRIP ? 0 : k / 3;
-            j = (int)floorf((tops[k] + 235) / 124) - 1;
-            *s = (struct Squall){ k * 3, camX, t, place[i] + (any >> 8 & 63), gone, (any & 0xFF) / 20.0f, bed(j, k) };
+            j = (int)floorf((tops[k] + 235) / (124 * size_of(lake))) - 1;
+            *s = (struct Squall){ k * 3, camX, t, place[i] + (any >> 8 & 63), gone, (any & 0xFF) / 20.0f, bed(j, k, size_of(lake)) };
             continue;
         }
         *s = (struct Squall){ k, camX, t, place[i] + (any >> 8 & 63), gone, (any & 0xFF) / 20.0f, 0 };
@@ -252,7 +255,7 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
     static int now;
     int i, n, on = time == last + 1;
     enum { LATE = 16 };                 /* a gust goes over the picture from the right */
-    float t = time * 0.02f, all, *row, middle[LATE];
+    float t = time * 0.02f, speed, all, *row, middle[LATE];
     if (time == last) return &tables[now];
     memcpy(went, cells[now], sizeof went);
     was.before = on ? &before : 0;
@@ -263,14 +266,15 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
     memset(row, 0, sizeof cells[now]);
     for (i = 0; i < 3; i++) row[3 * ACROSS * 4 + i] = lake->deep[i] / 255.0f;
     row[3 * ACROSS * 4 + 3] = lake->also == ALSO_HAZE && lake->thick ? lake->thick / 100.0f : 1;
-    all = 0.45f * t - air_drift(time);
+    speed = 1 + lake->speed / 100.0f;
+    all = (0.45f * t - air_drift(time)) * speed;
     if (time < last || time - last > 50) for (i = 0; i < SQUALLS; i++) squalls[i].from = -1000;
-    else catch_some(last * 0.02f, t, all, camX, lake);
+    else if (speed > 0) catch_some(last * 0.02f, t, all, camX, lake);
     last = time;
     for (n = 0; n < LATE; n++) middle[n] = air_wind(t - n * 0.4f, 160);
     for (i = 0; i < ACROSS; i++) {
         float x = (i + 0.5f) * 32 - 512 + 160, gone = all, gust = (-air_wind(t, x) - 0.32f) / 0.5f;
-        for (n = 0; n < LATE; n++) gone += (middle[n] - air_wind(t - n * 0.4f, x)) * 0.4f * (1 - n / (float)LATE);
+        for (n = 0; n < LATE; n++) gone += (middle[n] - air_wind(t - n * 0.4f, x)) * 0.4f * (1 - n / (float)LATE) * speed;
         row[i * 4] = gone;
         row[i * 4 + 1] = part(gust);
     }
@@ -374,6 +378,8 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
     p->covers = covers;
     p->level = woods ? nears[strip] : 0;
     p->down = sinks / 65536.0f;
+    p->grow = size_of(lake);
+    p->much = lake->much / 100.0f;
     p->pace = air_pace(time, buffer);
     p->before = covers && p->pace > 0 ? was.before : 0;
     p->paceX = p->before && !woods ? was.went : 0;

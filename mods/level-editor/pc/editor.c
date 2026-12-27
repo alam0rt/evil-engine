@@ -21,7 +21,7 @@
 #include <string.h>
 
 #include "editor_ui.h"
-#include "font.h"
+#include "Game/asset_ids.h"
 #include "host_options.h"
 #include "joiner.h"
 #include "maps.h"
@@ -29,6 +29,7 @@
 #include "port_hal.h"
 #include "port_runtime.h"
 #include "stage.h"
+#include "title.h"
 
 typedef unsigned char U8;
 typedef unsigned short U16;
@@ -135,30 +136,89 @@ static GLuint new_texture(int w, int h, const void *rgba) {
     return tex;
 }
 
+/* Small letters: those of the game's debug menu, which has capitals only. */
 void text_part(int x, int y, U32 c, const char *text, int most) {
     int i;
     if (!s_font_tex) {
-        static U8 px[8][95 * 6 + 6][4];         /* 576 wide */
+        static U8 px[8][64 * 6][4];
         int ch, col, row;
-        for (ch = 0; ch < 95; ch++) for (col = 0; col < 5; col++) for (row = 0; row < 7; row++) {
-            if (k_font[ch][col] >> row & 1) memset(px[row][ch * 6 + col], 255, 4);
+        for (ch = 33; ch < 96; ch++) {
+            const unsigned char *ink = port_art_debug_letter(ch);
+            for (row = 0; ink && row < 8; row++) for (col = 0; col < 5; col++) if (ink[row * 8 + col + 1]) memset(px[row][(ch - 32) * 6 + col], 255, 4);
         }
-        s_font_tex = new_texture(576, 8, px);
+        s_font_tex = new_texture(64 * 6, 8, px);
     }
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, s_font_tex);
     colour(c);
     glBegin(GL_QUADS);
     for (i = 0; text[i] && i < most; i++, x += 6 * U) {
-        int ch = text[i] - 32;
-        double l = ch * 6 / 576.0, r = (ch * 6 + 5) / 576.0;
-        if (ch <= 0 || ch >= 95) continue;
+        int ch = (text[i] >= 'a' && text[i] <= 'z' ? text[i] - 32 : text[i]) - 32;
+        double l = ch * 6 / 384.0, r = (ch * 6 + 5) / 384.0;
+        if (ch <= 0 || ch >= 64) continue;
         glTexCoord2d(l, 0); glVertex2i(x, y);
         glTexCoord2d(r, 0); glVertex2i(x + 5 * U, y);
         glTexCoord2d(r, 1); glVertex2i(x + 5 * U, y + 8 * U);
         glTexCoord2d(l, 1); glVertex2i(x, y + 8 * U);
     }
     glEnd();
+}
+
+/* Large ones: the pen of the game's own pages, as in the title menu. It has no signs but these. */
+static struct { GLuint tex; int w; } s_pen[128];
+static int pen_letter(int c) {
+    static const U8 none;
+    int i, w = 0, up = c >= 'a' && c <= 'z' ? c - 32 : c;
+    const U8 *ink;
+    U8 *px;
+    if (up <= ' ' || up >= 128) return 0;
+    if (s_pen[up].tex) return up;
+    if (up == '.' || up == '\'' || up == '-') {
+        static U8 dot[TITLE_LETTER_H * 4];
+        int line = up == '.' ? TITLE_LINE - 2 : up == '-' ? TITLE_LINE - 6 : TITLE_LINE - 11, high = up == '\'' ? 4 : 2;
+        w = up == '-' ? 4 : 2;
+        memset(dot, 0, sizeof(dot));
+        for (i = line * w; i < (line + high) * w; i++) dot[i] = 235;
+        ink = dot;
+    } else {
+        ink = port_art_letter(up, &w);
+    }
+    if (!ink || ink == &none || !w) return 0;
+    px = malloc((size_t)(w * TITLE_LETTER_H * 4));
+    for (i = 0; i < w * TITLE_LETTER_H; i++) { memset(px + i * 4, 255, 3); px[i * 4 + 3] = ink[i]; }
+    s_pen[up].tex = new_texture(w, TITLE_LETTER_H, px);
+    s_pen[up].w = w;
+    free(px);
+    return up;
+}
+enum { PEN_SPACE = 6, PEN_TOP = 5 };            /* lines above a capital */
+/* In dots of a letter; -1 = there is a sign in it that the pen lacks. */
+int pen_width(const char *t) {
+    int w = 0, c;
+    for (; *t; t++) {
+        if (*t == ' ') { w += PEN_SPACE; continue; }
+        if (!(c = pen_letter((U8)*t))) return -1;
+        w += s_pen[c].w + 1;
+    }
+    return w;
+}
+/* y: the top of its capitals, which are 12 dots high; size: pixels to a dot. */
+void pen(double x, double y, double size, U32 c, const char *t) {
+    int k;
+    glEnable(GL_TEXTURE_2D);
+    for (; *t; t++) {
+        if (*t == ' ') { x += PEN_SPACE * size; continue; }
+        if (!(k = pen_letter((U8)*t))) continue;
+        glBindTexture(GL_TEXTURE_2D, s_pen[k].tex);
+        colour(c);
+        glBegin(GL_QUADS);
+        glTexCoord2d(0, 0); glVertex2d(x, y - PEN_TOP * size);
+        glTexCoord2d(1, 0); glVertex2d(x + s_pen[k].w * size, y - PEN_TOP * size);
+        glTexCoord2d(1, 1); glVertex2d(x + s_pen[k].w * size, y + (TITLE_LETTER_H - PEN_TOP) * size);
+        glTexCoord2d(0, 1); glVertex2d(x, y + (TITLE_LETTER_H - PEN_TOP) * size);
+        glEnd();
+        x += (s_pen[k].w + 1) * size;
+    }
 }
 void text(int x, int y, U32 c, const char *format, ...) {
     char buf[200];
@@ -273,9 +333,13 @@ int over(int x, int y, int w, int h) {
     return editor_window == editor_drawing && in.x >= x && in.x < x + w && in.y >= y && in.y < y + h;
 }
 int button_raw(int x, int y, int w, int h, int lit, int hot, const char *label) {
-    int most = (w - 2 * U) / (6 * U);
+    int most = (w - 2 * U) / (6 * U), wide = strlen(label) > 1 ? pen_width(label) : -1;
+    double size = U / 2.0;
     box(x, y, w, h, lit ? LIT : hot ? 0x34344AFF : 0x262634FF);
-    text_part(x + 3 * U, y + (h - 7 * U) / 2, WHITE, label, most);
+    box(x, y + h - 1, w, 1, 0x00000060);
+    if (wide > 0 && wide * size > w - 5 * U) size = (double)(w - 5 * U) / wide;
+    if (wide > 0 && size >= U * 0.36) pen(x + 3 * U, y + (h - 12 * size) / 2, size, lit || hot ? WHITE : 0xDCDCE4FF, label);
+    else text_part(x + (strlen(label) == 1 ? (w - 5 * U) / 2 : 3 * U), y + (h - 7 * U) / 2, WHITE, label, most);
     if (!hot || !in.click) return 0;
     s_used = 1;
     return 1;
@@ -491,6 +555,15 @@ static void draw_picture(const Picture *p, double x, double y, double w, double 
     glTexCoord2d(1, 1); glVertex2d(x + w, y + h);
     glTexCoord2d(0, 1); glVertex2d(x, y + h);
     glEnd();
+}
+/* The first picture of a sprite as a part of a window, in a square of so many pixels, at most as large as the game's own. */
+void ui_picture(unsigned id, int x, int y, int size) {
+    const Picture *p = picture(id);
+    double by, most;
+    if (!p->w) return;
+    most = p->w > p->h ? p->w : p->h;
+    by = most * U > size ? size / most : U;
+    draw_picture(p, x, y, p->w * by, p->h * by, WHITE);
 }
 static void draw_objects(void) {
     int i, faint = s_tool != TOOL_OBJECTS;
@@ -798,7 +871,7 @@ static void draw_bar(void) {
     y += 13 * U;
     x = 2 * U;
     for (i = 0; i < TOOLS; i++) {
-        int w = ((int)strlen(names[i]) * 6 + 5) * U;
+        int w = pen_width(names[i]) * U / 2 + 6 * U;
         if (i >= TOOL_MAP && !s_now->map.on) break;
         if (button(x, y, w, s_tool == i, names[i])) { s_tool = i; s_add = -1; }
         x += w + U;
@@ -853,8 +926,8 @@ static void tiles_panel(int x, int y, int w) {
         y += 12 * U;
     }
     l = &s_now->layers[s_layer];
-    if (button(x, y, 50 * U, s_with_ground, "+Ground")) s_with_ground = !s_with_ground;
-    if (button(x + 52 * U, y, 46 * U, s_stamp.w == 1 && s_stamp.h == 1 && !s_stamp.cell[0], "Erase")) {
+    if (button(x, y, 54 * U, s_with_ground, "With ground")) s_with_ground = !s_with_ground;
+    if (button(x + 56 * U, y, 42 * U, s_stamp.w == 1 && s_stamp.h == 1 && !s_stamp.cell[0], "Erase")) {
         s_stamp.w = s_stamp.h = 1;
         s_stamp.cell[0] = 0;
         s_stamp.kinds = 0;
@@ -1103,6 +1176,7 @@ static void draw_ask(void) {
     box(0, 0, s_w, s_h, 0x00000090);
     box(x, y, w, h, 0x202030FF);
     frame(x, y, w, h, U, LINE);
+    ui_picture(SPR_OPTION_MONKEY_IDLE, x + w - 32 * U, y - 14 * U, 41 * U);
     if (s_now->map.on) text(x + 8 * U, y + 9 * U, WHITE, "This map has changes.");
     else text(x + 8 * U, y + 9 * U, WHITE, "%s stage %d has changes.", s_now->id, s_now->stage);
     for (i = 0; i < 3; i++) {

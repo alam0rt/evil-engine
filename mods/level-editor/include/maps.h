@@ -32,6 +32,8 @@ void map_parallax(struct Stage *map);       /* each far layer as fast as it can 
 int  map_save(const struct Stage *map, const char *path);
 /* 0 = it cannot be read, and `why` says so; else `why` says what was left out, or is empty. */
 struct Stage *map_load(const char *path, char *why, size_t size);
+void map_air_new(EvilAir *air);             /* as the level has it */
+void map_air_read(const char *words, EvilAir *air);     /* "own 0 fog 90 ...": the rest as in map_air_new() */
 void map_air_limit(EvilAir *air);           /* each number within what is possible */
 int  map_air(int level, int stage, EvilAirMap *out);        /* for evil_air_of */
 void map_exits(struct Stage *map);          /* they lead out of it */

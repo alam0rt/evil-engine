@@ -186,6 +186,9 @@ static void OwnSky(const EvilAir *a) {
     own = haze;
     own.also = a->sky == AIR_HAZE ? ALSO_HAZE : ALSO_SKY;
     own.thick = a->sky == AIR_HAZE ? a->thick : 0;
+    own.much = a->sky == AIR_HAZE ? 0 : a->thick;
+    own.size = a->skySize;
+    own.speed = a->skySpeed - 100;
     ownAuto = !a->skyR && !a->skyG && !a->skyB;
     /* In the shade, and what the light adds. */
     own.deep[0] = a->skyR;
