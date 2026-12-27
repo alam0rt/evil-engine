@@ -430,6 +430,9 @@ void port_pad_poll(void) {
         case SDL_KEYUP:
             follow_key(&ev.key);
             break;
+        case SDL_MOUSEWHEEL:
+            if (ev.wheel.y && g_portHooks.wheel) g_portHooks.wheel(ev.wheel.y);
+            break;
         case SDL_DROPFILE:
             game_files_dropped(ev.drop.file);
             SDL_free(ev.drop.file);
