@@ -7,15 +7,17 @@ PORT is the built program, with all mods. Presses buttons by chance (the same on
 in each level, with the mods off, on, in a wide view, and with pauses; then plays the recording, and
 expects the same check sums in every step. Last, a recording with one press taken out, which has to be noticed,
 and one with a ghost beside it, which has to change nothing;
-and --check, which plays with each mod that is only for the looks.
+and --check, which plays with each mod that is only for the looks. And a game that ends by a crash: its run is kept, and plays the same.
 """
 import argparse
 import os
 import random
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -107,6 +109,41 @@ def commands(port, out):
     return bad
 
 
+def crashed(port, out, level):
+    """What a crash in the midst of a level leaves plays the same up to there. Returns what is wrong, or nothing."""
+    with open(port, 'rb') as f:
+        program = f.read()
+    if program[4] != 1 or b'__asan_init' in program:
+        return ''                               # crashes are written by the 32-bit build, and not by one with the sanitizers
+    log = f'{out}/crash.log'
+    env = {k: v for k, v in os.environ.items() if not k.startswith('PORT_')}
+    env.update(SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', HOME=out, XDG_DATA_HOME=out, PORT_CONFIG=f'{out}/crash.ini', PORT_LOG_FILE=log,
+               PORT_LEVEL=str(level), PORT_RECORD=f'{out}/crash.unused', PORT_AUTOINPUT=buttons(level, 2000, False))
+    # At the usual speed, so that he is in the midst of it, however busy the computer is.
+    with subprocess.Popen([port], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as p:
+        for _ in range(300 * PATIENCE):
+            time.sleep(0.1)
+            if p.poll() is not None:
+                break
+            if os.path.exists(log):
+                with open(log) as f:
+                    if 'entering frame loop' in f.read():
+                        break
+        time.sleep(4)
+        p.send_signal(signal.SIGSEGV)
+        try:
+            code = p.wait(20)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            return 'a crash does not end'
+    if code != -signal.SIGSEGV or not os.path.exists(f'{log}.crash.replay'):
+        return f'a crash leaves no run, exit {code}'
+    done = subprocess.run(['timeout', str(100 * PATIENCE), port, '--verify', f'{log}.crash.replay'], cwd=ROOT, env=dict(env, PORT_LOG_FILE=f'{out}/crash2.log'),
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    sums = re.search(r'TRUE: the same in all (\d+) sums', done.stdout)
+    return '' if done.returncode == 0 and sums and int(sums[1]) else f'the run of a crash does not play the same\n{done.stdout}'
+
+
 def main():
     global PATIENCE
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -137,7 +174,9 @@ def main():
             if not haunted(port, out, levels[0], args.steps):
                 bad.append('')
                 print('a ghost changes the game')
-            for said in commands(port, out):
+            with ThreadPoolExecutor(2) as pool:
+                crash, rest = pool.submit(crashed, port, out, levels[0]), pool.submit(commands, port, out)
+            for said in [s for s in [crash.result()] if s] + rest.result():
                 bad.append(said)
                 print(said)
     sys.exit(bool(bad))

@@ -1,4 +1,5 @@
 /* replays_pc.c  --  keeps the runs, and plays them. See ../include/replay.h and ../README.md. */
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,6 +9,7 @@
 #include "evil.h"
 #include "port_files.h"
 #include "port_hal.h"
+#include "port_hooks.h"
 #include "port_runtime.h"
 #include "records.h"
 #include "title.h"
@@ -62,18 +64,6 @@ static void empty(Run *r) {
 static int same_picture(const ReplayLook *a, const ReplayLook *b) {
     return a->sprite == b->sprite && a->frame == b->frame && a->flip == b->flip && a->scale == b->scale;
 }
-static void write_looks(FILE *f, const Run *r) {
-    ReplayLook last = { 0 };
-    int i, n;
-    for (i = 0; i < r->lookCount; i += n) {
-        const ReplayLook *l = &r->looks[i];
-        int dx = l->x - last.x, dy = l->y - last.y;
-        if (!same_picture(l, &last)) fprintf(f, "p %x %d %d %x\n", l->sprite, l->frame, l->flip, l->scale);
-        for (n = 1; i + n < r->lookCount && same_picture(l + n, l) && l[n].x - l[n - 1].x == dx && l[n].y - l[n - 1].y == dy; n++) { }
-        fprintf(f, "g %d %d %d\n", n, dx, dy);
-        last = l[n - 1];
-    }
-}
 static void read_moves(Run *r, ReplayLook *last, unsigned steps, int dx, int dy) {
     while (steps-- && (unsigned)r->lookCount < r->steps) {
         last->x = (short)(last->x + dx);
@@ -81,24 +71,76 @@ static void read_moves(Run *r, ReplayLook *last, unsigned steps, int dx, int dy)
         *ADD(r, looks, lookCount, lookRoom) = *last;
     }
 }
-static int write_run(const Run *r, const char *path) {
+/* Without printf and without memory of its own, because a crash writes a run too (crashed, below). */
+typedef void (*PutText)(const char *text, size_t n);
+static void put_text(PutText put, const char *t) { put(t, strlen(t)); }
+static void put_hex(PutText put, unsigned v, int digits) {      /* at least so many */
+    char out[8];
+    int i = 8;
+    do out[--i] = "0123456789abcdef"[v & 15]; while ((v >>= 4) || i > 8 - digits);
+    put(out + i, 8 - i);
+}
+static void put_int(PutText put, int number) {
+    char out[12];
+    unsigned v = number < 0 ? 0u - (unsigned)number : (unsigned)number;
+    int i = sizeof(out);
+    do out[--i] = (char)('0' + v % 10); while (v /= 10);
+    if (number < 0) out[--i] = '-';
+    put(out + i, sizeof(out) - i);
+}
+/* d = a number, x = in hex, X = that with 8 digits, s = a text; anything else is itself. */
+static void put_line(PutText put, const char *form, ...) {
+    va_list args;
+    va_start(args, form);
+    for (; *form; form++) {
+        if (*form != '%') { put(form, 1); continue; }
+        switch (*++form) {
+        case 'd': put_int(put, va_arg(args, int)); break;
+        case 'x': put_hex(put, va_arg(args, unsigned), 1); break;
+        case 'X': put_hex(put, va_arg(args, unsigned), 8); break;
+        default:  put_text(put, va_arg(args, const char *)); break;
+        }
+    }
+    va_end(args);
+    put("\n", 1);
+}
+static void put_looks(PutText put, const Run *r) {
+    ReplayLook last = { 0 };
+    int i, n;
+    for (i = 0; i < r->lookCount; i += n) {
+        const ReplayLook *l = &r->looks[i];
+        int dx = l->x - last.x, dy = l->y - last.y;
+        if (!same_picture(l, &last)) put_line(put, "p %x %d %d %x", l->sprite, l->frame, l->flip, l->scale);
+        for (n = 1; i + n < r->lookCount && same_picture(l + n, l) && l[n].x - l[n - 1].x == dx && l[n].y - l[n - 1].y == dy; n++) { }
+        put_line(put, "g %d %d %d", n, dx, dy);
+        last = l[n - 1];
+    }
+}
+/* last: the buttons of a step that has only begun, or 0. */
+static void put_run(PutText put, const Run *r, const char *rules, const ReplayKeys *last) {
     int i;
-    SafeFile file;
-    FILE *f = safe_open(&file, path, "w");
-    if (!f) return 0;
-    fprintf(f, "skullmonkeys replay %d\nmade %s\nstage %d %d\nkind %d\nrules %s\nsteps %u\nseed %08x\nplayer ", VERSION, PORT_VERSION, r->level, r->stage, r->kind,
-            r->rules, r->steps, r->start.seed);
-    for (i = 0; i < REPLAY_PLAYER; i++) fprintf(f, "%02x", r->start.player[i]);
-    fprintf(f, "\nbuttons %x %x %x\n", r->start.buttons[0], r->start.buttons[1], r->start.buttons[2]);
-    fprintf(f, "view 0 %d %d %d\nset 0 %s\n", r->start.view[0], r->start.view[1], r->start.view[2], r->settings);
+    put_line(put, "skullmonkeys replay %d\nmade %s\nstage %d %d\nkind %d\nrules %s\nsteps %d\nseed %X", VERSION, PORT_VERSION, r->level, r->stage, r->kind,
+             rules, (int)r->steps + (last != 0), r->start.seed);
+    put_text(put, "player ");
+    for (i = 0; i < REPLAY_PLAYER; i++) put_hex(put, r->start.player[i], 2);
+    put_line(put, "\nbuttons %x %x %x", r->start.buttons[0], r->start.buttons[1], r->start.buttons[2]);
+    put_line(put, "view 0 %d %d %d\nset 0 %s", r->start.view[0], r->start.view[1], r->start.view[2], r->settings);
     for (i = 0; i < r->changeCount; i++) {
         const Change *c = &r->changes[i];
-        if (c->settings) fprintf(f, "set %u %s\n", c->at, c->settings);
-        else fprintf(f, "view %u %d %d %d\n", c->at, c->view[0], c->view[1], c->view[2]);
+        if (c->settings) put_line(put, "set %d %s", c->at, c->settings);
+        else put_line(put, "view %d %d %d %d", c->at, c->view[0], c->view[1], c->view[2]);
     }
-    for (i = 0; i < r->keyCount; i++) fprintf(f, "k %u %x %x\n", r->keys[i].steps, r->keys[i].k.held, r->keys[i].k.pressed);
-    for (i = 0; i < r->sumCount; i++) fprintf(f, "s %08x %08x %08x\n", r->sums[i].who, r->sums[i].things, r->sums[i].luck);
-    write_looks(f, r);
+    for (i = 0; i < r->keyCount; i++) put_line(put, "k %d %x %x", r->keys[i].steps, r->keys[i].k.held, r->keys[i].k.pressed);
+    if (last) put_line(put, "k 1 %x %x", last->held, last->pressed);
+    for (i = 0; i < r->sumCount; i++) put_line(put, "s %X %X %X", r->sums[i].who, r->sums[i].things, r->sums[i].luck);
+    if (!last) put_looks(put, r);
+}
+static FILE *s_out;
+static void to_file(const char *text, size_t n) { fwrite(text, 1, n, s_out); }
+static int write_run(const Run *r, const char *path) {
+    SafeFile file;
+    if (!(s_out = safe_open(&file, path, "w"))) return 0;
+    put_run(to_file, r, r->rules, 0);
     return safe_close(&file);
 }
 
@@ -485,7 +527,14 @@ static void quit(void) {
     if (s_recording) test_write();
     stop();
 }
+/* The present run with the step it was in, so that the crash can be had again. In a signal handler: see put_run. */
+static int crashed(PutText put) {
+    if (!s_recording || !s_now.settings || s_now.kind < EVIL_PLAY_OWN || s_now.kind > EVIL_PLAY_CUSTOM) return 0;
+    put_run(put, &s_now, "crash", &s_keys);
+    return 1;
+}
 static void init(void) {
+    g_portHooks.crashed = crashed;
     g_recordsBest = best;
     g_titleReplay = hall;
     g_titleCheck = check_row;

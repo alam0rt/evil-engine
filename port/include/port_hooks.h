@@ -7,6 +7,7 @@
 #ifndef PORT_HOOKS_H
 #define PORT_HOOKS_H
 
+#include <stddef.h>
 #include "host_options.h"
 
 #ifdef __cplusplus
@@ -53,6 +54,9 @@ typedef struct PortHooks {
     int  (*clean_layers)(void);
     /* A file was dropped on the window. 1 = it is not a copy of the game, and was dealt with. */
     int  (*drop)(const char *path);
+    /* The game has crashed: `put` writes into a file from which that can be repeated. 0 = nothing to write. In a
+     * signal handler, maybe on a small stack: no memory, no stdio, nothing that waits. */
+    int  (*crashed)(void (*put)(const char *text, size_t n));
 } PortHooks;
 extern PortHooks g_portHooks;
 

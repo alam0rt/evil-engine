@@ -17,6 +17,8 @@ is kept, next to its time in `skullmonkeys.records`: choose it in the Hall of Re
 - Files are in `replays/` beside the settings, `LEVEL-STAGE-RULES.replay`, as text, about 40 KB for a minute.
 - F5 starts a stage once more, from exactly the same start, chance included. Only in a custom
   game: in the others a lost life would come back.
+- A crash in a level writes the run up to there, with the step it was in: `skullmonkeys.crash.replay`, see `port/README.md`.
+  That is in a signal handler, so `put_run` uses no stdio and no memory of its own.
 
 ## Ghost
 

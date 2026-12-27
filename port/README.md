@@ -77,6 +77,8 @@ written to, the old file stays as it was, the log says why, and the game goes on
   or folder stays as it is: read the file before you publish it.
 - Each is 1 MB at most. When it is full, the beginning stays and the lines after it make room for new ones.
 - There is none in a test, with `--check`, `--verify`, `--export` or `PORT_FAST`. `PORT_LOG_FILE=path` writes one in any case.
+- `skullmonkeys.crash.replay` beside it is the run in which it crashed, up to that step, if it was in a level. It holds
+  the buttons, the settings that change the game and the start of the level, and no names. Send it too. The next crash replaces it.
 - A build with the sanitizers leaves crashes to them. Crashes are written on Linux only.
 
 ### Game files and languages
@@ -138,6 +140,9 @@ tools/crash_names.py skullmonkeys.log skullmonkeys.debug
 - `skullmonkeys.debug` is beside each release. For any other build of GitHub's, take it within 90 days from the run of that commit:
   `gh run download RUN -n evil-engine-linux-symbols`. For your own, name the program itself, such as `build/skullmonkeys`.
 - The log and the symbols both have the number of the build. If they differ, the tool says so and stops: the names would be wrong.
+- To have the crash once more, with the same version: `skullmonkeys --verify skullmonkeys.crash.replay` plays the run without a window,
+  as fast as it goes. If it ends well, the cause is not in the game's steps: the graphics, the sound, a setting that is only
+  for the looks, or a stage or files of the player's own, which the run does not hold.
 - For gdb, put `skullmonkeys.debug` beside the program.
 - "perhaps by" is a guess: the list above it ended early, as in a library that does not say how its stack looks, and these
   are all the places in the program that were found on it, also old ones.
