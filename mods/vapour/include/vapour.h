@@ -130,10 +130,29 @@ extern const VapourLake vapour_lakes[];
 extern const int vapour_lakeCount;
 void lake_stage(int level, int stage);
 void lake_layer(int number, void *grid);
-int  lake_strip(void *grid);                /* which one it is, from 0, if it is replaced now; or -1 */
+int  lake_hides(void *grid);                /* it is replaced now */
 void lake_draw(void *grid);                 /* it would be drawn now */
 int  vapour_lake_wanted(void);
 void vapour_lake(const VapourLake *lake, int strip, int camX, unsigned time, void *ot, int buffer);
+
+/* Steam that rises from it: a layer with some columns, which goes up. */
+enum { PLUMES_MOST = 4, PLUME_LAYERS = 3 };
+typedef struct VapourPlumes {
+    unsigned char level, stage, layer;
+    unsigned char wide;                     /* half of a column, in pixels          */
+    short foot;                             /* where they stand on the water, on screen */
+    unsigned char r, g, b;                  /* 100 = the blue of part 2             */
+    short x[PLUMES_MOST];                   /* the middle of each, in the layer; 0 = no more */
+} VapourPlumes;
+typedef struct VapourSteam {                /* where they are now                   */
+    float x[PLUMES_MOST + 2], seed[PLUMES_MOST + 2];
+    int count, wide, foot;
+    float up;                               /* so many pixels it has risen, with the camera */
+    float r, g, b;
+} VapourSteam;
+extern const VapourPlumes vapour_plumes[];
+extern const int vapour_plumeCount;
+void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, int buffer);
 
 /* ---- what pc/ and psx/ have to say ---------------------------------------- */
 int vapour_wanted(void);

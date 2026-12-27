@@ -78,3 +78,80 @@ void vapour_lake(const VapourLake *lake, int strip, int camX, unsigned time, voi
     p->b = lake->b / 100.0f;
     AddPrim(ot, p);
 }
+
+/* A column that rises, wanders and frays. gl_TexCoord[0].y is how high in the steam, .z the
+ * place in the picture; uFlow has one column in each cell: x, half its width, a number of its own, its foot. */
+static const char k_steam[] =
+    "#version 120\n"
+    "uniform vec4 uLight;\n"
+    "uniform sampler2D uFlow;\n"
+    "float hash(vec2 p) {\n"
+    "  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));\n"
+    "  q += dot(q, q.yzx + 33.33);\n"
+    "  return fract((q.x+q.y)*q.z);\n"
+    "}\n"
+    "float cloud(vec2 p) {\n"
+    "  vec2 a = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n"
+    "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n"
+    "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n"
+    "}\n"
+    "void main() {\n"
+    "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0 + 160.0, y = (gl_TexCoord[0].w - 0.5) * 1024.0 + 120.0;\n"
+    "  float t = uLight.w, up = gl_TexCoord[0].y;\n"
+    "  float sum = 0.0, core = 0.0;\n"
+    "  for (int i = 0; i < 6; i++) {\n"
+    "    vec4 c = texture2D(uFlow, vec2((float(i) + 0.5) / 8.0, 0.5));\n"
+    "    if (c.y < 1.0 || abs(sx - c.x) > c.y * 2.6) continue;\n"
+    "    float v = up / c.y, above = (c.w - y) / c.y;\n"                       /* in halves of its width */
+    "    float sway = (cloud(vec2(v * 0.22 + c.z, t * 0.35)) - 0.5) * 1.1 + (cloud(vec2(v * 0.8 + c.z, 3.0 + t * 0.6)) - 0.5) * 0.45;\n"
+    "    float d = (sx - c.x) / c.y - sway;\n"
+    "    float thick = 0.80 + 0.45 * cloud(vec2(v * 0.30 + c.z, 9.0 + t * 0.2));\n"   /* here wider, there narrower */
+    "    thick *= 1.0 + 0.9 * exp(-max(above, 0.0) * 1.6);\n"                  /* it spreads on the water */
+    "    float body = exp(-d * d * 2.6 / (thick * thick));\n"
+    "    vec2 p = vec2(d * 1.15 + c.z, v * 0.55);\n"
+    "    vec2 q = p + 0.60 * (vec2(cloud(p * 1.5 + vec2(0, t * 0.5)), cloud(p * 1.5 + vec2(5.2, t * 0.4))) - 0.5);\n"
+    "    q += 0.16 * (vec2(cloud(q * 3.4 + 1.7), cloud(q * 3.4 + 8.1)) - 0.5);\n"
+    "    float puff = 0.55 * cloud(q * 1.6) + 0.30 * cloud(q * 3.5 + 3.1) + 0.15 * cloud(q * 7.5);\n"
+    "    float thread = 1.0 - abs(2.0 * cloud(vec2(q.x * 1.5 + 4.0, q.y * 0.75)) - 1.0);\n"       /* bright strands, as in the original */
+    "    float foot = smoothstep(-0.45, 0.35, above);\n"
+    "    sum += foot * body * (0.22 + 0.85 * smoothstep(0.15, 0.80, puff));\n"
+    "    core += foot * body * body * pow(thread, 3.5) * (0.30 + 0.70 * puff);\n"
+    "  }\n"
+    "  vec3 colour = vec3(0.42, 0.80, 0.78) * sum + vec3(0.40, 0.62, 0.64) * core;\n"
+    "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-1.25 * colour)), 1.0);\n"
+    "}\n";
+
+void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, int buffer) {
+    enum { CELLS = 8 };
+    static LightProgram shader = { .fragment = k_steam };
+    static LightPacket packets[2][PLUME_LAYERS];
+    static float cells[2][PLUME_LAYERS][CELLS * CELLS * 4];
+    static SurfaceTable tables[2][PLUME_LAYERS];
+    SurfaceTable *table = &tables[buffer][which];
+    LightPacket *p = &packets[buffer][which];
+    float *c = cells[buffer][which];
+    int x, y;
+    for (y = 0; y < CELLS; y++) for (x = 0; x < CELLS; x++, c += 4) {
+        c[0] = c[1] = c[2] = c[3] = 0;
+        if (x >= steam->count) continue;
+        c[0] = steam->x[x];
+        c[1] = steam->wide;
+        c[2] = steam->seed[x];
+        c[3] = steam->foot;
+    }
+    table->bend = cells[buffer][which];
+    table->w = table->h = CELLS;
+    table->changed = 1;
+    SetLightField(p);
+    p->shader = &shader;
+    p->flow = table;
+    p->cell = 1024.0f / CELLS;
+    p->offX = p->offY = -0.5f;
+    p->x = 0;
+    p->y = steam->up;
+    p->time = time * 0.02f;
+    p->r = steam->r;
+    p->g = steam->g;
+    p->b = steam->b;
+    AddPrim(ot, p);
+}

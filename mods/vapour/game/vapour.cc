@@ -77,7 +77,7 @@ extern "C" void vapour_look(VapourGround *out) {
 extern "C" int vapour_height(int kind, int x) { return g_pGameState->SlopeHeight(kind, x); }
 
 extern "C" int vapour_hides(void *grid) {
-    if (lake_strip(grid) >= 0) return 1;
+    if (lake_hides(grid)) return 1;
     if (enabled)
         for (int i = 0; i < hiddenCount; i++) if (hidden[i] == grid) return 1;
     return 0;
