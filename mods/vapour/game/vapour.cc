@@ -3,6 +3,7 @@
 #include "events.h"
 #include "hud.hh"
 #include "hud_groups.hh"
+#include "asset_names.hh"
 #include "vapour.h"
 
 /* Only remember the last placement. Never follow a saved entity pointer. */
@@ -22,7 +23,7 @@ static const VapourPlace *place;
 static void *hidden[MAX_HIDDEN];
 static int hiddenCount;
 int vapour_collect;
-static int enabled, rains;
+static int enabled, rains, lamps, lampsLevel;
 static int groundLayer, groundDrawn;
 static Drawable *ground;                /* the level's own layer, the last one behind Klaymen */
 static Puff events[MAX_EVENTS];         /* in the level, until the next step        */
@@ -31,6 +32,7 @@ static int eventCount;
 /* The memory of the last stage's layers and sprites is used again for others. */
 extern "C" void vapour_stage(int level, int stage) {
     lake_stage(level, stage);
+    lampsLevel = level;
     hiddenCount = 0;
     enabled = 0;
     now = 0;
@@ -122,7 +124,8 @@ extern "C" void vapour_begin(void *world) {
     }
     rains = g && g == world && !g->paused && lake_rains();
     if (rains) lake_dry();
-    vapour_collect = (enabled || rains) && !(g && g->paused);
+    lamps = g && g == world && g->level.tileHeader && lamps_begin(lampsLevel, g->frame, g->paused);
+    vapour_collect = (enabled || rains || lamps) && !(g && g->paused);
     if (!enabled) {
         eventCount = 0;
         now = 0;
@@ -210,6 +213,7 @@ static void Place(Entity *e) {
 extern "C" void vapour_sprite(void *entity) {
     Entity *e = (Entity *)entity;
     if ((rains || (enabled && fog.liftCount)) && InLevel(e)) Place(e);
+    if (lamps && (InLevel(e) || (e->spriteId == SPR_OBJECT_FIRE_WALL && Sideways(e)))) lamps_see(e);    /* that one goes up and down with the screen */
     if (!enabled || !now) return;
     if (fog.burning) Burns(e);
     if (!InLevel(e)) return;
@@ -256,6 +260,8 @@ extern "C" void vapour_before(void *grid) {
     groundDrawn = 1;
     vapour_front(&fog, SCREEN->frame->ot, SCREEN->buffer);
 }
+
+extern "C" void vapour_lit(void *world, void *item) { if (lamps && world == g_pGameState) lamps_before(item, ground); }
 
 extern "C" void vapour_draw() {
     /* While he is made of clay again the level is not there, and so is its air. */

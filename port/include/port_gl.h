@@ -28,7 +28,7 @@
 
 /* 0 if the driver has none. Whoever calls them asks first. */
 #define PORT_GL_OPTIONAL(X) \
-    X(Uniform4f) X(ActiveTexture) X(BlendEquation) X(BlendColor) X(GenFramebuffers) X(BindFramebuffer) \
+    X(Uniform4f) X(Uniform4fv) X(Uniform3fv) X(ActiveTexture) X(BlendEquation) X(BlendColor) X(GenFramebuffers) X(BindFramebuffer) \
     X(FramebufferTexture2D) X(CheckFramebufferStatus) X(BlitFramebuffer)
 
 #define PORT_GL_POINTER(name) extern __typeof__(gl##name) *pgl##name;
@@ -106,6 +106,8 @@ int port_gl_load(const char *plain);
 #define glUniform1i              pglUniform1i
 #define glUniform2i              pglUniform2i
 #define glUniform4f              pglUniform4f
+#define glUniform4fv             pglUniform4fv
+#define glUniform3fv             pglUniform3fv
 #define glActiveTexture          pglActiveTexture
 #define glBlendEquation          pglBlendEquation
 #define glBlendColor             pglBlendColor

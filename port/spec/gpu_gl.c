@@ -450,6 +450,24 @@ static void last_picture_keep(void) {
  * primitive colour (0x80 = neutral). */
 struct quad_corners { u_char rgb[4][3]; float depth; };     /* TL, TR, BL, BR */
 
+/* Lamps (LampPacket): both programs take them, when they are next used. */
+static struct { float at[LAMPS_MOST * 4], colour[LAMPS_MOST * 3]; int count, number; } s_lamps;
+void gpu_lamps(const float *at, const float *colour, int count) {
+    if (!count && !s_lamps.count) return;
+    memcpy(s_lamps.at, at, count * 4 * sizeof *at);
+    memcpy(s_lamps.colour, colour, count * 3 * sizeof *colour);
+    s_lamps.count = count;
+    s_lamps.number++;
+}
+static void lamps_use(GLuint program, int *have) {
+    if (*have == s_lamps.number || !pglUniform4fv || !pglUniform3fv) return;
+    *have = s_lamps.number;
+    pglUniform1i(pglGetUniformLocation(program, "uLamps"), s_lamps.count);
+    if (!s_lamps.count) return;
+    pglUniform4fv(pglGetUniformLocation(program, "uLampAt"), s_lamps.count, s_lamps.at);
+    pglUniform3fv(pglGetUniformLocation(program, "uLampColour"), s_lamps.count, s_lamps.colour);
+}
+
 /* A shaded quad: as the console does it, in two triangles; or with a depth (see
  * port_hooks.h) as a grid fine enough that neither the picture nor the shading
  * bends along a diagonal. */
@@ -546,6 +564,7 @@ static void quad_tex_ex(short px[4], short py[4], int pu[4], int pv[4],
 
     if (s_have_shader) {
         pglUseProgram(s_clut_prog);
+        { static int have; lamps_use(s_clut_prog, &have); }
         pglUniform1i(s_u_vram, 0);
         pglUniform1i(s_u_bitdepth, bd);
         pglUniform2i(s_u_pagebase, bx, by);
@@ -1133,6 +1152,7 @@ static void tiles_flush(void) {
     vram_upload();
     glBindTexture(GL_TEXTURE_2D, s_vram_tex);
     pglUseProgram(s_tiles_prog);
+    { static int have; lamps_use(s_tiles_prog, &have); }
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glEnableClientState(GL_COLOR_ARRAY);
@@ -1718,7 +1738,9 @@ static const char *k_vs_src =
     "#version 130\n"
     "out vec2 vTexel;\n"
     "out vec4 vTint;\n"
+    "out vec2 vAt;\n"
     "void main(){\n"
+    "  vAt = (gl_ModelViewMatrix * gl_Vertex).xy;\n"
     "  gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;\n"
     "  vTexel = gl_MultiTexCoord0.xy;\n"
     "  vTint = gl_Color;\n"
@@ -1726,6 +1748,10 @@ static const char *k_vs_src =
 #define FS_BODY \
     "in vec2 vTexel;\n" \
     "in vec4 vTint;\n" \
+    "in vec2 vAt;\n" \
+    "uniform int uLamps;\n" \
+    "uniform vec4 uLampAt[8];\n"           /* LAMPS_MOST */ \
+    "uniform vec3 uLampColour[8];\n" \
     "out vec4 oColor;\n" \
     "int vramAt(int x,int y){ return int(texelFetch(uVram, ivec2(x,y), 0).r); }\n" \
     /* The nudge: a point just on the edge of a texel must not depend on rounding, which
@@ -1746,6 +1772,27 @@ static const char *k_vs_src =
     "vec3 rgbOf(int color){\n" \
     "  return vec3(float(color & 0x1F), float((color >> 5) & 0x1F), float((color >> 10) & 0x1F)) / 31.0;\n" \
     "}\n" \
+    /* A sprite is lit at the edge towards the lamp: where nothing is a few pixels on that way. */ \
+    "vec3 lamps(){\n" \
+    "  vec3 sum = vec3(0.0);\n" \
+    "  vec2 per = uSprite == 0 || uStpMode == 2 ? vec2(0.0) : vec2(dFdx(vTexel.x) / dFdx(vAt.x), dFdy(vTexel.y) / dFdy(vAt.y));\n" \
+    "  for (int i = 0; i < uLamps; i++) {\n" \
+    "    vec2 to = uLampAt[i].xy - vAt;\n" \
+    "    float far = length(to), near = max(1.0 - far / uLampAt[i].z, 0.0);\n" \
+    "    if (near <= 0.0) continue;\n" \
+    "    near *= near * (uStpMode == 2 ? 0.62 : 1.0);\n" \
+    "    if (per != vec2(0.0)) {\n" \
+    "      float open = 0.0;\n" \
+    "      for (int k = 1; k <= 3; k++) {\n" \
+    "        vec2 at = vTexel + to / max(far, 1.0) * per * float(k) * 1.5;\n" \
+    "        if (any(lessThan(at, vec2(uFirst))) || any(greaterThanEqual(at, vec2(uLast))) || colorAt(at) == 0) { open = 1.25 - 0.25 * float(k); break; }\n" \
+    "      }\n" \
+    "      near *= 0.20 + 2.3 * open;\n" \
+    "    }\n" \
+    "    sum += uLampColour[i] * near;\n" \
+    "  }\n" \
+    "  return sum;\n" \
+    "}\n" \
     "void main(){\n" \
     SMOOTH_BODY \
     "  int color = colorAt(vTexel);\n" \
@@ -1754,7 +1801,10 @@ static const char *k_vs_src =
     "  if (uStpMode == 1 && stp != 0) discard;\n"   /* opaque pass: skip STP texels */ \
     "  if (uStpMode == 2 && stp == 0) discard;\n"   /* blend pass: only STP texels */ \
     "  if (uFaint != 0 && (color & 0x7BDE) == 0) discard;\n"   /* no channel above 1 */ \
-    "  oColor = vec4(rgbOf(color) * vTint.rgb, 1.0);\n" \
+    "  vec3 own = rgbOf(color), tint = vTint.rgb;\n" \
+    /* What is nearly black is meant to be: light would only show the tiles it is made of. */ \
+    "  if (uLamps != 0) tint += lamps() * smoothstep(0.06, 0.22, max(own.r, max(own.g, own.b)));\n" \
+    "  oColor = vec4(own * tint, 1.0);\n" \
     "}\n"
 /* The mean of what one pixel of the output covers: no crawling where the picture
  * is squeezed, and clean edges between texels where it is stretched. */
@@ -1781,7 +1831,9 @@ static const char *k_tiles_vs_src =
     "out vec4 vTint;\n"
     "flat out ivec4 vWhere;\n"
     "flat out ivec3 vModes;\n"
+    "out vec2 vAt;\n"
     "void main(){\n"
+    "  vAt = (gl_ModelViewMatrix * gl_Vertex).xy;\n"
     "  int tpage = int(gl_MultiTexCoord0.z), clut = int(gl_MultiTexCoord0.w);\n"
     "  gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;\n"
     "  vTexel = gl_MultiTexCoord0.xy;\n"
@@ -1801,6 +1853,7 @@ static const char *k_fs_src =
     "uniform int   uStpMode;\n"   /* 0=all, 1=only STP==0, 2=only STP==1 */
     "uniform int   uSmooth;\n"
     "const int uFaint = 0;\n"
+    "const int uSprite = 1;\n"
     "uniform ivec2 uFirst, uLast;\n"     /* smooth: the part of the page that is this picture */
     FS_BODY;
 static const char *k_tiles_fs_src =
@@ -1808,6 +1861,7 @@ static const char *k_tiles_fs_src =
     "flat in ivec4 vWhere;\n"
     "flat in ivec3 vModes;\n"
     "const int uSmooth = 0;\n"
+    "const int uSprite = 0;\n"
     "#define uFaint vModes.z\n"
     "const ivec2 uFirst = ivec2(0), uLast = ivec2(0);\n"
     "#define uBitDepth vModes.x\n"

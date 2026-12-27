@@ -126,6 +126,7 @@ void vapour_begin(void *world);
 void vapour_sprite(void *entity);
 int vapour_depth(void *world);              /* 0 = nothing to draw                 */
 int vapour_hides(void *grid);
+void vapour_lit(void *world, void *item);    /* the light on it; at last with 0    */
 void vapour_draw(void);
 void vapour_before(void *grid);             /* it is drawn next                    */
 void vapour_wind(const VapourWind *w, unsigned time, int *x, int *y);
@@ -215,6 +216,22 @@ typedef struct VapourWater {                /* where something runs into it, and
 void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int camX, unsigned time, void *ot, int buffer);
 
 /* ---- what pc/ and psx/ have to say ---------------------------------------- */
+/* What shines on what is near it, in the level's pixels; the colour in percent. */
+enum { MAX_LAMPS = 8 };
+typedef struct VapourLamp { short x, y, sudden, reach, r, g, b; } VapourLamp;
+typedef struct VapourShine { unsigned sprite; unsigned char first, last, sudden; short reach, r, g, b; } VapourShine;
+extern const VapourShine vapour_shines[];
+extern const int vapour_shineCount;
+typedef struct VapourNook { short level, type, up, reach, r, g, b; } VapourNook;
+extern const VapourNook vapour_nooks[];
+extern const int vapour_nookCount;
+typedef struct VapourDim { short level, part; } VapourDim;
+extern const VapourDim vapour_dims[];      /* the last is for all others       */
+int lamps_begin(int level, unsigned time, int paused);
+void lamps_see(void *entity);
+void lamps_before(void *item, void *ground);
+int vapour_lamps_wanted(void);
+void vapour_lamps(const VapourLamp *lamps, int count, int where, unsigned time, int camX, int camY, void *ot, int buffer);
 int vapour_wanted(void);
 int vapour_fire_wanted(void);
 int vapour_fog_wanted(int level);

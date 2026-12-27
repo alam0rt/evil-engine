@@ -267,6 +267,25 @@ static void lines_draw(const OwnPacket *own) {
     blend_for_abe(0, 0);
 }
 
+static void lamps_set(const OwnPacket *own) {
+    const LampPacket *p = (const LampPacket *)own;
+    GpuPlace place = gpu_place();
+    float back = gpu_back(), at[LAMPS_MOST * 4], colour[LAMPS_MOST * 3];
+    int i, n = p->count > LAMPS_MOST ? LAMPS_MOST : p->count;
+    for (i = 0; i < n; i++) {
+        const Lamp *l = &p->lamps[i];
+        float strong = l->strong + (l->was - l->strong) * back;
+        at[i * 4] = l->x + place.moveX - l->dx * back;
+        at[i * 4 + 1] = l->y + place.moveY - l->dy * back;
+        at[i * 4 + 2] = l->reach;
+        at[i * 4 + 3] = 0;
+        colour[i * 3] = l->r * strong;
+        colour[i * 3 + 1] = l->g * strong;
+        colour[i * 3 + 2] = l->b * strong;
+    }
+    gpu_lamps(at, colour, n);
+}
+void SetLamps(LampPacket *p) { SetOwn(&p->own, lamps_set); }
 void SetLines(LinePacket *p) { SetOwn(&p->own, lines_draw); }
 void SetLightField(LightPacket *p) { SetOwn(&p->own, light_draw); }
 void SetDots(DotPacket *p) { SetOwn(&p->own, dots_draw); }

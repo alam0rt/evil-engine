@@ -118,6 +118,18 @@ typedef struct LinePacket {
 } LinePacket;
 void SetLines(LinePacket *p);
 
+/* Lamps that shine on the tiles and sprites drawn after this packet, until the next one or the end of the picture. They
+ * add to the tint of what they shine on, so black art stays black. Sprites are lit most at the edge towards a lamp,
+ * see-through parts (flames) all over. x, y on screen; dx, dy: how far it came in the last step, beside the level. */
+enum { LAMPS_MOST = 8 };
+typedef struct Lamp { float x, y, dx, dy, reach, r, g, b, strong, was; } Lamp;     /* `was`: as strong one step ago */
+typedef struct LampPacket {
+    OwnPacket own;
+    const Lamp *lamps;
+    int count;
+} LampPacket;
+void SetLamps(LampPacket *p);
+
 /* Water as a net of points in space, already where the eye sees them. What is below it
  * is seen through it. */
 typedef struct NetPoint {

@@ -187,7 +187,7 @@ static float bed(int n, int strip) { return (n + 0.5f + 0.34f * sinf(n * 2.4f + 
     "  gl_FragColor = vec4(colour, 1.0) * thick;\n" \
     "}\n"
 
-int lake_on = 1, lake_also, castle_fog;
+int lake_on = 1, lake_also, castle_fog, fire_light, light_strength = 100;
 
 /* PORT_LAKE: 1 = clouds and steam in Ynt Eggs, 4 = the other levels, 16 = fog in the Castle, for tests; they are off there otherwise. */
 static int wanted(int bit, int setting) {
@@ -292,6 +292,7 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
 }
 int vapour_also_wanted(void) { return wanted(4, lake_also); }
 int vapour_fog_wanted(int level) { return level == 20 ? wanted(16, castle_fog) : vapour_also_wanted(); }
+int vapour_lamps_wanted(void) { return wanted(32, fire_light); }
 int vapour_gusts_wanted(void) { return wanted(8, 0); }
 
 void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int side, int camX, unsigned time, void *ot, int buffer) {

@@ -18,6 +18,7 @@ PATCHES = [
     # Only unlink those that this place hides from this picture.
     ('world.cc', 'l->item->Draw();', '''{
         if (vapour && l->item->z <= vapour) { vapour_draw(); vapour = 0; }
+        vapour_lit(this, l->item);
         vapour_before(l->item);
         lake_draw(l->item);
         if (vapour_hides(l->item)) {
@@ -27,5 +28,5 @@ PATCHES = [
             *ot = head;
         } else l->item->Draw();
     }''', 1),
-    ('world.cc', '}\n/* Something asks to be taken out:', '    if (vapour) vapour_draw();      /* nothing was behind it */\n}\n/* Something asks to be taken out:', 1),
+    ('world.cc', '}\n/* Something asks to be taken out:', '    if (vapour) vapour_draw();      /* nothing was behind it */\n    vapour_lit(this, 0);\n}\n/* Something asks to be taken out:', 1),
 ]

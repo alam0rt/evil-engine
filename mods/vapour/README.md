@@ -185,6 +185,11 @@ into drops that fly on with the wind, and behind it is dry.
 Ynt Death Garden has haze between its three rows of plants (`HAZE` in `lake.c`): thicker at the back, rising very slowly, with
 light that comes in aslant from above.
 
+Fire, shots, explosions, lamps and lightning light what is near them (`fire_light`, off by default). Which sprites do, in which
+of their pictures, how far and in what colour is one table, `game/vapour_shines.cc`, and works in every level; below it is how
+strong the light is in each level. Nothing is painted over the picture: tiles and sprites get back the colours that the level's
+tint takes away, sprites most at the edge towards the light, and black stays black.
+
 Sno has the clouds of Ynt Eggs at every height of its sky (`SKY` in `lake.c`), each strip before another of its layers, so
 that they pass between the houses. In part 4 the last strip takes the place of the snow that blew there. The faint squares round
 its houses are in their pictures; the mod clean-picture takes them away.

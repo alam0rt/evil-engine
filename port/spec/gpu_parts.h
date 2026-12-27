@@ -15,5 +15,6 @@ float gpu_back(void);                   /* the picture is that much of a step be
 GpuPlace gpu_place(void);
 GLuint field_program(const char *fragment);     /* 0 = it cannot be used            */
 void bind_field(SurfaceTable *t);
+void gpu_lamps(const float *at, const float *colour, int count);    /* four and three numbers each: x, y, reach, 0; colour */
 void blend_for_abe(int abe, unsigned tpage);    /* (0, 0) = as everything expects it */
 #endif
