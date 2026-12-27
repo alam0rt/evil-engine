@@ -419,6 +419,22 @@ int port_smooth_move(void *packet, float back, PacketMove *out) {
     return 1;
 }
 
+int port_smooth_ground(float back, PacketMove *out) {
+    int i, j;
+    memset(out, 0, sizeof(*out));
+    for (i = 0; s_placed && i < s_layerCount; i++) {
+        if (s_layers[i].x.on || s_layers[i].y.on) continue;
+        for (j = 0; j < s_now->ownerCount; j++) {
+            const Owner *o = &s_now->owners[j];
+            if (o->drawable != s_layers[i].drawable || !o->known) continue;
+            out->x = port_smooth_ahead() ? o->onX * (back - 1) : o->dx * back;
+            out->y = port_smooth_ahead() ? o->onY * (back - 1) : o->dy * back;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int move_of(void *packet, float back, PacketMove *out) {
     int n = find_packet(packet), i;
     const Packet *p;

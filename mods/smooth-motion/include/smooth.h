@@ -55,6 +55,8 @@ int  port_smooth_usable(void);           /* 0 = nothing to draw in between      
  * it was not queued by itself: a tile, which goes with the rest of its layer.
  * back < 0: the picture of the step itself. */
 int  port_smooth_move(void *packet, float back, PacketMove *out);
+/* The level itself: a layer that goes with the camera and has no way of its own. 0 = none is seen. */
+int  port_smooth_ground(float back, PacketMove *out);
 
 #ifdef __cplusplus
 }

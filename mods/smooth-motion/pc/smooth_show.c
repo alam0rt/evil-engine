@@ -114,6 +114,7 @@ static void init(void) {
     g_portHooks.packet = port_smooth_note;
     g_portHooks.packets_ready = port_smooth_ready;
     g_portHooks.packet_move = port_smooth_move;
+    g_portHooks.ground_move = port_smooth_ground;
     g_portHooks.layer_made = port_smooth_forget;
 }
 

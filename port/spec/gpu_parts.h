@@ -9,7 +9,7 @@ typedef struct GpuPlace {
     int x, y, w, h;                     /* where the picture is drawn now           */
     GLuint fbo;
     int haveShader, haveFbo;
-    float moveX, moveY;                 /* this packet's, between two steps         */
+    float moveX, moveY;                 /* the level's own way between two steps. Not that of the layer whose turn it is: some have a drift */
 } GpuPlace;
 float gpu_back(void);                   /* the picture is that much of a step before this one: 0 to 1 */
 GpuPlace gpu_place(void);

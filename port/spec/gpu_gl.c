@@ -957,7 +957,13 @@ static void surface_draw(SurfacePacket *p) {
 
 float gpu_back(void) { return s_between ? s_back : 0.0f; }
 GpuPlace gpu_place(void) {
-    return (GpuPlace){ s_margin, s_margin_y, s_draw_x, s_draw_y, s_draw_w, s_draw_h, s_have_fbo ? s_fbo : 0, s_have_shader, s_have_fbo, s_move_x, s_move_y };
+    PacketMove m = { 0 };
+    float scale = (float)s_draw_h / SHOWN_H;
+    if (s_between && g_portHooks.ground_move && g_portHooks.ground_move(s_back, &m)) {
+        m.x = floorf(m.x * scale + 0.5f) / scale;       /* as place_between() */
+        m.y = floorf(m.y * scale + 0.5f) / scale;
+    }
+    return (GpuPlace){ s_margin, s_margin_y, s_draw_x, s_draw_y, s_draw_w, s_draw_h, s_have_fbo ? s_fbo : 0, s_have_shader, s_have_fbo, m.x, m.y };
 }
 
 static GLuint net_program(void);

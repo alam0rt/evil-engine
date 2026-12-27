@@ -38,6 +38,7 @@ typedef struct PortHooks {
     void (*packet)(void *packet);
     void (*packets_ready)(void);
     int  (*packet_move)(void *packet, float back, PacketMove *out);
+    int  (*ground_move)(float back, PacketMove *out);   /* the same for the ground Klaymen stands on */
     void (*layer_made)(void *grid);     /* a tile layer, maybe where an old one was */
     /* A shaded and textured quad whose first two corners are further from the eye:
      * how big things are there, compared with the other two (0.5 = twice as far).
