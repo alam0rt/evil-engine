@@ -118,9 +118,18 @@ int main(void) {
     slope = 0;
     begin();
     {
-        clock_t from = clock();
+        clock_t from = clock(), then;
         for (n = 0; n < 2000; n++) flow_step(&s);
-        printf("fog: %.3f ms a step\n", (clock() - from) * 1000.0 / CLOCKS_PER_SEC / 2000);
+        then = clock();
+        for (n = 0; n < 2000; n++) {            /* to and fro */
+            int way = n / 20 % 2 ? -1 : 1;
+            flow_move(way, 0);
+            castle.left += way;
+            walls(castle.left);
+            flow_step(&s);
+        }
+        printf("fog: %.3f ms a step, %.3f while the picture moves\n", (then - from) * 1000.0 / CLOCKS_PER_SEC / 2000,
+               (clock() - then) * 1000.0 / CLOCKS_PER_SEC / 2000);
     }
     if (!failed) printf("fog: ok\n");
     return failed;

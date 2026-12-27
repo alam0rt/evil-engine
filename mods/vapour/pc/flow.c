@@ -27,7 +27,7 @@ static float hollow[CELLS], openX[CELLS], openY[CELLS];
 static float share[CELLS];              /* 1 / how many of the four sides are open  */
 static unsigned char solid[CELLS], near[CELLS];     /* near: too close to a wall to jump */
 static float windX, windY;              /* of the last step                         */
-static float want[CELLS];               /* the fog, while nothing happens           */
+static float beds[2][CELLS], *want = beds[0];   /* the fog, while nothing happens   */
 static int other_bed, fresh;            /* that has to be made anew; and there are cells that just came to the grid: */
 #define FRESH -1.0f                     /* in smoke[]: here nobody has been, so all of the fog is there */
 enum { REACH = 4 };                     /* cells per step, the most there is        */
@@ -41,17 +41,23 @@ static void open_up(void) {
     int i, x, y;
     other_bed = 1;
     memset(near, 0, sizeof near);
-    for (i = 0; i < CELLS; i++) hollow[i] = !solid[i];
-    for (i = 0; i < CELLS - ROW; i++) {
-        openX[i] = hollow[i] * hollow[i + 1];
-        openY[i] = hollow[i] * hollow[i + ROW];
+    for (y = -1; y <= H; y++) for (x = -1; x <= W; x++) hollow[at(x, y)] = !solid[at(x, y)];
+    for (y = -1; y < H; y++) {
+        const float *here = hollow + at(0, y), *below = here + ROW;
+        float *a = openX + at(0, y), *b = openY + at(0, y);
+        for (x = -1; x < W; x++) {
+            a[x] = here[x] * here[x + 1];
+            b[x] = here[x] * below[x];
+        }
     }
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
         float sides;
         i = at(x, y);
         sides = openX[i] + openX[i - 1] + openY[i] + openY[i - ROW];
         share[i] = sides > 0 ? 1.0f / sides : 0.0f;
-        if (solid[i]) {
+        if (!solid[i]) continue;
+        near[i] = 1;
+        if (hollow[i - 1] + hollow[i + 1] + hollow[i - ROW] + hollow[i + ROW] > 0) {    /* the others are behind these */
             int l = x > REACH ? x - REACH : 0, r = x + REACH < W ? x + REACH : W - 1;
             int t = y > REACH ? y - REACH : 0, b = y + REACH < H ? y + REACH : H - 1;
             for (; t <= b; t++) memset(near + at(l, t), 1, r - l + 1);
@@ -339,9 +345,8 @@ static float holds(int x, int y) {
  * end of a floor and where one is a step higher than the next. */
 static void make_bed(const FlowFog *f) {
     enum { SOFTER = 6 };
-    static float soft[CELLS];
     int x, y, n;
-    memset(want, 0, sizeof want);
+    memset(beds, 0, sizeof beds);
     for (x = 0; x < W; x++) {
         float at_x = (x + f->left) * f->cell, high, held = 0;
         float thick = 0.62f + 0.24f * sinf(at_x * 0.021f) + 0.2f * sinf(at_x * 0.053f + 2) + 0.12f * sinf(at_x * 0.13f);
@@ -359,14 +364,15 @@ static void make_bed(const FlowFog *f) {
         }
     }
     for (n = 0; n < SOFTER; n++) {
+        float *soft = want == beds[0] ? beds[1] : beds[0];
         for (y = 0; y < H; y++) {
-            const float *p = want + at(0, y), *in = hollow + at(0, y), *a = openX + at(0, y), *b = openY + at(0, y);
-            float *q = soft + at(0, y);
+            const float *p = want + at(0, y), *a = openX + at(0, y), *b = openY + at(0, y);
+            float *restrict q = soft + at(0, y);
             for (x = 0; x < W; x++)
-                q[x] = in[x] * (p[x] + 0.2f * ((p[x - 1] - p[x]) * a[x - 1] + (p[x + 1] - p[x]) * a[x]
-                                               + (p[x - ROW] - p[x]) * b[x - ROW] + (p[x + ROW] - p[x]) * b[x]));
+                q[x] = p[x] + 0.2f * ((p[x - 1] - p[x]) * a[x - 1] + (p[x + 1] - p[x]) * a[x]
+                                      + (p[x - ROW] - p[x]) * b[x - ROW] + (p[x + ROW] - p[x]) * b[x]);
         }
-        memcpy(want, soft, sizeof want);
+        want = soft;
     }
 }
 
@@ -380,7 +386,7 @@ static void lay_fog(const FlowFog *f) {
     }
     if (!fresh) return;
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) if (smoke[i = at(x, y)] < 0) smoke[i] = f ? want[i] : 0;
-    for (i = 0; i < CELLS; i++) if (smoke[i] < 0) smoke[i] = 0;
+    for (y = -1; y <= H; y++) for (x = -1; x <= W; x++) if (smoke[i = at(x, y)] < 0) smoke[i] = 0;
     fresh = 0;
 }
 

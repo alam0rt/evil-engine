@@ -221,6 +221,17 @@ static void write_sums(const VapourField *f, const Mist *mist) {
     fflush(to);
 }
 
+/* Who asks first in a step has the air computed. */
+static float air_took;
+static Mist *air_now(const VapourField *f) {
+    static unsigned step;
+    Uint64 from = SDL_GetPerformanceCounter();
+    Mist *mist = mist_flow(f);
+    if (step != f->time) air_took = (SDL_GetPerformanceCounter() - from) * 1000.0f / SDL_GetPerformanceFrequency();
+    step = f->time;
+    return mist;
+}
+
 /* Grains, in front of the ground. They go on by one step with the air. */
 void vapour_front(const VapourField *source, void *ot, int buffer) {
     static DotPacket packets[2];
@@ -230,20 +241,17 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
     VapourField field = as_set(source);
     DotPacket *p = &packets[buffer];
     Mist *mist;
-    Uint64 a, b, c;
+    Uint64 from;
     if (psx_style(source)) return;
-    a = SDL_GetPerformanceCounter();
-    mist = mist_flow(&field);
+    mist = air_now(&field);
     if (!mist) return;
-    b = SDL_GetPerformanceCounter();
+    from = SDL_GetPerformanceCounter();
     if (step != field.time || !grains_at(0, &(int){ 0 }, &(int){ 0 })) {
         GrainAir air = { grain_air, ground_blocked, 0, 0, 0, 0, field.windX / 256.0f, field.windY / 256.0f };
-        float all = 1000.0f / SDL_GetPerformanceFrequency();
         mist_area(&air.l, &air.t, &air.r, &air.b);
         if (step + 1 != field.time) grains_reset();
         grains_step(&air, place->grains, place->grainCount);
-        c = SDL_GetPerformanceCounter();
-        panel_time((b - a) * all, (c - b) * all);
+        panel_time(air_took, (SDL_GetPerformanceCounter() - from) * 1000.0f / SDL_GetPerformanceFrequency());
         step = field.time;
     }
     write_sums(&field, mist);
@@ -271,7 +279,7 @@ void vapour_render(const VapourField *source, void *ot, int buffer) {
     SetLightField(p);
     p->shader = f->foggy ? &on_floors : &shader;
     p->level = f->place->among;
-    mist = mist_flow(f);
+    mist = air_now(f);
     if (!mist) return;
     write_sums(f, mist);
     p->flow = &mist->table;
