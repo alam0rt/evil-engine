@@ -133,6 +133,11 @@ void port_budget_end(void) {
     int row, i, skip = (int)s_skip;
     if (!g_budget || !(f = fopen(getenv("PORT_BUDGET"), "w"))) return;
     if (can_ask()) answers(0);
+    if (getenv("PORT_BUDGET_EACH")) {       /* the graphics card's time of each picture, in order */
+        FILE *each = fopen(getenv("PORT_BUDGET_EACH"), "w");
+        for (i = 0; each && i < s_count[GPU]; i++) fprintf(each, "%.0f\n", s_took[GPU][i]);
+        if (each) fclose(each);
+    }
     fprintf(f, "part count mean median p99 worst worst_at\n");
     for (row = BUDGET_GAME; row < ROWS; row++) {
         float *v = s_took[row] + skip;
