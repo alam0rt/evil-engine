@@ -35,6 +35,11 @@ void port_gpu_direct_end(void);
 void port_gpu_set_window(void *sdl_window); /* host_main hands us the window     */
 void port_gpu_selftest(void);            /* synthetic 3-primitive OT walk        */
 
+/* ---- cxx/extra/full_heap.cc: when the game's memory is full ---------------- */
+extern int g_heapSpare;                  /* what it got then, in 16 bytes; 0 = it was never full in this level */
+int  port_heap_full(int units);          /* 1 = try again                       */
+int  port_heap_crowded(void);            /* 1 = make nothing new now            */
+
 /* ---- port_boot.c --------------------------------------------------------- */
 #define PORT_FRAME_MS 20                 /* PAL is 50 Hz                        */
 extern unsigned long long g_portDue;     /* when the next step is due, on SDL's performance counter */

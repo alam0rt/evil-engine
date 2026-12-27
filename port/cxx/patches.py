@@ -50,6 +50,19 @@ PATCHES = [
      '    port_load_page_edit(sector, (u8 *)to);\n    port_results_edit(sector, (u8 *)to);\n    return 1;\n}', 1),
     # And the port's own pictures, where the game looks for sprites that all levels have.
     ('world.cc', '    SetSpriteTables(0, &level);\n', '    port_load_page_header(header);\n    SetSpriteTables((u8 *)port_art_table(), &level);\n', 1),
+    # When the memory is full: extra/full_heap.cc.
+    ('screen.cc', '        at = heap->runs[at].next;\n    }\n    return 0;\n}',
+     '        at = heap->runs[at].next;\n    }\n    return port_heap_full(size) ? AllocateFromHeap(heap, size * 16 - 4, 1, keep) : 0;\n}', 1),
+    ('screen.cc', 'void Screen::InitRuns() {\n', 'void Screen::InitRuns() {\n    g_heapSpare = 0;\n', 1),
+    ('screen.hh', 'struct Screen {\n', 'extern "C" int g_heapSpare;\nstruct Screen {\n', 1),
+    ('screen.hh', 'return unitsLeft >= 0xA00 &&', 'return unitsLeft - g_heapSpare >= 0xA00 &&', 1),
+    ('world.cc', '        if ((turn & 1) && d->area.l < r.r', '        if ((turn & 1) && !port_heap_crowded() && d->area.l < r.r', 1),
+    ('pickups.cc', '    if ((g_pGameState->frame & 7) == 0 && spriteId) {\n        Spark *s',
+     '    if ((g_pGameState->frame & 7) == 0 && spriteId && !port_heap_crowded()) {\n        Spark *s', 1),
+    ('objects.cc', '        g_pGameState->Add(new Shrapnel(0x8000, px, py, 0, 0));\n',
+     '        if (!port_heap_crowded()) g_pGameState->Add(new Shrapnel(0x8000, px, py, 0, 0));\n', 1),
+    # An effect of a sprite that the level does not have reads through an empty pointer as well.
+    ('resident_seqs.cc', 'u16 FrameRef::Count() { return seq->count; }', 'u16 FrameRef::Count() { return seq ? seq->count : 0; }', 1),
     # Reads through an empty pointer, which do no harm on a PlayStation: a rope that has just left
     # the picture, and a sprite that the level does not have.
     ('effects.cc', '    Entity::Place();\n    s16 sx, sy;\n    if (def->backParallaxX', '    Entity::Place();\n    if (!def) return;\n    s16 sx, sy;\n    if (def->backParallaxX', 1),
@@ -100,8 +113,9 @@ PATCHES = [
     ('drawable.cc', '    if (drawX < 0) xy[0] = drawX - 0x8000;\n    else xy[0] = drawX;\n'
                     '    if (drawY + (b << 8) < 0) xy[1] = drawY + ((b << 8) - 0x8000);\n    else xy[1] = drawY + (b << 8);\n',
      '    xy[0] = drawX;\n    xy[1] = drawY;\n', 1),
-    # A link has no length in its top byte here: it is a whole pointer. What it leads to does no harm.
-    ('drawable.cc', '                setlen(d, 0);\n', '', 1),
+    # A link has no length in its top byte here: it is a whole pointer. The packet has
+    # to do nothing by itself then: what is in it is what was in that memory before.
+    ('drawable.cc', '                setlen(d, 0);\n', '                d->code[0] = 0;\n', 1),
     # Beside the layer it looked into the map all the same. A map that is not on the disc has nothing there.
     ('drawable.cc', 'if (!*cell) skip = 1;', 'if (!skip && !*cell) skip = 1;', 1),
     # SmallGrid queues the rows or columns that are on the screen, and those that come round again a second

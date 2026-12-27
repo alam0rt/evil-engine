@@ -7,9 +7,9 @@
 
 extern "C" void port_log(const char *fmt, ...);
 extern "C" char *getenv(const char *name);
-static s32 s_full[2];
+static s32 s_full;
 
-extern "C" void port_view_full(int kind) { s_full[kind]++; }
+extern "C" void port_view_full() { s_full++; }
 
 /* The game fades a sound out over the 160 pixels beside its picture. At the end of
  * a level the player can be further out than that here, and still be shown. */
@@ -114,8 +114,8 @@ extern "C" void port_view_update() {
     {
         int now, most, all;
         port_more_used(&now, &most, &all);
-        port_log("memory: %d free, %d at the least; %d textures and %d blocks refused; extra texture memory %d, %d at the most, of %d",
-                 g_pScreen->unitsLeft * 16, g_pScreen->lowest * 16, s_full[0], s_full[1], now, most, all);
+        port_log("memory: %d free, %d at the least; %d textures refused; %d more lent; extra texture memory %d, %d at the most, of %d",
+                 g_pScreen->unitsLeft * 16, g_pScreen->lowest * 16, s_full, g_heapSpare * 16, now, most, all);
     }
     int x = 0, y = 0, normal = 0;
     g_viewAdaptive = g_viewTransition = 0;
