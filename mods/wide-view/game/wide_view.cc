@@ -10,6 +10,11 @@ extern "C" char *getenv(const char *name);
 static s32 s_full;
 
 extern "C" void port_view_full() { s_full++; }
+/* Soar Head has a glaring blue there, which the original's picture never showed: beside it, it does show. The night instead. */
+extern "C" void port_view_back(u8 *colour) {
+    if (colour[0] || colour[1] || colour[2] != 255) return;
+    colour[2] = 20;
+}
 
 /* The game fades a sound out over the 160 pixels beside its picture. At the end of
  * a level the player can be further out than that here, and still be shown. */
