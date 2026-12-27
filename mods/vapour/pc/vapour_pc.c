@@ -166,6 +166,33 @@ static int psx_style(void) { return s_forced >= 0 ? s_forced == 2 : s_psx; }
 
 static void grain_air(float x, float y, float *dx, float *dy) { mist_speed(x, y, dx, dy); }
 
+int vapour_test_counters(void) {
+    static int asked = -1;
+    if (asked < 0) asked = getenv("PORT_VAPOUR_COUNTERS") != 0;
+    return asked;
+}
+
+/* For tools/check_vapour.py: one line a step, with sums of the air and of the grains. */
+static void write_sums(const VapourField *f, const Mist *mist) {
+    static FILE *to;
+    static int tried;
+    static unsigned step;
+    const unsigned char *b = (const unsigned char *)mist->table.bend;
+    unsigned air = 2166136261u, loose = air;
+    int i, x, y, size = mist->table.w * mist->table.h * 4 * (int)sizeof(float);
+    if (!tried) {
+        const char *name = getenv("PORT_VAPOUR_SUMS");
+        tried = 1;
+        if (name) to = fopen(name, "w");
+    }
+    if (!to || step == f->time) return;
+    step = f->time;
+    for (i = 0; i < size; i++) air = (air ^ b[i]) * 16777619u;
+    for (i = 0; grains_at(i, &x, &y); i++) loose = ((loose ^ (unsigned)x) * 16777619u ^ (unsigned)y) * 16777619u;
+    fprintf(to, "%u %08x %08x %d\n", step, air, loose, f->count);
+    fflush(to);
+}
+
 /* Grains, in front of the ground. They go on by one step with the air. */
 void vapour_front(const VapourField *source, void *ot, int buffer) {
     static DotPacket packets[2];
@@ -174,8 +201,8 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
     const VapourPlace *place = source->place;
     VapourField field = as_set(source);
     DotPacket *p = &packets[buffer];
-    Uint64 a, b, c;
     Mist *mist;
+    Uint64 a, b, c;
     if (psx_style()) return;
     a = SDL_GetPerformanceCounter();
     mist = mist_flow(&field);
@@ -191,6 +218,7 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
         panel_time((b - a) * all, (c - b) * all);
         step = field.time;
     }
+    write_sums(&field, mist);
     SetDots(p);
     p->dots = dots[buffer];
     p->count = grains_dots(dots[buffer], field.x, field.y, field.lit);
@@ -216,6 +244,7 @@ void vapour_render(const VapourField *source, void *ot, int buffer) {
     p->shader = &shader;
     mist = mist_flow(f);
     if (!mist) return;
+    write_sums(f, mist);
     p->flow = &mist->table;
     p->cell = mist->cell;
     p->offX = mist->offX;

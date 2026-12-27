@@ -5,7 +5,7 @@
 
 Turns it on in levels of different kinds, in both styles, and without any light: each picture has to be the same as
 without it. With light each has to be another one, or it was not there. Grains have to be there, and
-the same each time, and the game itself has to be the same in every byte with and without all this. And in Soar Head, which hides its strips of clouds,
+the same each time, what is only shown (HUD, phantoms, a ghost) must not move the air, and the game itself has to be the same in every byte with and without all this. And in Soar Head, which hides its strips of clouds,
 the pictures without light have to differ, or this check would not notice. SKULLMONKEYS_BLB names the game's data.
 """
 import argparse
@@ -20,6 +20,7 @@ import check_phantoms
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOAR = (18, 1)
 PLACES = [(2, 1), (3, 1), (6, 1), (7, 1), (13, 1), (17, 1), (18, 2), SOAR]
+WORLD = [(2, 1), (6, 1), (13, 1), SOAR]
 STEPS, EVERY = 400, 100
 INPUT = '60-160:2000,100-115:40,200-330:2000,230-250:40,300-310:40'
 
@@ -33,7 +34,7 @@ def play(port, out, place, name, view, **settings):
     env.update(HOME=to, XDG_DATA_HOME=to, SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', PORT_FAST='1', PORT_CONFIG=f'{to}/settings.ini',
                PORT_LEVEL=str(place[0]), PORT_STAGE=str(place[1]), PORT_AUTOINPUT=INPUT, PORT_MAX_FRAMES=str(STEPS),
                PORT_CAPTURE=f'{to}/%04ld.ppm', PORT_CAPTURE_EVERY=str(EVERY), PORT_VIEW=str(view), PORT_VAPOUR_EVERYWHERE='1',
-               PORT_VAPOUR_TRY='panel=0,light=1,kind=1,wind=28,grains=' + ('2000' if 'grains' in name else '0'))
+               PORT_VAPOUR_TRY=f'panel=0,light={0 if "dark" in name else 1},kind=1,wind=28,grains=' + ('2000' if 'grains' in name else '0'))
     env.update(settings)
     with open(f'{to}/log', 'w') as f:
         code = subprocess.run(['timeout', '100', port], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=f).returncode
@@ -74,6 +75,48 @@ def check(port, out, place):
             if grains[0] != grains[1]:
                 bad.append('the grains are not the same each time')
     except RuntimeError as e:
+        bad = [str(e)]
+    return place, bad
+
+
+def world_only(port, out, place):
+    """What is only shown does not move the air: the whole HUD, phantoms with their stains and messages, and a ghost."""
+    level = place[0]
+    shown = {'nothing': {}, 'the HUD': {'PORT_VAPOUR_COUNTERS': '1'}, 'phantoms': {'PORT_PHANTOMS': f'{out}/marks'}, 'a ghost': {'PORT_GHOST': f'{out}/ghost.replay'}}
+    os.mkdir(f'{out}/marks')
+
+    def run(name, buttons=INPUT, **more):
+        env = {k: v for k, v in os.environ.items() if not k.startswith('PORT_')}
+        env.update(HOME=out, XDG_DATA_HOME=out, SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', PORT_FAST='1', PORT_CONFIG=f'{out}/{name}.ini',
+                   PORT_LEVEL=str(level), PORT_STAGE=str(place[1]), PORT_AUTOINPUT=buttons, PORT_MAX_FRAMES=str(STEPS), PORT_VAPOUR='1',
+                   PORT_VAPOUR_EVERYWHERE='1', PORT_VAPOUR_TRY='panel=0,wind=28,grains=2000,kind=1', PORT_VAPOUR_SUMS=f'{out}/{name}.sums',
+                   PORT_CAPTURE=f'{out}/{name}-%04ld.ppm', PORT_CAPTURE_EVERY='40', **more)
+        with open(f'{out}/{name}.log', 'w') as f:
+            if code := subprocess.run(['timeout', '100', port], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=f).returncode:
+                raise RuntimeError(f'{name}: exit {code}')
+        with open(f'{out}/{name}.sums') as f:
+            sums = f.read().split('\n')[:-1]
+        pictures = []
+        for i in range(40, STEPS + 1, 40):
+            with open(f'{out}/{name}-{i:04d}.ppm', 'rb') as f:
+                pictures.append(f.read())
+        return sums, pictures
+
+    try:
+        run('way', PORT_RECORD=f'{out}/{level}-plain.replay')
+        run('other', INPUT.replace('60-160:2000', '90-160:2000'), PORT_RECORD=f'{out}/ghost.replay')
+        check_phantoms.crowd(out, level, f'{out}/marks')
+        bad, (plain, seen) = [], run('nothing')
+        if len(plain) < STEPS // 2 or len({l.split()[1] for l in plain}) < STEPS // 4:
+            return place, ['the air stands still']
+        for name, more in list(shown.items())[1:]:
+            sums, pictures = run(name, **more)
+            if pictures == seen:
+                bad.append(f'{name}: not to be seen')
+            step = next((a.split()[0] for a, b in zip(plain, sums) if a != b), None)
+            if step or len(plain) != len(sums):
+                bad.append(f'{name}: moves the air, from step {step} on')
+    except (RuntimeError, OSError) as e:
         bad = [str(e)]
     return place, bad
 
@@ -135,6 +178,9 @@ def main():
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(args.jobs) as pool:
         for place, bad in pool.map(lambda p: check(args.port, os.path.abspath(args.out or tmp), p), [] if args.only_game else PLACES):
             print(f'level {place[0]}, stage {place[1]}: ' + ('; '.join(bad) or 'ok'), flush=True)
+            failed |= bool(bad)
+        for place, bad in pool.map(lambda p: world_only(args.port, tempfile.mkdtemp(dir=tmp), p), [] if args.only_game else WORLD):
+            print(f'level {place[0]}, stage {place[1]}, what is only shown: ' + ('; '.join(bad) or 'ok'), flush=True)
             failed |= bool(bad)
         for place, bad in pool.map(lambda p: same_game(args.port, tempfile.mkdtemp(dir=tmp), p), PLACES):
             print(f'level {place[0]}, stage {place[1]}, the game itself: {bad or "ok"}', flush=True)

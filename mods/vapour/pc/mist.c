@@ -121,7 +121,7 @@ static int stoke(const VapourField *f, FlowFire *out) {
     for (i = 0; i < f->fireCount; i++) {
         const Fire *p = &f->fires[i];
         out[n++] = (FlowFire){ p->x * one + x0, p->y * one + y0, (p->x + p->w) * one + x0, (p->y + p->h) * one + y0,
-                               p->heat * 0.01f, p->up * one, p->soot * 0.01f };
+                               p->heat * 0.01f, p->up * one, p->soot * 0.01f, p->part * 0.01f };
     }
     return n;
 }
@@ -173,10 +173,10 @@ static void near_by(const VapourField *f, FlowStep *s, FlowPush *push) {
         s->count = stir_near(f, push, w, h);
         s->fires = fires;
         s->fireCount = f->place->fires ? stoke(f, fires) : 0;
-        s->lift = 0.16f / spacing;
-        s->cool = 0.955f;
-        s->thin = 0.987f;
-        s->hang = 0.09f;
+        s->lift = 0.06f / spacing;
+        s->cool = 0.90f;
+        s->thin = 0.0026f;
+        s->hang = 0.50f;
         flow_step(s);
         mist.fumes.changed = 1;
     }

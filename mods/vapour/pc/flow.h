@@ -30,7 +30,8 @@ typedef struct FlowFire {
     float l, t, r, b;
     float heat;                         /* the air there gets at least that hot, 1 = in a flame */
     float up;                           /* it blows up that fast, cells per step    */
-    float soot;                         /* from its upper part, 0 to 1              */
+    float soot;                         /* so much of it, 0 to 1                    */
+    float part;                         /* of its height, from the top              */
 } FlowFire;
 
 typedef struct FlowStep {
@@ -47,7 +48,7 @@ typedef struct FlowStep {
     int   fireCount;
     float lift;                         /* hot air gets faster by that much         */
     float hang;                         /* and air with soot slower, once it is cool */
-    float cool, thin;                   /* what stays of heat and of soot           */
+    float cool, thin;                   /* what stays of heat; what goes of soot    */
 } FlowStep;
 
 void flow_start(int w, int h, float windX, float windY);    /* no smoke, no walls    */

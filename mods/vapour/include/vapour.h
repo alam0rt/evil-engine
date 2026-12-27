@@ -40,9 +40,15 @@ typedef struct VapourFire {
     short first, last;
     short heat, soot;       /* in percent                                          */
     short up;               /* how fast it blows up, in pixels per step            */
+    short part;             /* so much of its height smokes, from the top, in percent */
 } VapourFire;
 extern const VapourFire vapour_fires[];
 extern const int vapour_fireCount;
+/* Sprites that stand in the level, but only to be read: they do not move the air. Whatever keeps its place on
+ * the screen, and what a mod draws over the picture, does not anyway. A mod that puts something in the
+ * level only to show it adds its sprite. */
+extern const unsigned vapour_shown[];
+extern const int vapour_shownCount;
 
 /* Loose grains in the air, by their number in pc/grains.c. */
 enum { VAPOUR_NOTHING, VAPOUR_SNOW, VAPOUR_DUST, VAPOUR_EMBERS };
@@ -69,7 +75,7 @@ extern const int vapour_placeCount;
 
 /* Position on screen, impulse in pixels per step. Positive y is down. */
 typedef struct Puff { short x, y, dx, dy, flap, burst; } Puff;  /* burst: away from there on all sides */
-typedef struct Fire { short x, y, w, h, heat, soot, up; } Fire;         /* what is seen of it, on screen */
+typedef struct Fire { short x, y, w, h, heat, soot, up, part; } Fire;         /* what is seen of it, on screen */
 enum { MAX_PUFFS = 16, MAX_FIRES = 12 };
 
 /* Origin in eighths of a game pixel, time in game steps. */
@@ -114,6 +120,7 @@ void vapour_wind(const VapourWind *w, unsigned time, int *x, int *y);
 /* ---- what pc/ and psx/ have to say ---------------------------------------- */
 int vapour_wanted(void);
 int vapour_fire_wanted(void);
+int vapour_test_counters(void);           /* 1 = a test wants the whole HUD to be seen */
 const VapourPlace *vapour_elsewhere(int level, int stage);   /* for a stage without a row, or 0 */
 void vapour_render(const VapourField *field, void *ot, int buffer);
 void vapour_front(const VapourField *field, void *ot, int buffer);  /* before the level's ground */

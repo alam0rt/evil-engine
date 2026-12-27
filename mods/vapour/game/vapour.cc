@@ -1,6 +1,8 @@
 #include "game.hh"
 #include "screen.hh"
 #include "events.h"
+#include "hud.hh"
+#include "hud_groups.hh"
 #include "vapour.h"
 
 /* Only remember the last placement. Never follow a saved entity pointer. */
@@ -113,6 +115,8 @@ extern "C" void vapour_begin(void *world) {
         return;
     }
     if (!vapour_collect) return;
+    if (vapour_test_counters() && (g->frame & 31) == 0)
+        for (int i = HUD_CLAY; i <= HUD_WILLIES; i++) g->hud->Send(EV_COUNTER, i, 0);
     last = now;
     now = now == tracks ? tracks + 1 : tracks;
     now->count = 0;
@@ -140,8 +144,20 @@ extern "C" void vapour_begin(void *world) {
     eventCount = 0;
 }
 
-/* A flame stands still, but not the air above it. */
+/* Is it really there? Its own place says so: it is one in the level, as it is or with a scale. The HUD, a pickup on its way
+ * to its counter, and Klaymen when he dies in the middle of the picture add the camera to theirs, each in
+ * its own way, also in mods. */
+static int Sideways(Entity *e) { return e->parallax == 0x10000 && (!e->xform || e->xform == (CoordFn)&Placed::ScaleX); }
+static int InLevel(Entity *e) {
+    if (!Sideways(e) || e->parallaxY != 0x10000) return 0;
+    if (e->yform && e->yform != (CoordFn)&Placed::ScaleY) return 0;
+    for (int i = 0; i < vapour_shownCount; i++) if (vapour_shown[i] == e->spriteId) return 0;
+    return 1;
+}
+
+/* A flame stands still, but not the air above it. The Boiler's large jets go up and down with the screen, which they fill. */
 static void Burns(Entity *e) {
+    if (!Sideways(e)) return;
     for (int i = 0; i < vapour_fireCount; i++) {
         const VapourFire *f = &vapour_fires[i];
         if (f->sprite != e->spriteId || e->frame < f->first || e->frame > f->last || fog.fireCount == MAX_FIRES) continue;
@@ -154,13 +170,14 @@ static void Burns(Entity *e) {
         to->heat = f->heat;
         to->soot = f->soot;
         to->up = f->up;
+        to->part = f->part;
     }
 }
 
 extern "C" void vapour_sprite(void *entity) {
     Entity *e = (Entity *)entity;
     if (place->fires) Burns(e);
-    if (e->parallax != 0x10000 || e->parallaxY != 0x10000) return;
+    if (!InLevel(e)) return;
     const VapourCue *cue = 0;
     for (int c = 0; c < place->cueCount; c++) if (place->cues[c].sprite == e->spriteId) cue = &place->cues[c];
     if ((cue && cue->frame == VAPOUR_CALM) || now->count == MAX_TRACKS || fog.count == MAX_PUFFS) return;

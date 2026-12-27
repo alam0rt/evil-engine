@@ -204,7 +204,7 @@ static void advect(const FlowStep *s) {
 }
 
 /* The air carries its heat and soot along, and loses them. */
-static void carry(float *p, float keep) {
+static void carry(float *p, float keep, float less) {
     static float next[CELLS];
     int x, y;
     memset(next, 0, sizeof next);
@@ -212,11 +212,13 @@ static void carry(float *p, float keep) {
         int i = at(x, y), from = origin[i];
         if (from < 0 || solid[i]) continue;
         next[i] = near[i] ? between_walls(p, from, fromU[i], fromV[i]) : between(p + from, fromU[i], fromV[i]);
-        next[i] = next[i] * keep - 0.0015f;             /* and it ends */
+        next[i] = next[i] * keep - less;             /* and it ends */
         if (next[i] < 0) next[i] = 0;
     }
     memcpy(p, next, sizeof next);
 }
+
+#define THICK 0.46f                     /* no thicker, however long it burns: so it is gone a while after */
 
 static void burn(const FlowFire *f) {
     int x, y, l = f->l > 0 ? (int)f->l : 0, t = f->t > 0 ? (int)f->t : 0;
@@ -225,19 +227,19 @@ static void burn(const FlowFire *f) {
     for (y = t; y < H && y < f->b; y++) for (x = l; x < W && x < f->r; x++) {
         int i = at(x, y);
         float a = 2 * (x + 0.5f - f->l) / wide - 1, down = (y + 0.5f - f->t) / high, w = 1 - a * a;
-        if (w <= 0 || solid[i]) continue;
+        if (w <= 0 || down <= 0 || solid[i]) continue;
         if (down < 0.15f) w *= down / 0.15f;
         if (heat[i] < f->heat * w) heat[i] = f->heat * w;
         if (nextY[i] > -f->up) nextY[i] += (-f->up - nextY[i]) * w * 0.5f;
-        if (down < 0.5f) soot[i] += (1 - soot[i]) * f->soot * w * (1 - 2 * down);
+        if (down < f->part && soot[i] < THICK) soot[i] += (THICK - soot[i]) * f->soot * 2 * w * (1 - down / f->part);
     }
 }
 
 static void fires(const FlowStep *s) {
     int i, x, y;
     if (hot) {
-        carry(heat, s->cool);
-        carry(soot, s->thin);
+        carry(heat, s->cool, 0.0015f);
+        carry(soot, 1, s->thin);
     }
     for (i = 0; i < s->fireCount; i++) burn(&s->fires[i]);
     hotBox[0] = W;
@@ -248,7 +250,7 @@ static void fires(const FlowStep *s) {
         i = at(x, y);
         nextY[i] -= heat[i] * s->lift;
         if (soot[i] > 0) {              /* a plume mixes with the still air: once it is cool it hangs there */
-            float slow = 1 - s->hang * fminf(soot[i] * 5, 1) * (1 - fminf(heat[i] * 2, 1));
+            float slow = 1 - s->hang * fminf(soot[i] * 5, 1) * (1 - fminf(heat[i] * heat[i] * 1.3f, 1));
             nextX[i] *= slow;
             nextY[i] *= slow;
         }
