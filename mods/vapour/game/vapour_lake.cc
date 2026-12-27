@@ -17,10 +17,10 @@ extern "C" const VapourLake vapour_lakes[] = {
     { 16, 2, { 2, 4, 10, 11 }, -6, 36, 62, 30, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST },
     { 16, 3, { 2, 4, 10, 11 }, -6, 70, 44, 52, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST },
     { 16, 6, { 2, 3, 9, 10 }, -6, 40, 45, 50, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST },
-    /* The hot dog factory: sludge, with crusts that drift on it. */
-    { 8, 1, { 1, 3, 7, 8 }, -10, 34, 21, 13, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER },
-    { 8, 3, { 1, 3, 6, 7 }, -10, 34, 21, 13, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER },
-    { 8, 4, { 1, 3, 6, 7 }, -10, 34, 21, 13, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER },
+    /* The hot dog factory: sludge, with crusts that drift on it and a smog that smells. */
+    { 8, 1, { 1, 3, 7, 8 }, -10, 19, 18, 8, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER },
+    { 8, 3, { 1, 3, 6, 7 }, -10, 19, 18, 8, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER },
+    { 8, 4, { 1, 3, 6, 7 }, -10, 19, 18, 8, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER },
 };
 extern "C" const int vapour_lakeCount = COUNT(vapour_lakes);
 

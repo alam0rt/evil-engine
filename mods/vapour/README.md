@@ -167,4 +167,4 @@ levels below; add them up.
 
 `deep_places` (off by default) does the like for other levels: the ribbons of smoke in Worm Graveyard, mist between the
 clouds of Monk Rushmore (parts 1, 2, 3, 6), whose strips now move with the camera, the nearer the more, and a surface
-for the sludge of the hot dog factory (parts 1, 3, 4).
+for the sludge of the hot dog factory (parts 1, 3, 4), with a smog on it.
