@@ -260,6 +260,8 @@ void port_trace_note(unsigned address, unsigned pitch, int left, int right) {
     for (i = 0; i < 4; i++) g_notes = (g_notes ^ v[i]) * 16777619u;
 }
 
+/* It reads all of the memory, also what the game has freed (cxx/extra/heap_marks.cc). */
+__attribute__((no_sanitize("address")))
 static unsigned sum_words(const unsigned *w, unsigned n) {
     const unsigned *from = port_psx2host(PIECES_FROM), *to = port_psx2host(PIECES_TO);
     unsigned sum = 2166136261u;

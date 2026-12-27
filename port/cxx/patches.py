@@ -87,6 +87,9 @@ PATCHES = [
     # can be in that memory. It is not drawn again, so its place does not matter.
     ('objects.cc', '    s16 tx, ty;\n    Update();\n    if (from) {\n',
      '    s16 tx, ty;\n    Update();\n    if (gone) {\n        g_pGameState->Send(EV_REMOVE, 0, this);\n        return;\n    }\n    if (from) {\n', 1),
+    # Far to the right in a layer that goes twice as fast as the level, this does not fit into an int. What is used of it is the same.
+    ('entity.cc', 'g_pWorld->camX * scrollX', '(u32)g_pWorld->camX * scrollX', 6),
+    ('entity.cc', 'g_pWorld->camY * scrollY', '(u32)g_pWorld->camY * scrollY', 6),
     # A thing can name a path or a moving set of tiles that the level does not have. A path is then one that stays
     # where it is (two points, as the game divides by how many there are), and such a set is not made.
     ('level_data.cc', 'u16 LevelData::SwitchMapWidth(u16 n) {\n    n--;\n    if (switchMaps) return ((SwitchMap *)switchMaps->Get(n))->width;\n    return 0;',
