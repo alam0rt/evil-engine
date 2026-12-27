@@ -38,6 +38,7 @@ PORT_GL_OPTIONAL(PORT_GL_POINTER)
 
 /* Once there is a context. Not 0: something is missing, and the player was told (port_fail with this text). */
 int port_gl_load(const char *plain);
+void port_gl_none(void);                    /* instead: no picture at all */
 
 #define glAlphaFunc              pglAlphaFunc
 #define glBegin                  pglBegin

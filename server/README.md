@@ -40,10 +40,9 @@ of the computer, and nothing of the disc. Addresses are only in memory, for how 
     evil-server --data evil-server.db check ./skullmonkeys --disc disc.iso --stay
 
 It can be another program at another time; until then a run is "waiting". One that comes out otherwise is not shown any
-more. If another version made it, it is "other" and tried again when `check` starts next. What that does **not** show yet: that the
-stage was finished in the run, and that the rules are those that it was played with. So "true" is not yet proof of a record.
-Nor does it show that a person played it. The game is a C program that reads what a stranger sent, so let `check` run
-as a user of its own. It needs EGL (Mesa does), but no screen.
+more. If another version made it, it is "other" and tried again when `check` starts next. "True" is a run that the game plays to the
+same end, in which the stage is finished, under the rules that it says. It does not show that a person played it, or what
+Klaymen had earned when it began. The game is a C program that reads what a stranger sent, so let `check` run as a user of its own. It needs no screen.
 
 ## What the game asks
 

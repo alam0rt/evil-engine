@@ -40,7 +40,9 @@ PortSetting), and with each of the picture's other settings. Any other sum in an
   `tools/make_check_runs.py PORT`.
 - The wide view and the calm camera change the game: things begin when the camera is near them.
 
-`skullmonkeys --verify RUN` plays one kept run without a window and says if it is true.
+`skullmonkeys --verify RUN` plays one kept run without a window and says if it is true: the same sums, the whole of it in this stage,
+and the rules that it says. `finished` tells if the stage was finished with its last step, and `rules` under which
+ones it really is played. What Klaymen had at the start is not judged.
 Neither writes saves, records or settings.
 
 ## What a mod has to do

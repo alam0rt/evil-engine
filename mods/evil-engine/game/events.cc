@@ -58,6 +58,8 @@ extern "C" void evil_only_shown() { s_scenery = 1; }
 extern "C" void evil_gave_up() { s_gaveUp = 1; }
 static u8 Finished(GameState *g) { return g->nextLevel && !g->quit && !s_gaveUp; }
 
+extern "C" int evil_finished() { return s_playing && g_pGameState && Finished(g_pGameState); }
+
 extern "C" int evil_holds() {
     GameState *g = g_pGameState;
     if ((!s_playing && !s_ending) || Quiet() || evil_watching() || g->paused || g->levelOver || !Finished(g)) return 0;

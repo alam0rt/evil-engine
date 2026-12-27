@@ -20,6 +20,7 @@ pub fn rules_ok(rules: &str) -> bool {
     (1..=95).contains(&rules.len())
         && rules.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_,+-".contains(&c))
         && rules.as_bytes()[0].is_ascii_lowercase()
+        && !["test", "crash", "mixed"].contains(&rules) // which the game does not judge
 }
 /// `level`, `stage`: of the levels on the disc. A map of one's own is another thing for everybody.
 pub fn place_ok(level: u8, stage: u8) -> bool {
@@ -196,6 +197,7 @@ pub mod tests {
             ("rules klassic", "rules ../../x"),
             ("rules klassic", "rules a/b"),
             ("rules klassic", "rules "),
+            ("rules klassic", "rules test"),
             ("steps 400", "steps 399"),
             ("steps 400", "steps 0"),
             ("steps 400", "steps 4294967696"),

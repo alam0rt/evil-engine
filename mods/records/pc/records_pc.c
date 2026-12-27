@@ -228,15 +228,16 @@ static void find_file(void) {
 static BestRecord s_before;             /* the best until now, for the page */
 
 /* What the results are kept under. Games from before there were kinds have the rules only. */
-static const char *key(void) {
+const char *records_key_of(int play, int original, const char *rules) {
     static char out[128];
-    const char *kind = s_kind == EVIL_PLAY_KLASSIC || (s_kind == EVIL_PLAY_CUSTOM && !s_why[0]) ? "klassic"
-                       : s_kind == EVIL_PLAY_RESKULLPTED ? "reskullpted" : s_kind == EVIL_PLAY_CUSTOM ? "custom" : "";
-    if (!*kind) return s_rules;
-    if (!strcmp(kind, "klassic") || !strcmp(s_rules, "original")) return kind;
-    snprintf(out, sizeof(out), "%s,%s", kind, s_rules);
+    const char *kind = play == EVIL_PLAY_KLASSIC || (play == EVIL_PLAY_CUSTOM && original) ? "klassic"
+                       : play == EVIL_PLAY_RESKULLPTED ? "reskullpted" : play == EVIL_PLAY_CUSTOM ? "custom" : "";
+    if (!*kind) return rules;
+    if (!strcmp(kind, "klassic") || !strcmp(rules, "original")) return kind;
+    snprintf(out, sizeof(out), "%s,%s", kind, rules);
     return out;
 }
+static const char *key(void) { return records_key_of(s_kind, !s_why[0], s_rules); }
 
 const char *records_key(void) { return key(); }
 
