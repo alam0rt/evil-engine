@@ -74,6 +74,20 @@ typedef struct LightPacket {
 } LightPacket;
 void SetLightField(LightPacket *p);
 
+/* What has been drawn so far, once more, through a fragment shader: hot air in front of it.
+ * uScene is the picture, uFumes the table. gl_TexCoord[0] is the place in game pixels on the screen and
+ * in the table; uShown margin and size of the picture, uFrom the screen's corner in the level and the time,
+ * uTint cells and size of a cell. Where the shader discards, all stays as it is. */
+typedef struct HazePacket {
+    OwnPacket own;
+    LightProgram *shader;
+    SurfaceTable *fumes;
+    int l, t, r, b;                     /* only there */
+    float cell, offX, offY;
+    float x, y, time;
+} HazePacket;
+void SetHaze(HazePacket *p);
+
 /* Many small squares of one colour each, in whole game pixels. */
 typedef struct Dot { short x, y; unsigned char size, r, g, b; } Dot;
 typedef struct DotPacket {

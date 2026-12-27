@@ -37,8 +37,11 @@ extern "C" void vapour_stage(int level, int stage) {
     eventCount = 0;
     place = 0;
     for (int i = 0; i < vapour_placeCount; i++)
-        if (vapour_places[i].level == level && vapour_places[i].stage == stage) place = &vapour_places[i];
-    if (!place) place = vapour_elsewhere(level, stage);
+        if ((!vapour_places[i].level || vapour_places[i].level == level) && (!vapour_places[i].stage || vapour_places[i].stage == stage)) place = &vapour_places[i];
+    if (!place || place->fires) {
+        const VapourPlace *other = vapour_elsewhere(level, stage);
+        if (other) place = other;
+    }
 }
 
 extern "C" void vapour_layer(int number, void *grid, int among) {
@@ -104,7 +107,7 @@ extern "C" void evil_vapour_event(const EvilEvent *e) {
 
 extern "C" void vapour_begin(void *world) {
     GameState *g = g_pGameState;
-    enabled = place && g && g == world && !g->demo && g->level.tileHeader && vapour_wanted();
+    enabled = place && g && g == world && !g->demo && g->level.tileHeader && (place->fires ? vapour_fire_wanted() : vapour_wanted());
     vapour_collect = enabled && !g->paused;
     if (!enabled) {
         eventCount = 0;
@@ -130,6 +133,7 @@ extern "C" void vapour_begin(void *world) {
     fog.lit[2] = g->tint[2];
     fog.windX = fog.windY = 0;
     if (place->among) vapour_wind(&place->wind, g->frame, &fog.windX, &fog.windY);
+    fog.fireCount = 0;
     fog.count = 0;
     for (int i = 0; i < eventCount; i++) {
         Puff *p = &fog.puffs[fog.count++];
@@ -143,16 +147,36 @@ extern "C" void vapour_begin(void *world) {
 /* Is it really there? Its own place says so: it is one in the level, as it is or with a scale. The HUD, a pickup on its way
  * to its counter, and Klaymen when he dies in the middle of the picture add the camera to theirs, each in
  * its own way, also in mods. */
+static int Sideways(Entity *e) { return e->parallax == 0x10000 && (!e->xform || e->xform == (CoordFn)&Placed::ScaleX); }
 static int InLevel(Entity *e) {
-    if (e->parallax != 0x10000 || e->parallaxY != 0x10000) return 0;
-    if (e->xform && e->xform != (CoordFn)&Placed::ScaleX) return 0;
+    if (!Sideways(e) || e->parallaxY != 0x10000) return 0;
     if (e->yform && e->yform != (CoordFn)&Placed::ScaleY) return 0;
     for (int i = 0; i < vapour_shownCount; i++) if (vapour_shown[i] == e->spriteId) return 0;
     return 1;
 }
 
+/* A flame stands still, but not the air above it. The Boiler's large jets go up and down with the screen, which they fill. */
+static void Burns(Entity *e) {
+    if (!Sideways(e)) return;
+    for (int i = 0; i < vapour_fireCount; i++) {
+        const VapourFire *f = &vapour_fires[i];
+        if (f->sprite != e->spriteId || e->frame < f->first || e->frame > f->last || fog.fireCount == MAX_FIRES) continue;
+        int left = e->flipX ? -e->box.l - e->box.r : e->box.l, top = e->flipY ? -e->box.t - e->box.b : e->box.t;
+        Fire *to = &fog.fires[fog.fireCount++];
+        to->x = e->WorldX() - fog.x + (left * (e->scaleX >> 8) >> 8);
+        to->y = e->WorldY() - fog.y + (top * (e->scaleY >> 8) >> 8);
+        to->w = e->box.r * (e->scaleX >> 8) >> 8;
+        to->h = e->box.b * (e->scaleY >> 8) >> 8;
+        to->heat = f->heat;
+        to->soot = f->soot;
+        to->up = f->up;
+        to->part = f->part;
+    }
+}
+
 extern "C" void vapour_sprite(void *entity) {
     Entity *e = (Entity *)entity;
+    if (place->fires) Burns(e);
     if (!InLevel(e)) return;
     const VapourCue *cue = 0;
     for (int c = 0; c < place->cueCount; c++) if (place->cues[c].sprite == e->spriteId) cue = &place->cues[c];

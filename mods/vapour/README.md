@@ -1,7 +1,7 @@
 # Vapour
 
-Something in the air that sprites stir: an engine, and a table of the places that use it. Today that is one,
-the mist of Soar Head Part 1.
+Something in the air that sprites stir: an engine, and a table of the places that use it. Today that is
+the mist of Soar Head Part 1, and what burns, wherever that is.
 
 There, press **F3** to switch between PC and PSX mist. In **Options → Picture**, adjust Mist Style, brightness,
 movement wakes and wing push. The PC fluid also has grid size (64×32, 128×64 or 256×128), curl, density retained
@@ -20,8 +20,8 @@ platforms and game objects keep their original draw order.
 
 ## Among the walls: wind and grains
 
-A row with `among` is about the air in which Klaymen is, not about clouds far behind him. No place has one yet: it is to
-be tried first, see below. Then
+A row with `among` is about the air in which Klaymen is, not about clouds far behind him. Today only fires use it; wind and
+grains are to be tried first, see below. Then
 
 - **the level's walls stop the air.** `pc/ground.c` makes a map of them from the kinds of tiles that the game
   itself goes by, with its slopes. The game only knows a floor, a tile thick, so what is out of Klaymen's reach or
@@ -35,12 +35,41 @@ be tried first, see below. Then
   again. They are drawn in front of the ground and behind Klaymen, in whole pixels of the game, in the level's own light. They have
   chance of their own. Between two steps (smooth motion) they move with the level only.
 
-The PlayStation and the PSX style have the wind's numbers, but no walls and no grains.
+The PlayStation and the PSX style have the wind's numbers, but no walls, no grains and no smoke.
+
+## Fires
+
+**Options → Picture → Fire Smoke** (`fire_smoke`, off at first). What burns heats the air: it shimmers and rises, and carries
+smoke along, which curls, is lit by what is hot near it, slides along ceilings, and is gone about 2.5 seconds after the fire.
+Loose grains go up with it. It is only for the eye: what hurts, and when, is the game's as before.
+
+`game/vapour_fires.cc` is a table in whole numbers: a sprite, the pictures in which it burns, how hot, how much smoke, how fast
+it blows up, and how much of its height smokes. The size is that of the picture shown.
+
+| What burns | Where |
+|---|---|
+| vents, small and as high as the screen | Hard Boiler |
+| burning skulls that fly up and fall | Castle de los Muertos, Worm Graveyard |
+| hot shots | Joe-Head-Joe |
+| sparks of glowing monkeys | Monkey Shrines |
+| small explosions: a beaten enemy, a shot, a platform | everywhere |
+| burning bowls | Soar Head, Parts 2 and 3; Part 1 has its own mist instead |
+
+A sprite's number can be another thing in another level: that of the bowls' flames is an axe in the Castle. The pictures keep them apart.
+All flames of the game that were found are sprites. The bowls of the Monkey Shrines are empty or hold a lamp, and the Castle's windows only glow.
+
+A mod that lets something burn adds its line, and that is all. The row with level 0 in `game/vapour_places.cc` is for all levels without
+one, and the rows with `fires` have no mist, no grains and no wind.
+
+**How long smoke stays** is one number, `SMOKE_GOES` in `pc/flow.h`: twice as much is half the time.
+
+Nothing is worked out while no fire and no smoke is near the picture. Heat and soot are only worked out in the box in which there is some.
 
 | File | What it does |
 |---|---|
 | `include/vapour.h` | a place, and what is handed on in each step: origin, time, tint and pushes, in whole numbers |
 | `game/vapour_places.cc` | the table |
+| `game/vapour_fires.cc` | what burns |
 | `game/vapour.cc` | watches the sprites, hides the layers |
 | `game/vapour_wind.cc` | the wind in a step |
 | `game/vapour_grid.cc` | the console's picture: short trails over a 10×8 grid of shaded quads. On the PC it goes on into the extra screen area |
@@ -95,7 +124,8 @@ in the level only to be seen has its sprite in `vapour_shown` (`game/vapour_plac
 `PORT_VAPOUR` is 0 (original), 1 (PC) or 2 (PSX) for scripted runs; Klassic still takes precedence.
 Soar Head is `PORT_LEVEL=18 PORT_STAGE=1`.
 
-`PORT_VAPOUR_EVERYWHERE=1` puts wind and grains into every stage without a row, and hides nothing. A panel shows the numbers:
+`PORT_VAPOUR_EVERYWHERE=1` puts wind and grains into every stage without a row, and hides nothing. What burns does so too; the levels with
+a row for fires start without wind, mist and grains. A panel shows the numbers:
 
 | Key | |
 |---|---|
@@ -105,18 +135,20 @@ Soar Head is `PORT_LEVEL=18 PORT_STAGE=1`.
 | `V` `B` | swirl: how much its eddies are kept alive |
 | `C` | snow, dust, embers, none |
 | `6` `7` | how many |
-| `T` | the air as arrows, as colours, not at all; walls are red |
+| `T` | the air as arrows, as colours, its heat, not at all; walls are red |
 | `R` | the mist |
 | `F` | writes a row for the table to the log |
 | `F4` | hides the panel and its keys |
 
-`PORT_VAPOUR_TRY="wind=28,kind=1,grains=3000,swirl=30,view=1,panel=0"` sets them for scripted runs; also `angle`, `gust`, `every`, `sway`
-and `light`. Good levels to try: `PORT_LEVEL=6` (ledges, a pillar and gaps) and `PORT_LEVEL=2` (heaps against a wall).
+`PORT_VAPOUR_TRY="wind=28,kind=1,grains=3000,swirl=30,view=1,panel=0"` sets them for scripted runs; also `angle`, `gust`, `every`, `sway`,
+`light` and `fires`. Good levels to try: `PORT_LEVEL=6` (ledges, a pillar and gaps) and `PORT_LEVEL=2` (heaps against a wall).
 
 - `tests/flow_test.c`, with `make test`: the solver stays within bounds, nothing comes in on the other side, and
   the same start gives the same air.
+- `tests/fire_test.c`: hot air rises, smoke goes along a ceiling and not through it, a blast lifts grains that lie there, and all of it cools and ends.
+  With a number: how long a step takes with a vent and with a jet.
 - `tests/wind_test.c`: eddies behind a pillar, more wind in a gap, nothing through walls, no grain in one, heaps lie still.
 - `tools/check_vapour.py PORT` also plays with the whole HUD out (`PORT_VAPOUR_COUNTERS=1`), with phantoms, stains and messages, and with a
   ghost: `PORT_VAPOUR_SUMS=file` writes sums of the air and of the grains for each step, and they have to be the same as without.
-- `tools/check_vapour.py PORT`, with `make check-game`: in eight stages no layer goes missing, in both styles, and grains are the same each time. The game's memory
+- `tools/check_vapour.py PORT`, with `make check-game`: in eight stages no layer goes missing, in both styles, and grains are the same each time. Four stages are for fires: a vent, a hot shot, bowls or a skull has to burn on the way. The game's memory
   is the same in every byte with and without all this, but for the links to what is drawn (`--only-game`).

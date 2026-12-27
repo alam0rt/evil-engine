@@ -17,9 +17,9 @@
 /* What is set here ends up in `row`, which the game reads as any other of the table. */
 static int angle, strength = 28, light = 1, shown = 1, view;
 static VapourPlace row = { .r = 46, .g = 58, .b = 66, .depth = 800, .among = 1, .grains = VAPOUR_SNOW, .grainCount = 3000,
-                           .wind = { 0, 0, 200, 90, 30, 30 } };
+                           .wind = { 0, 0, 200, 90, 30, 30 }, .fires = 1 };
 static float timeAir, timeGrains;
-enum { NO_VIEW, ARROWS, COLOURS, VIEWS };
+enum { NO_VIEW, ARROWS, COLOURS, HEAT, VIEWS };
 
 static int limit(int v, int least, int most) { return v < least ? least : v > most ? most : v; }
 
@@ -31,7 +31,7 @@ static void apply(void) {
     row.b = light ? 66 : 0;
 }
 
-/* PORT_VAPOUR_TRY="angle=0,wind=24,gust=200,every=90,sway=30,swirl=20,kind=1,grains=2000,light=1,view=0,panel=1" */
+/* PORT_VAPOUR_TRY="angle=0,wind=24,gust=200,every=90,sway=30,swirl=20,kind=1,grains=2000,light=1,fires=1,view=0,panel=1" */
 static void from_text(const char *text) {
     static const struct { const char *name; int *at; } k_plain[] = {
         { "angle", &angle }, { "wind", &strength }, { "light", &light }, { "view", &view }, { "panel", &shown } };
@@ -43,21 +43,33 @@ static void from_text(const char *text) {
     while (text && sscanf(text, "%15[a-z]=%d%n", name, &value, &used) == 2) {
         for (i = 0; i < (int)(sizeof k_plain / sizeof *k_plain); i++) if (!strcmp(name, k_plain[i].name)) *k_plain[i].at = value;
         for (i = 0; i < (int)(sizeof k_row / sizeof *k_row); i++) if (!strcmp(name, k_row[i].name)) *k_row[i].at = (short)value;
+        if (!strcmp(name, "fires")) row.fires = value != 0;
         if (!strcmp(name, "kind")) row.grains = (unsigned char)limit(value, 0, GRAIN_KINDS - 1);
         text += used;
         if (*text == ',') text++;
     }
 }
 
-const VapourPlace *panel_place(int level, int stage) {
+int panel_asked(void) {
     static int asked = -1;
     if (asked < 0) {
         const char *test = getenv("PORT_VAPOUR_EVERYWHERE");
         asked = test && atoi(test);
-        if (asked) from_text(getenv("PORT_VAPOUR_TRY"));
+    }
+    return asked;
+}
+
+const VapourPlace *panel_place(int level, int stage) {
+    static int begun;
+    if (!panel_asked()) return NULL;
+    if (!begun) {
+        int i;
+        begun = 1;
+        /* Where there is a fire: as its row has it, until other keys are pressed. */
+        for (i = 0; i < vapour_placeCount; i++) if (vapour_places[i].fires && vapour_places[i].level == level) strength = light = row.grains = 0;
+        from_text(getenv("PORT_VAPOUR_TRY"));
         apply();
     }
-    if (!asked) return NULL;
     row.level = (unsigned char)level;
     row.stage = (unsigned char)stage;
     return &row;
@@ -91,7 +103,7 @@ int panel_key(int sym) {
     case SDLK_t: view = (view + 1) % VIEWS; break;
     case SDLK_r: light = !light; break;
     case SDLK_f:
-        port_log("vapour: { %d, %d, %d, %d, %d, %d, 0, 0, 0, 1, %d /* %s */, %d, { %d, %d, %d, %d, %d, %d } },", row.level, row.stage,
+        port_log("vapour: { %d, %d, %d, %d, %d, %d, 0, 0, 0, 1, %d /* %s */, %d, { %d, %d, %d, %d, %d, %d }, 1 },", row.level, row.stage,
                  row.r, row.g, row.b, row.depth, row.grains, grain_kinds[row.grains].name, row.grainCount,
                  w->x, w->y, w->gust, w->every, w->sway, w->swirl);
         return 1;
@@ -150,7 +162,12 @@ static void show_air(void) {
             box(px, py, every * size, every * size);
             continue;
         }
+        if (view == HEAT && (v = mist_heat(x + every / 2, y + every / 2)) > 0.01f) {
+            glColor4f(1, fminf(v * 1.2f, 1), v * v, fminf(0.25f + v, 0.9f));
+            box(px, py, every * size, every * size);
+        }
         if (!mist_speed(x + every / 2, y + every / 2, &dx, &dy) || (v = hypotf(dx, dy)) < 0.05f) continue;
+        if (view == HEAT) continue;
         if (view == COLOURS) {          /* the direction as red and blue, the speed as light */
             float f = fminf(v / 6, 1);
             glColor4f(0.5f + 0.5f * dx / v, 0.5f + 0.5f * dy / v, 0.5f - 0.5f * dx / v, f * 0.8f);
@@ -182,7 +199,7 @@ void panel_draw(void) {
         LINE("V B  SWIRL %d", w->swirl);
         LINE("C    GRAINS: %s", grain_kinds[row.grains].name);
         LINE("6 7  HOW MANY %d, %d LIE", row.grainCount, grains_lying());
-        LINE("T    SHOW THE AIR: %s", view == ARROWS ? "ARROWS" : view == COLOURS ? "COLOURS" : "NO");
+        LINE("T    SHOW THE AIR: %s", view == ARROWS ? "ARROWS" : view == COLOURS ? "COLOURS" : view == HEAT ? "HEAT" : "NO");
         LINE("R    MIST %s", light ? "ON" : "OFF");
         LINE("F    WRITE THE ROW TO THE LOG");
         LINE("F4   PANEL");

@@ -18,8 +18,15 @@ static const VapourCue soarHead[] = {
 extern "C" const unsigned vapour_shown[] = { SPR_OBJECT_TEXT_BOX_MESSAGES, SPR_OBJECT_TEXT_BOX };
 extern "C" const int vapour_shownCount = COUNT(vapour_shown);
 
+/* Nothing is in the air there but what the fires do. */
+#define FIRES(level) { level, 0, 0, 0, 0, 0, 0, 0, 0, 1, VAPOUR_NOTHING, 0, { 0, 0, 0, 0, 0, 25 }, 1 }
+
 extern "C" const VapourPlace vapour_places[] = {
-    /* level, stage, tint, depth, layers to hide, cues; among, grains, how many, wind */
-    { 18, 1, 46, 58, 66, 800, 1 | 2, soarHead, COUNT(soarHead), 0, 0, 0, { 0, 0, 0, 0, 0, 0 } },   /* Soar Head: its two strips of clouds */
+    /* level, stage, tint, depth, layers to hide, cues; among, grains, how many, wind; fires */
+    FIRES(0),               /* wherever something explodes */
+    { 18, 1, 46, 58, 66, 800, 1 | 2, soarHead, COUNT(soarHead), 0, 0, 0, { 0, 0, 0, 0, 0, 0 }, 0 },   /* Soar Head: its two strips of clouds */
+    FIRES(6),               /* the Boiler: its vents */
+    FIRES(20),              /* the Castle and Worm Graveyard: burning skulls */
+    FIRES(23),
 };
 extern "C" const int vapour_placeCount = COUNT(vapour_places);

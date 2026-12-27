@@ -25,6 +25,19 @@ typedef struct FlowPush {
     float burst;                        /* new air in each cell there: it blows away on all sides */
 } FlowPush;
 
+/* A fire: from there on all sides to the edge, softly. In cells. */
+typedef struct FlowFire {
+    float l, t, r, b;
+    float heat;                         /* the air there gets at least that hot, 1 = in a flame */
+    float up;                           /* it blows up that fast, cells per step    */
+    float soot;                         /* so much of it, 0 to 1                    */
+    float part;                         /* of its height, from the top              */
+} FlowFire;
+
+/* How long smoke is to be seen once nothing burns: it loses that much in each step, of which there are 50 in a second,
+ * and has THICK in flow.c at most. This is about 2.5 seconds; twice the number is half the time. */
+#define SMOKE_GOES 0.0026f
+
 typedef struct FlowStep {
     float shiftX, shiftY;               /* how far the grid has moved over the air  */
     float curl;                         /* how much of the small eddies comes back  */
@@ -35,6 +48,11 @@ typedef struct FlowStep {
     int   passes;                       /* for the pressure                         */
     const FlowPush *push;
     int   count;
+    const FlowFire *fires;
+    int   fireCount;
+    float lift;                         /* hot air gets faster by that much         */
+    float hang;                         /* and air with soot slower, once it is cool */
+    float cool, thin;                   /* what stays of heat; what goes of soot    */
 } FlowStep;
 
 void flow_start(int w, int h, float windX, float windY);    /* no smoke, no walls    */
@@ -44,5 +62,8 @@ void flow_walls(const unsigned char *solid);    /* w * h: not 0 = a wall        
 void flow_step(const FlowStep *s);
 /* w * h times: speed to the right and down, smoke, curl. */
 const float *flow_cells(void);
+/* The same for hot air: heat, soot, 0, 0. 0 = there is none anywhere, and it costs nothing.
+ * box: the cells it is in, l, t, r, b. */
+const float *flow_fumes(int *box);
 
 #endif

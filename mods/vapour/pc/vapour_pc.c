@@ -10,15 +10,24 @@
 #include "panel.h"
 
 extern void AddPrim(void *ot, void *p);
-static int s_on = 1, s_psx, s_forced = -2;
+static int s_on = 1, s_fire, s_psx, s_forced = -2;
 static int s_light = 100, s_wake = 100, s_flap = 100;
 
-int vapour_wanted(void) {
+/* What a test asks for with PORT_VAPOUR: -1 = nothing. */
+static int forced(void) {
     if (s_forced == -2) {
         const char *test = getenv("PORT_VAPOUR");
         s_forced = test ? atoi(test) : -1;
     }
-    return !evil_classic() && (s_forced >= 0 ? s_forced : !evil_test_plain() && s_on);
+    return s_forced;
+}
+
+int vapour_wanted(void) {
+    return !evil_classic() && (forced() >= 0 ? s_forced : !evil_test_plain() && s_on);
+}
+
+int vapour_fire_wanted(void) {
+    return !evil_classic() && forced() && (panel_asked() || (s_fire && (s_forced > 0 || !evil_test_plain())));
 }
 
 const VapourPlace *vapour_elsewhere(int level, int stage) { return panel_place(level, stage); }
@@ -70,13 +79,79 @@ static const char k_mist[] =
     "  gl_FragColor = vec4(vapour(p, uLight.w, uLight.rgb, air) * min(1.0 + air.z, 1.0), 1.0);\n"
     "}\n";
 
+/* Hot air bends the light that goes through it, by how much its heat changes from here to there. Smoke covers
+ * what is behind it, in whole pixels of the game, and stays with the level; fire below it lights it. */
+static const char k_haze[] =
+    "#version 120\n"
+    "uniform sampler2D uScene, uFumes;\n"
+    "uniform vec4 uShown, uFrom, uTint;\n"
+    "float hash(vec2 p) {\n"
+    "  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));\n"
+    "  q += dot(q, q.yzx + 33.33);\n"
+    "  return fract((q.x+q.y)*q.z);\n"
+    "}\n"
+    "float cloud(vec2 p) {\n"
+    "  vec2 a = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n"
+    "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n"
+    "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n"
+    "}\n"
+    "void main() {\n"
+    "  vec2 at = gl_TexCoord[0].xy, uv = gl_TexCoord[0].zw, one = 1.0/uTint.xy;\n"
+    "  vec2 level = at + uFrom.xy;\n"
+    "  vec2 dot = floor(level) + 0.5;\n"
+    "  vec2 low = uv + (dot-level)/uTint.z*one;\n"
+    "  vec2 there = texture2D(uFumes, low).xy;\n"
+    "  float heat = texture2D(uFumes, uv).x;\n"
+    "  if (heat < 0.01 && there.y < 0.02) discard;\n"
+    "  vec2 slope = vec2(texture2D(uFumes, uv+vec2(one.x,0)).x - texture2D(uFumes, uv-vec2(one.x,0)).x,\n"
+    "                    texture2D(uFumes, uv+vec2(0,one.y)).x - texture2D(uFumes, uv-vec2(0,one.y)).x);\n"
+    "  float t = uFrom.z;\n"
+    "  vec2 rise = vec2(cloud(vec2(level.x*0.16, level.y*0.10+t*0.22)), cloud(vec2(level.x*0.16+7.0, level.y*0.10+t*0.26))) - 0.5;\n"
+    "  vec2 bend = (slope*3.0 + rise*3.2*min(heat*1.6,1.0)) * smoothstep(0.02,0.35,heat);\n"
+    "  bend = clamp(bend, -4.0, 4.0);\n"
+    "  vec2 from = (at + uShown.xy + bend) / uShown.zw;\n"
+    "  vec3 seen = texture2D(uScene, vec2(from.x, 1.0-from.y)).rgb;\n"
+    "  vec2 q = dot*0.060 + vec2(0, t*0.05);\n"
+    "  q += 0.55*vec2(cloud(q*1.7+vec2(t*0.012,0)), cloud(q*1.7+vec2(5.2,t*0.015)));\n"        /* curls in curls */
+    "  float puff = 0.55*cloud(q) + 0.30*cloud(q*2.3+3.1) + 0.15*cloud(q*4.9);\n"
+    "  float above = 0.55*cloud(q-vec2(0,0.35)) + 0.30*cloud((q-vec2(0,0.35))*2.3+3.1) + 0.15*cloud(q*4.9);\n"
+    "  float cover = 1.0 - exp(-3.2*there.y*(0.12 + 1.9*smoothstep(0.30, 0.72, puff)));\n"
+    "  float glow = 0.0, shape = clamp(0.5 + 2.2*(puff - above), 0.0, 1.0);\n"                                /* the flame is below it */
+    "  glow += 0.30*texture2D(uFumes, low + vec2(0,6)/uTint.z*one).x;\n"
+    "  glow += 0.28*texture2D(uFumes, low + vec2(0,16)/uTint.z*one).x;\n"
+    "  glow += 0.24*texture2D(uFumes, low + vec2(0,30)/uTint.z*one).x;\n"
+    "  glow += 0.18*texture2D(uFumes, low + vec2(0,48)/uTint.z*one).x;\n"
+    "  vec3 colour = mix(vec3(0.19,0.20,0.23), vec3(0.31,0.265,0.235), smoothstep(0.0,0.12,glow)) * (0.6 + 0.8*shape);\n"
+    "  colour += vec3(0.50,0.17,0.03) * smoothstep(0.12,0.85,glow) * (1.25 - 0.8*shape);\n"
+    "  gl_FragColor = vec4(mix(seen, colour, cover*0.80), 1.0);\n"
+    "}\n";
+
+static void haze(const VapourField *f, const Mist *mist, void *ot, int buffer) {
+    static LightProgram shader = { .fragment = k_haze };
+    static HazePacket packets[2];
+    HazePacket *p = &packets[buffer];
+    p->fumes = mist_fumes(&p->l, &p->t, &p->r, &p->b);
+    if (!p->fumes) return;
+    SetHaze(p);
+    p->shader = &shader;
+    p->cell = mist->cell;
+    p->offX = mist->offX;
+    p->offY = mist->offY;
+    p->x = f->x;
+    p->y = f->y;
+    p->time = f->time;
+    AddPrim(ot, p);
+}
+
 /* With what the player set. */
 static VapourField as_set(const VapourField *source) {
     VapourField field = *source;
     int i;
-    field.r = source->r * s_light / 100;
-    field.g = source->g * s_light / 100;
-    field.b = source->b * s_light / 100;
+    /* That was set for Soar Head. A place among the walls has its own strength. */
+    int light = source->place->among ? 100 : s_light;
+    field.r = source->r * light / 100;
+    field.g = source->g * light / 100;
+    field.b = source->b * light / 100;
     field.count = 0;
     for (i = 0; i < source->count; i++) {
         Puff p = source->puffs[i];
@@ -114,7 +189,7 @@ static void write_sums(const VapourField *f, const Mist *mist) {
     step = f->time;
     for (i = 0; i < size; i++) air = (air ^ b[i]) * 16777619u;
     for (i = 0; grains_at(i, &x, &y); i++) loose = ((loose ^ (unsigned)x) * 16777619u ^ (unsigned)y) * 16777619u;
-    fprintf(to, "%u %08x %08x %d\n", step, air, loose, f->count);
+    fprintf(to, "%u %08x %08x %d %d\n", step, air, loose, f->count, f->fireCount);
     fflush(to);
 }
 
@@ -131,6 +206,7 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
     if (psx_style()) return;
     a = SDL_GetPerformanceCounter();
     mist = mist_flow(&field);
+    if (!mist) return;
     b = SDL_GetPerformanceCounter();
     if (step != field.time || !grains_at(0, &(int){ 0 }, &(int){ 0 })) {
         GrainAir air = { grain_air, ground_blocked, 0, 0, 0, 0, field.windX / 256.0f, field.windY / 256.0f };
@@ -147,6 +223,7 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
     p->dots = dots[buffer];
     p->count = grains_dots(dots[buffer], field.x, field.y, field.lit);
     if (p->count) AddPrim(ot, p);
+    haze(&field, mist, ot, buffer);             /* behind the grains, in front of the ground */
 }
 
 void vapour_render(const VapourField *source, void *ot, int buffer) {
@@ -166,6 +243,7 @@ void vapour_render(const VapourField *source, void *ot, int buffer) {
     SetLightField(p);
     p->shader = &shader;
     mist = mist_flow(f);
+    if (!mist) return;
     write_sums(f, mist);
     p->flow = &mist->table;
     p->cell = mist->cell;
@@ -201,6 +279,9 @@ static const PortSetting k_settings[] = {
     { "vapour", &s_on, 0, 1, "moving light in the mist of Soar Head, part one",
       SETTING_PICTURE, "MIST LIGHT", "MOVING LIGHT IN THE MIST OF SOAR HEAD, PART ONE",
       .looks = 1, .locked = evil_locked, .play = EVIL_PART },
+    { "fire_smoke", &s_fire, 0, 1, "what burns heats the air: smoke that curls, and shimmering",
+      SETTING_PICTURE, "FIRE SMOKE", "WHAT BURNS HEATS THE AIR: SMOKE, AND SHIMMERING ABOVE IT",
+      .looks = 1, .locked = evil_locked, .play = EVIL_PART },
     { "mist_psx", &s_psx, 0, 1, "Soar Head mist (F3): 0 = PC fluid, 1 = PSX grid",
       SETTING_PICTURE, "MIST STYLE", "SOAR HEAD. PC FLUID OR THE PSX LIGHT GRID", "F3",
       .locked = evil_classic, .text = style_text },
@@ -222,7 +303,7 @@ static const PortSetting k_settings[] = {
 
 static int key(int sym) {
     if (sym != SDLK_F3) return panel_key(sym);
-    if (host_setting_move(&k_settings[1], 1)) port_log("mist: %s", s_psx ? "PSX" : "PC");
+    if (host_setting_move(&k_settings[2], 1)) port_log("mist: %s", s_psx ? "PSX" : "PC");
     return 1;
 }
 static void event(const EvilEvent *e) {
