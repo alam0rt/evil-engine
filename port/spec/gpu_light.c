@@ -28,7 +28,7 @@ static void shine(const GpuPlace *at, const LightPacket *p) {
     bind_field(p->flow);
     pglUseProgram(program);
     pglUniform1i(pglGetUniformLocation(program, "uFlow"), 0);
-    pglUniform4f(pglGetUniformLocation(program, "uLight"), p->r, p->g, p->b, p->time);
+    pglUniform4f(pglGetUniformLocation(program, "uLight"), p->r, p->g, p->b, p->time - gpu_back() * p->pace);
     sheet(at, p);
     pglUseProgram(0);
 }
@@ -204,6 +204,35 @@ static void dots_draw(const OwnPacket *own) {
     glEnd();
 }
 
+/* Each goes on by its own way between two steps. As sharp as the picture is. */
+static void lines_draw(const OwnPacket *own) {
+    const LinePacket *p = (const LinePacket *)own;
+    GpuPlace at = gpu_place();
+    float back = gpu_back();
+    int i;
+    if (at.haveShader) pglUseProgram(0);
+    glDisable(GL_TEXTURE_2D);
+    blend_for_abe(1, ADDED);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glBegin(GL_QUADS);
+    for (i = 0; i < p->count; i++) {
+        const Line *l = &p->lines[i];
+        float x = l->x + at.moveX - l->dx * back, y = l->y + at.moveY - l->dy * back;
+        float size = sqrtf(l->dx * l->dx + l->dy * l->dy) + 0.001f, ax = -l->dy / size * p->wide / 2, ay = l->dx / size * p->wide / 2;
+        float tx = x - l->dx * p->tail, ty = y - l->dy * p->tail;
+        glColor4f(p->r * l->a, p->g * l->a, p->b * l->a, l->a);
+        glVertex2f(x - ax, y - ay);
+        glVertex2f(x + ax, y + ay);
+        glColor4f(0, 0, 0, 0);
+        glVertex2f(tx + ax, ty + ay);
+        glVertex2f(tx - ax, ty - ay);
+    }
+    glEnd();
+    glColor4f(1, 1, 1, 1);
+    blend_for_abe(0, 0);
+}
+
+void SetLines(LinePacket *p) { SetOwn(&p->own, lines_draw); }
 void SetLightField(LightPacket *p) { SetOwn(&p->own, light_draw); }
 void SetDots(DotPacket *p) { SetOwn(&p->own, dots_draw); }
 void SetHaze(HazePacket *p) { SetOwn(&p->own, haze_draw); }

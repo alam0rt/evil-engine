@@ -142,7 +142,8 @@ typedef struct VapourLake {
     unsigned short hide;                    /* layers it takes the place of, a bit for each */
 } VapourLake;
 enum { ALSO_MIST = 1, ALSO_WATER, ALSO_POOL,     /* a pool: its mirror image is painted */
-       ALSO_WOODS };                             /* no water: mist between the rows of trees, each strip before its layer */
+       ALSO_WOODS,                             /* no water: mist between the rows of trees, each strip before its layer */
+       ALSO_SKY };                              /* clouds as in Ynt Eggs at every height, each strip before its layer */
 enum { NO_STRIP = 255 };
 /* A wood: the lifts, which are a layer of its own, and rain, before two of its layers. 0 = none.
  * The layers they take the place of are in `hide` of its VapourLake. */
@@ -152,7 +153,13 @@ typedef struct VapourWoods {
 } VapourWoods;
 enum { LIFTS = 8 };
 void vapour_lifts(const VapourWoods *w, const short *x, int count, int camX, int camY, unsigned time, void *ot, int buffer);
-void vapour_rain(int near, int camX, unsigned time, void *ot, int buffer);
+/* Who stands in the rain: where on the screen, in the level or on its way through it. */
+typedef struct VapourBody { short x, y, w, h; } VapourBody;
+enum { BODIES = 48 };
+int lake_rains(void);                       /* 1 = tell lake_body of each sprite */
+void lake_dry(void);                        /* a new step: nobody yet */
+void lake_body(int x, int y, int w, int h);
+void vapour_rain(int near, const VapourBody *bodies, int count, int camX, int camY, unsigned time, void *ot, int buffer);
 /* Falls painted in layer 0: they run. `at` as above, their first line, and the colour of light in them. */
 typedef struct VapourFalls { unsigned char level, stage, at, top, r, g, b; } VapourFalls;
 /* Strips that the level leaves where they are when the camera moves. They go with it now, by so many

@@ -22,7 +22,7 @@ static const VapourPlace *place;
 static void *hidden[MAX_HIDDEN];
 static int hiddenCount;
 int vapour_collect;
-static int enabled;
+static int enabled, rains;
 static int groundLayer, groundDrawn;
 static Drawable *ground;                /* the level's own layer, the last one behind Klaymen */
 static Puff events[MAX_EVENTS];         /* in the level, until the next step        */
@@ -116,13 +116,15 @@ extern "C" void vapour_begin(void *world) {
         fog.foggy = place->fog && vapour_fog_wanted(place->level);
         enabled = fog.burning || fog.foggy || (!place->fires && !place->fog && vapour_wanted());
     }
-    vapour_collect = enabled && !g->paused;
+    rains = g && g == world && !g->paused && lake_rains();
+    if (rains) lake_dry();
+    vapour_collect = (enabled || rains) && !(g && g->paused);
     if (!enabled) {
         eventCount = 0;
         now = 0;
         return;
     }
-    if (!vapour_collect) return;
+    if (g->paused) return;
     if (vapour_test_counters() && (g->frame & 31) == 0)
         for (int i = HUD_CLAY; i <= HUD_WILLIES; i++) g->hud->Send(EV_COUNTER, i, 0);
     last = now;
@@ -183,8 +185,17 @@ static void Burns(Entity *e) {
     }
 }
 
+/* Where on the screen its picture is. */
+static void InRain(Entity *e) {
+    int left = e->flipX ? -e->box.l - e->box.r : e->box.l, top = e->flipY ? -e->box.t - e->box.b : e->box.t;
+    lake_body(e->WorldX() - g_pGameState->camX + (left * (e->scaleX >> 8) >> 8), e->WorldY() - g_pGameState->camY + (top * (e->scaleY >> 8) >> 8),
+              e->box.r * (e->scaleX >> 8) >> 8, e->box.b * (e->scaleY >> 8) >> 8);
+}
+
 extern "C" void vapour_sprite(void *entity) {
     Entity *e = (Entity *)entity;
+    if (rains && InLevel(e)) InRain(e);
+    if (!enabled || !now) return;
     if (fog.burning) Burns(e);
     if (!InLevel(e)) return;
     const VapourCue *cue = 0;

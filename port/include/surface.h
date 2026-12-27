@@ -71,6 +71,7 @@ typedef struct LightPacket {
     SurfaceTable *flow;
     float cell, offX, offY;
     float x, y, time, r, g, b;
+    float pace;                         /* what `time` gains in a step, for the pictures between two; 0 = it waits */
     int covers;                         /* 0 = light, which is added. 1 = it hides what is behind it, by its alpha, which its
                                          * colour has been multiplied with */
     int soft;                           /* 1 = one pixel for one of the game's is enough */
@@ -102,6 +103,16 @@ typedef struct DotPacket {
     int count;
 } DotPacket;
 void SetDots(DotPacket *p);
+
+/* Drops that fly: thin lines that fade towards their end, and move on between two steps. x, y on screen, dx, dy in a step. */
+typedef struct Line { float x, y, dx, dy, a; } Line;
+typedef struct LinePacket {
+    OwnPacket own;
+    const Line *lines;
+    int count;
+    float r, g, b, wide, tail;          /* 0 to 1; as wide in game pixels, as long as it flies in so many steps */
+} LinePacket;
+void SetLines(LinePacket *p);
 
 /* Water as a net of points in space, already where the eye sees them. What is below it
  * is seen through it. */

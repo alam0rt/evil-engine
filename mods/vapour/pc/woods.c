@@ -1,7 +1,8 @@
 /* woods.c  --  Ynt Weeds: what lifts Klaymen up there, and its rain. The mist between the trees is in lake.c. */
-#include <string.h>
+#include <math.h>
 
 #include "air.h"
+#include "ground.h"
 #include "surface.h"
 #include "vapour.h"
 
@@ -18,6 +19,7 @@ static void send(LightPacket *p, LightProgram *shader, SurfaceTable *flow, float
     p->x = x;
     p->y = y;
     p->time = time * 0.02f;
+    p->pace = 0.02f;
     AddPrim(ot, p);
 }
 
@@ -69,41 +71,179 @@ void vapour_lifts(const VapourWoods *w, const short *x, int count, int camX, int
     p->b = w->b / 255.0f;
 }
 
-/* Streaks of rain in depths, the nearer the longer, the faster and the fewer, in sheets that come with the gusts and
- * slant with them. uFlow: how the wind blows across the screen. */
-#define RAIN(from, to, much) \
+/* Rain in depths, the nearer the longer and the faster. It comes in sheets that the wind drives along, with little between
+ * them, the same through all depths, and slants with the gusts. uFlow has a cell for each 4 pixels across, for the ray of rain that goes through
+ * there in the middle of the screen: 0 = where on the screen it meets the level, and whether that is a side; row 1 = the wind. */
+#define RAIN \
     "#version 120\n" \
     "uniform vec4 uLight;\n" \
     "uniform sampler2D uFlow;\n" \
     AIR_NOISE \
-    "void main() {\n" \
-    "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, cam = gl_TexCoord[0].x - sx;\n" \
-    "  float sum = 0.0, t = uLight.w, y = gl_TexCoord[0].y, gust = texture2D(uFlow, vec2(0.5)).x;\n" \
-    "  float slant = 0.30 + 0.22 * gust;\n" \
-    "  for (int i = " from "; i < " to "; i++) {\n" \
-    "    float s = float(i) / 4.0, wide = 3.5 + 9.0 * s * s, tall = 34.0 + 120.0 * s, fast = 300.0 + 620.0 * s;\n" \
-    "    float x = sx + slant * (y - 120.0) + cam * (0.10 + 1.2 * s * s) + 9000.0 + 311.0 * s;\n" \
-    "    float sheet = smoothstep(0.25, 0.75, cloud(vec2(x / (120.0 + 260.0 * s) + t * (0.25 + 0.5 * s), y / 420.0 - t * 0.7 + s * 9.0)));\n" \
-    "    float lane = floor(x / wide), off = abs(x - (lane + 0.5) * wide), own = hash(vec2(lane, s * 40.0 + 1.0));\n" \
-    "    float v = (y - t * fast * (0.85 + 0.3 * own)) / tall + own * 31.0, n = floor(v), f = v - n;\n" \
-    "    float drop = step(0.42, hash(vec2(lane + 3.0, n))) * smoothstep(0.0, 0.8, f) * smoothstep(1.0, 0.92, f);\n" \
-    "    sum += drop * (1.0 - smoothstep(0.35 + 0.5 * s, 0.95 + 0.8 * s, off)) * (0.35 + 0.65 * sheet) * (0.55 + 0.35 * s) + 0.10 * sheet;\n" \
-    "  }\n" \
-    "  gl_FragColor = vec4(uLight.rgb, 1.0) * clamp(sum * " much ", 0.0, 0.6);\n" \
-    "}\n"
+    "float sheet(float x, float y, float s, float t, float gust) {\n" \
+    "  float big = cloud(vec2(x / (190.0 + 70.0 * s) + t * 0.95, 3.0));\n" \
+    "  float fine = cloud(vec2(x / (38.0 + 60.0 * s) + t * (1.1 + 1.5 * s), s * 5.0 + y / 300.0));\n" \
+    "  return smoothstep(0.42 - 0.08 * gust, 0.74 - 0.06 * gust, big * 0.84 + fine * 0.20);\n" \
+    "}\n" \
+    "float streaks(float x, float y, float s, float t, float much) {\n" \
+    "  float wide = 3.5 + 7.0 * s * s, tall = 34.0 + 100.0 * s, fast = 320.0 + 620.0 * s;\n" \
+    "  float lane = floor(x / wide), off = abs(x - (lane + 0.5) * wide), own = hash(vec2(lane, s * 40.0 + 1.0));\n" \
+    "  float v = (y - t * fast * (0.85 + 0.3 * own)) / tall + own * 31.0, n = floor(v), f = v - n;\n" \
+    "  float drop = step(1.0 - 0.75 * much, hash(vec2(lane + 3.0, n))) * smoothstep(0.0, 0.8, f) * smoothstep(1.0, 0.92, f);\n" \
+    "  return drop * (1.0 - smoothstep(0.35 + 0.4 * s, 0.95 + 0.7 * s, off));\n" \
+    "}\n" \
+    "float middle() { return (gl_TexCoord[0].z - 0.5) * 1024.0; }\n"
+static const char k_far[] = RAIN
+    "void main() {\n"
+    "  float sx = middle(), cam = gl_TexCoord[0].x - sx, y = gl_TexCoord[0].y, t = uLight.w, sum = 0.0;\n"
+    "  vec2 wind = texture2D(uFlow, vec2(0.5, 0.75)).xy;\n"
+    "  for (int i = 0; i < 3; i++) {\n"
+    "    float s = float(i) / 4.0, q = sx + wind.y * (y - 120.0) + 9000.0, x = q + cam * (0.10 + 1.2 * s * s) + 311.0 * s;\n"
+    "    float much = sheet(q + cam * 0.6, y, s, t, wind.x);\n"
+    "    sum += streaks(x, y, s, t, 0.15 + 0.85 * much) * (0.15 + 0.95 * much) * (0.55 + 0.35 * s) + 0.42 * much;\n"
+    "  }\n"
+    "  gl_FragColor = vec4(uLight.rgb, 1.0) * clamp(sum * 0.30, 0.0, 0.6);\n"
+    "}\n";
+static const char k_near[] = RAIN
+    "vec4 ray(float q) { return texture2D(uFlow, vec2((floor(q / 4.0) + 0.5) / 256.0 + 0.5, 0.25)); }\n"
+    "void main() {\n"
+    "  float sx = middle(), cam = gl_TexCoord[0].x - sx, y = gl_TexCoord[0].y, t = uLight.w;\n"
+    "  vec2 wind = texture2D(uFlow, vec2(0.5, 0.75)).xy;\n"
+    "  float q = sx + wind.y * (y - 120.0), ends = ray(q).x, much = sheet(q + cam * 0.6 + 9000.0, y, 0.75, t, wind.x);\n"
+    "  float here = 1.0 - smoothstep(ends - 1.0, ends + 3.0, y);\n"         /* behind a platform it is dry */
+    "  float front = sheet(q + cam * 0.6 + 9000.0, y, 1.0, t, wind.x);\n"
+    "  float sum = here * (0.95 * streaks(q + cam + 9000.0, y, 0.75, t, 0.05 + 0.95 * much) * (0.30 + 0.85 * much)\n"
+    "            + 0.80 * streaks(q + cam * 1.4 + 9400.0, y, 1.0, t, 0.02 + 0.80 * front) * (0.30 + 0.75 * front) + 0.34 * much);\n"
+    "  gl_FragColor = vec4(uLight.rgb, 1.0) * clamp(sum * 0.36, 0.0, 0.7);\n"
+    "}\n";
 
-void vapour_rain(int near, int camX, unsigned time, void *ot, int buffer) {
-    static LightProgram shaders[2] = { { .fragment = RAIN("0", "3", "0.30") }, { .fragment = RAIN("3", "5", "0.24") } };
-    static LightPacket packets[2][2];
-    static float cells[2][4 * 4 * 4];
-    static SurfaceTable tables[2];
-    LightPacket *p = &packets[buffer][near];
-    SurfaceTable *table = &tables[buffer];
-    float gust = -air_wind(time * 0.02f, 160) - 0.32f;
+enum { RAYS = 256, RAY = 4, NOWHERE = 9999 };
+/* Follows each ray from well above the screen to the first thing in its way. */
+static void follow(float *cells, float slant, const VapourBody *bodies, int count, int camX, int camY) {
+    int i, y, fine, k;
+    for (i = 0; i < RAYS; i++) {
+        float q = (i + 0.5f) * RAY - RAYS * RAY / 2;                       /* from the middle of the screen */
+        cells[i * 4] = NOWHERE;
+        cells[i * 4 + 1] = 0;
+#define X(y) ((int)floorf(q - slant * ((y) - 120)) + 160 + camX)
+        for (y = -200; y < 300; y += 8) {     /* no floor is thinner */
+            if (!ground_blocked(X(y), y + camY)) continue;
+            for (fine = y; fine > y - 8 && ground_blocked(X(fine - 1), fine - 1 + camY); fine--) { }
+            if (y == -200) break;               /* it begins in a wall */
+            cells[i * 4] = fine;
+            cells[i * 4 + 1] = !ground_blocked(X(fine) + 6, fine + 4 + camY) && !ground_blocked(X(fine) + 10, fine + 8 + camY);
+            break;
+        }
+        for (k = 0; k < count; k++) {           /* a sprite is as round as its picture allows; who stands upright is slimmer */
+            const VapourBody *b = &bodies[k];
+            float wide = b->w * (b->h * 5 > b->w * 6 ? 0.30f : 0.48f), high = b->h * 0.48f, cx = b->x + b->w * 0.5f, cy = b->y + b->h * 0.5f;
+            float at = (q - slant * (cy - 120) + 160 - cx) / wide, lean = slant * high / wide;     /* now it is a circle: x = at - lean * v */
+            float under = 1 + lean * lean - at * at, v;
+            if (under <= 0) continue;
+            v = (at * lean - sqrtf(under)) / (1 + lean * lean);
+            if (cy + v * high >= cells[i * 4]) continue;
+            cells[i * 4] = cy + v * high;
+            cells[i * 4 + 1] = at - lean * v > 0.85f;
+        }
+#undef X
+    }
+}
+
+/* sheet() of the shaders, for the depth of the platforms. */
+static float sheet(float q, float y, float t, float gust) {
+    float x = (air_cloud(q / 242.5f + t * 0.95f, 3) * 0.84f + air_cloud(q / 83 + t * 2.225f, 3.75f + y / 300) * 0.20f - 0.42f + 0.08f * gust) / (0.32f + 0.02f * gust);
+    return x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
+}
+
+/* Where the rain hits something it bursts: drops that fly up and on with the wind, or back from a side, and fall. In the
+ * level's pixels, speeds in a step. */
+enum { DROPS = 1400 };
+static struct Drop { float x, y, dx, dy; int age, life; } drops[DROPS];
+static int dropCount;
+
+static float any(void) {                /* not rand(): that is the game's */
+    static unsigned seed = 1;
+    seed = seed * 1664525u + 1013904223u;
+    return (seed >> 12) / 1048576.0f;
+}
+static void burst(const float *cells, float slant, float gust, int camX, int camY, unsigned time) {
+    int i, n;
+    for (i = n = 0; i < dropCount; i++) {
+        struct Drop d = drops[i];
+        d.dy += 0.36f;
+        d.dx += (-1.2f - 3.0f * gust - d.dx) * 0.05f;
+        d.x += d.dx;
+        d.y += d.dy;
+        if (++d.age > d.life || (d.dy > 0 && ground_blocked((int)d.x, (int)d.y))) continue;
+        drops[n++] = d;
+    }
+    dropCount = n;
+    for (i = 0; i < RAYS; i++) {
+        float q = (i + any()) * RAY - RAYS * RAY / 2, y = cells[i * 4], hard;
+        int side = cells[i * 4 + 1] > 0.5f, many;
+        if (y < -120 || y > 360) continue;
+        hard = sheet(q + (camX + 160) * 0.6f + 9000, y, time * 0.02f, gust);
+        if (any() > 0.05f + 0.40f * hard) continue;
+        for (many = 1 + (int)(any() * 2.6f); many-- && dropCount < DROPS;) {
+            struct Drop *d = &drops[dropCount++];
+            float up = 1.6f + 3.4f * any() * any() + 0.8f * hard, across = (any() - 0.5f) * 2.6f;
+            d->x = q - slant * (y - 120) + 160 + camX + (side ? 1 : 0);
+            d->y = y + camY - 1;
+            d->dx = side ? 0.7f * up : across - 0.8f - 1.6f * gust;
+            d->dy = side ? across - 0.6f : -up;
+            d->age = 0;
+            d->life = 9 + (int)(any() * 9);
+        }
+    }
+}
+static void draw_drops(int camX, int camY, void *ot, int buffer) {
+    static LinePacket packets[2];
+    static Line lines[2][DROPS];
+    LinePacket *p = &packets[buffer];
     int i;
-    for (i = 0; i < 4 * 4 * 4; i++) cells[buffer][i] = gust > 0 ? gust / 0.5f : 0;
-    *table = (SurfaceTable){ .bend = cells[buffer], .w = 4, .h = 4, .changed = 1 };
+    for (i = 0; i < dropCount; i++) {
+        const struct Drop *d = &drops[i];
+        lines[buffer][i] = (Line){ d->x - camX, d->y - camY, d->dx, d->dy, d->age ? 0.72f * (1 - 0.75f * d->age / d->life) : 0 };
+    }
+    SetLines(p);
+    p->lines = lines[buffer];
+    p->count = dropCount;
+    p->r = 0.74f;
+    p->g = 0.78f;
+    p->b = 0.68f;
+    p->wide = 0.8f;
+    p->tail = 1;
+    if (dropCount) AddPrim(ot, p);
+}
+
+void vapour_rain(int near, const VapourBody *bodies, int count, int camX, int camY, unsigned time, void *ot, int buffer) {
+    static LightProgram shaders[2] = { { .fragment = k_far }, { .fragment = k_near } };
+    static LightPacket packets[2][2];
+    static float cells[2][2][RAYS * 4 * 2];
+    static SurfaceTable tables[2][2];
+    LightPacket *p = &packets[buffer][near];
+    SurfaceTable *table = &tables[buffer][near];
+    float *c = cells[buffer][near], gust = (-air_wind(time * 0.02f, 160) - 0.32f) / 0.5f, slant;
+    static unsigned last;
+    int i;
+    if (gust < 0) gust = 0;
+    slant = 0.30f + 0.26f * gust;
+    for (i = 0; i < RAYS; i++) {
+        c[(RAYS + i) * 4] = gust;
+        c[(RAYS + i) * 4 + 1] = slant;
+    }
+    if (near) {
+        ground_ready();
+        follow(c, slant, bodies, count, camX, camY);
+        if (time != last) {             /* not while the game is paused */
+            if (time != last + 1) dropCount = 0;
+            burst(c, slant, gust, camX, camY, time);
+            last = time;
+        }
+        draw_drops(camX, camY, ot, buffer);
+    }
+    *table = (SurfaceTable){ .bend = c, .w = RAYS, .h = 2, .changed = 1 };
     send(p, &shaders[near], table, camX, 0, time, ot);
+    if (near) p->level = p->down = 1;
     p->r = 0.62f;
     p->g = 0.66f;
     p->b = 0.56f;

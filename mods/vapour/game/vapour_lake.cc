@@ -13,6 +13,11 @@ extern "C" const VapourLake vapour_lakes[] = {
     { 14, 3, { 1, 2, 3, 6 }, 16, 15, 42, 42, 180, 187, 239, { 8, 30, 50 }, 0, 0, 0, 0, 1 << 4 | 1 << 5 | 1 << 9 },
     { 14, 4, { 1, 3, 5, 6 }, 0,  32, 45, 26, 126, 152, 239, { 90, 62, 32 }, 0, 74 },
     { 14, 5, { 1, 2, 3, 6 }, 0,  36, 33, 40, 126, 152, 239, { 88, 62, 56 }, 0, 74, 0, 0, 1 << 4 | 1 << 5 | 1 << 8 },
+    /* Sno: between its houses on poles. In part 4 the last strip is before all, as the snow that blew there was. */
+    { 7, 1, { 0, 1, 2, NO_STRIP }, 0, 38, 30, 14, 0, 0, 0, { 158, 178, 216 }, ALSO_SKY, 0, 0, 0, 0 },
+    { 7, 2, { 0, 1, 2, NO_STRIP }, 0, 38, 30, 14, 0, 0, 0, { 158, 178, 216 }, ALSO_SKY, 0, 0, 0, 0 },
+    { 7, 3, { NO_STRIP, NO_STRIP, 0, NO_STRIP }, 0, 38, 30, 14, 0, 0, 0, { 158, 178, 216 }, ALSO_SKY, 0, 0, 0, 0 },
+    { 7, 4, { 0, 1, NO_STRIP, 5 }, 0, 32, 26, 12, 0, 0, 0, { 172, 188, 220 }, ALSO_SKY, 0, 0, 0, 1 << 5 },
     /* Ynt Weeds. */
     { 13, 1, { 0, 1, 2, 4 }, 0, 16, 34, 42, 0, 0, 0, { 9, 24, 38 }, ALSO_WOODS, 0, 0, 0, 0 },
     { 13, 2, { 1, NO_STRIP, NO_STRIP, NO_STRIP }, 0, 30, 30, 18, 0, 0, 0, { 44, 44, 30 }, ALSO_WOODS, 0, 0, 0, 1 << 0 | 1 << 3 | 1 << 4 },
@@ -220,11 +225,23 @@ static void Falls() {
     LayerDef *d = g->level.Layer(0);
     vapour_falls(falls, (g->camX * d->scrollX) >> 16, -((g->camY * d->scrollY) >> 16), g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
+static VapourBody bodies[BODIES];
+static int bodyCount;
+extern "C" int lake_rains() { return woods && woods->rainNear && Shown(); }
+extern "C" void lake_dry() { bodyCount = 0; }
+extern "C" void lake_body(int x, int y, int w, int h) {
+    if (w < 6 || h < 6 || w > 200 || h > 200 || x + w < -200 || x > 600 || bodyCount == BODIES) return;
+    VapourBody &b = bodies[bodyCount++];
+    b.x = x;
+    b.y = y;
+    b.w = w;
+    b.h = h;
+}
 static void Woods(void *grid) {
     GameState *g = g_pGameState;
     if (grid == woodGrids[woods->lifts]) vapour_lifts(woods, liftAt, liftCount, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
-    if (woods->rainFar && grid == woodGrids[woods->rainFar]) vapour_rain(0, g->camX, g->frame, SCREEN->frame->ot, SCREEN->buffer);
-    if (woods->rainNear && grid == woodGrids[woods->rainNear]) vapour_rain(1, g->camX, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+    if (woods->rainFar && grid == woodGrids[woods->rainFar]) vapour_rain(0, 0, 0, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+    if (woods->rainNear && grid == woodGrids[woods->rainNear]) vapour_rain(1, bodies, bodyCount, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
 extern "C" void lake_draw(void *grid) {
     int i;
@@ -235,10 +252,10 @@ extern "C" void lake_draw(void *grid) {
     }
     if (falls && grid == fallsGrid && vapour_also_wanted()) Falls();
     if (!lake) return;
-    if (grid == still && lake->also >= ALSO_WATER && lake->also != ALSO_WOODS && vapour_also_wanted()) Water();
+    if (grid == still && lake->also >= ALSO_WATER && lake->also < ALSO_WOODS && vapour_also_wanted()) Water();
     if (!Shown()) return;
     if (woods) Woods(grid);
-    for (i = 0; i < LAKE_STRIPS; i++)
+    for (i = LAKE_STRIPS - 1; i >= 0; i--)     /* the last that is added is behind the others */
         if (strips[i] == grid) vapour_lake(lake, i, StripDown(i), lake->also ? g_pGameState->level.Layer(lake->strips[i])->scrollY : 0,
             g_pGameState->level.Layer(lake->strips[i])->scrollX, g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
 }

@@ -126,6 +126,44 @@ extern void AddPrim(void *ot, void *p);
     "  gl_FragColor = all;\n" \
     "}\n"
 
+/* Clouds in a sky that is many screens high: the same rolls, one in each APART pixels from the top of the strip's layer to
+ * its bottom. Each strip lies before its own layer, so what stands there is between two of them. */
+#define APART "124.0"
+#define SKY(strip, clear) \
+    "#version 120\n" \
+    "uniform vec4 uLight;\n" \
+    "uniform sampler2D uFlow;\n" \
+    "const float STRIP = " strip ", APART = " APART ", CLEAR = " clear ";\n" \
+    AIR_NOISE ROLL WHIRL \
+    "float bed(float n) { return (n + 0.5 + 0.34 * sin(n * 2.4 + STRIP * 1.7)) * APART; }\n"      /* as bed() below */ \
+    "void main() {\n" \
+    "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125)).xy;\n" \
+    "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, x = gl_TexCoord[0].x, y = gl_TexCoord[0].y, t = uLight.w, s = (STRIP + 0.5) / 4.0;\n" \
+    "  vec3 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875)).rgb;\n" \
+    "  float n = floor(y / APART), other = y / APART - n < 0.5 ? -1.0 : 1.0;\n" \
+    "  vec4 all = vec4(0.0);\n" \
+    "  for (int i = 0; i < 2; i++) {\n" \
+    "    float one = n + (i == 0 ? other : 0.0), base = bed(one), own = hash(vec2(one, STRIP * 5.0 + 2.0)), high = (6.5 + 13.0 * s) * (0.45 + 1.25 * own * own + 0.3 * own);\n" \
+    "    vec2 caught = vec2(0.0);\n" \
+    "    for (int j = 0; j < 4; j++) {\n" \
+    "      vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375)), d = texture2D(uFlow, vec2((float(j) + 4.5) / 32.0, 0.375));\n" \
+    "      if (abs(c.x - STRIP * 3.0) > 0.4 || abs(d.z - base) > 1.0) continue;\n" \
+    "      float dx = sx - c.y, w = 12.0 + 19.0 * s, from = (dx - w * 5.0) / (w * 4.0), gap = (dx + w * 1.5) / (w * 3.2);\n" \
+    "      caught = d.y * vec2(exp(-from * from), 0.95 * exp(-gap * gap));\n" \
+    "    }\n" \
+    "    vec2 r = roll(x, base - y, high, 170.0 + 260.0 * s, own * 40.0 + STRIP * 3.0, t, air.x * (5.0 + 30.0 * s), air.y, caught);\n" \
+    "    all = mix(all, vec4(shade + uLight.rgb * (1.0 - exp(-1.5 * (0.75 + 0.55 * s) * r.x)), 1.0), r.y * CLEAR);\n" \
+    "  }\n" \
+    "  for (int j = 0; j < 4; j++) {\n" \
+    "    vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375)), d = texture2D(uFlow, vec2((float(j) + 4.5) / 32.0, 0.375));\n" \
+    "    if (abs(c.x - STRIP * 3.0) > 0.4) continue;\n" \
+    "    vec2 r = whirl(sx - c.y, d.z - y, 215.0, 12.0 + 19.0 * s, 6.0 + 11.0 * s, float(j), c.w, t, c.z, d.x);\n" \
+    "    all = mix(all, vec4(shade + uLight.rgb * (1.0 - exp(-1.5 * (0.95 + 0.55 * s) * r.x)), 1.0), r.y * CLEAR);\n" \
+    "  }\n" \
+    "  gl_FragColor = all;\n" \
+    "}\n"
+static float bed(int n, int strip) { return (n + 0.5f + 0.34f * sinf(n * 2.4f + strip * 1.7f)) * 124; }
+
 int lake_on = 1, lake_also, castle_fog;
 
 /* PORT_LAKE: 1 = clouds and steam in Ynt Eggs, 4 = the other levels, 16 = fog in the Castle, for tests; they are off there otherwise. */
@@ -141,14 +179,15 @@ int vapour_lake_wanted(void) { return wanted(1, lake_on); }
 
 /* A squall comes with a gust and catches some of the twelve rolls, each for some seconds, wherever they are then. */
 enum { ACROSS = 32, ROLLS = 12, SQUALLS = 4, LEANS = ACROSS / SQUALLS };
-static struct Squall { int roll, camX; float from, x, gone, seed; } squalls[SQUALLS];
+static struct Squall { int roll, camX; float from, x, gone, seed, base; } squalls[SQUALLS];
 static const float LASTS = 12.5f;
 
 static float part(float x) { return x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x); }
 static float how_near(int roll) { return (roll + 0.5f) / ROLLS; }
 
-static float nears[LAKE_STRIPS];           /* how fast each strip goes with the camera, in a wood */
-static void catch_some(float before, float t, float gone, int camX, int most) {
+static float nears[LAKE_STRIPS], tops[LAKE_STRIPS];     /* how fast each strip goes with the camera, and what of its layer is at the top of the screen */
+static void catch_some(float before, float t, float gone, int camX, const VapourLake *lake) {
+    int most = lake->also == ALSO_WOODS ? 1 : lake->also ? 2 : 3;
     static const unsigned char many[8] = { 0, 2, 0, 1, 2, 0, 3, 1 };       /* as strong as the gusts in air.c */
     int turn = (int)(t / 10), i, j, k;
     for (i = 0; i < many[turn & 7] && i < most; i++) {
@@ -161,7 +200,13 @@ static void catch_some(float before, float t, float gone, int camX, int most) {
         if (!s) return;
         k = i & 1 ? 2 + (any >> 24) % 5 : 6 + (any >> 24) % 6;       /* first a large one that is near */
         for (j = 0; j < SQUALLS; j++) if (t - squalls[j].from <= LASTS && abs(squalls[j].roll - k) < 2) k = (k + 3) % ROLLS, j = -1;
-        *s = (struct Squall){ k, camX, t, place[i] + (any >> 8 & 63), gone, (any & 0xFF) / 20.0f };
+        if (lake->also == ALSO_SKY) {           /* the lowest that is well in the picture */
+            k = lake->strips[k / 3] == NO_STRIP ? 0 : k / 3;
+            j = (int)floorf((tops[k] + 235) / 124) - 1;
+            *s = (struct Squall){ k * 3, camX, t, place[i] + (any >> 8 & 63), gone, (any & 0xFF) / 20.0f, bed(j, k) };
+            continue;
+        }
+        *s = (struct Squall){ k, camX, t, place[i] + (any >> 8 & 63), gone, (any & 0xFF) / 20.0f, 0 };
     }
 }
 
@@ -182,7 +227,7 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
     for (i = 0; i < 3; i++) row[3 * ACROSS * 4 + i] = lake->deep[i] / 255.0f;
     all = 0.45f * t - air_drift(time);
     if (time < last || time - last > 50) for (i = 0; i < SQUALLS; i++) squalls[i].from = -1000;
-    else catch_some(last * 0.02f, t, all, camX, lake->also ? 1 : 3);
+    else catch_some(last * 0.02f, t, all, camX, lake);
     last = time;
     for (i = 0; i < ACROSS; i++) {
         float x = (i + 0.5f) * 32 - 512 + 160, gone = all, gust = (-air_wind(t, x) - 0.32f) / 0.5f;
@@ -201,6 +246,7 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
         c[3] = s->seed;
         c[SQUALLS * 4] = age < 7 ? -0.3f : -0.3f + 1.6f * part((age - 7) / 5.5f);
         c[SQUALLS * 4 + 1] = part(age / 2.0f) * (1 - part((age - 7) / 4.0f));
+        c[SQUALLS * 4 + 2] = s->base;
         air_leans(t, c[1] + 160, row + (2 * ACROSS + i * LEANS) * 4, 4, LEANS);
     }
     tables[now] = (SurfaceTable){ .bend = row, .w = ACROSS, .h = 4, .changed = 1 };
@@ -221,7 +267,9 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
           { .fragment = STRIPS("2.0", "0.0") }, { .fragment = STRIPS("3.0", "0.0") } },
         { { .fragment = STRIPS("0.0", "1.0") }, { .fragment = STRIPS("1.0", "1.0") },
           { .fragment = STRIPS("2.0", "1.0") }, { .fragment = STRIPS("3.0", "1.0") } } };
-    int woods = lake->also == ALSO_WOODS, covers = woods || !lake->also;
+    static LightProgram sky[LAKE_STRIPS] = {
+        { .fragment = SKY("0.0", "0.80") }, { .fragment = SKY("1.0", "0.88") }, { .fragment = SKY("2.0", "0.92") }, { .fragment = SKY("3.0", "0.55") } };
+    int woods = lake->also == ALSO_WOODS || lake->also == ALSO_SKY, covers = woods || !lake->also;
     static LightPacket packets[2][LAKE_STRIPS];
     static float still[4 * 4 * 4];
     static SurfaceTable air = { .bend = still, .w = 4, .h = 4 };
@@ -229,7 +277,8 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
     SetLightField(p);
     p->soft = 1;
     nears[strip] = side / 65536.0f;
-    p->shader = covers ? &clouds[woods][strip] : &shaders[lake->thick][strip];
+    tops[strip] = -down;
+    p->shader = lake->also == ALSO_SKY ? &sky[strip] : covers ? &clouds[woods][strip] : &shaders[lake->thick][strip];
     p->flow = covers ? breeze(lake, time, camX) : &air;
     p->covers = covers;
     p->cell = 1024.0f / p->flow->w;          /* so that .z goes over 1024 pixels */
@@ -239,6 +288,7 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
     p->y = -lake->down - down;
     p->down = sinks / 65536.0f;
     p->time = time * 0.02f;
+    p->pace = 0.02f;
     p->r = lake->r / 100.0f;
     p->g = lake->g / 100.0f;
     p->b = lake->b / 100.0f;

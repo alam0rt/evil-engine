@@ -11,6 +11,7 @@ typedef struct GpuPlace {
     int haveShader, haveFbo;
     float moveX, moveY;                 /* this packet's, between two steps         */
 } GpuPlace;
+float gpu_back(void);                   /* the picture is that much of a step before this one: 0 to 1 */
 GpuPlace gpu_place(void);
 GLuint field_program(const char *fragment);     /* 0 = it cannot be used            */
 void bind_field(SurfaceTable *t);

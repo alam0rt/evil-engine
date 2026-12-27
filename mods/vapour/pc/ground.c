@@ -11,7 +11,7 @@ static unsigned char seen[MOST];                /* what it was made from        
 static unsigned char heights[KINDS][16];
 static int stack[MOST];
 static VapourGround g;
-static int ready;
+static int ready, untold;
 
 void ground_reset(void) { ready = 0; }
 
@@ -84,7 +84,7 @@ static void make(void) {
     }
 }
 
-int ground_step(unsigned time) {
+static int look(unsigned time) {
     VapourGround now;
     if (ready && time % LOOK) return 0;
     vapour_look(&now);
@@ -99,6 +99,13 @@ int ground_step(unsigned time) {
     ready = 1;
     return 1;
 }
+
+int ground_step(unsigned time) {
+    int other = look(time) | untold;
+    untold = 0;
+    return other;
+}
+void ground_ready(void) { if (!ready) untold |= look(0); }
 
 int ground_blocked(int x, int y) {
     int c = (x >> 4) - g.x, r = (y >> 4) - g.y, k;

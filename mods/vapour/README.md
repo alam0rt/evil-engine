@@ -176,8 +176,14 @@ are gone after 12 seconds. As each bit of them has gone with the wind since it r
 `PORT_LAKE=n`, 1 Ynt Eggs, 4 the levels below, 16 the Castle; add them up.
 
 Ynt Weeds goes with `deep_places` too (`woods.c`, and the strips of `lake.c` with `WOODS`): mist between each two rows of trees,
-out of which a squall takes a wisp now and then; in part 2 rain in five depths, which slants with the gusts. The blue columns are
-lifts, so what is drawn for them stands on the same tiles and is as easy to see.
+out of which a squall takes a wisp now and then. The blue columns are lifts, so what is drawn for them stands on the same tiles
+and is as easy to see. In part 2 there is rain in five depths. It comes in sheets and slants with the gusts. Each ray of it ends
+at the first thing in its way: the level's ground, or a sprite, for which its picture's box is taken as an ellipse. There it bursts
+into drops that fly on with the wind, and behind it is dry.
+
+Sno has the clouds of Ynt Eggs at every height of its sky (`SKY` in `lake.c`), each strip before another of its layers, so
+that they pass between the houses. In part 4 the last strip takes the place of the snow that blew there. The faint squares round
+its houses are in their pictures; the mod clean-picture takes them away.
 
 `deep_places` (off by default) does the like for other levels: the ribbons of smoke in Worm Graveyard, mist between the
 clouds of Monk Rushmore (parts 1, 2, 3, 6), whose strips now move with the camera, the nearer the more, and a surface
