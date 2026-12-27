@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_ptr.h"
 #include "disc.h"
 #include "library.h"
 #include "port_runtime.h"
@@ -296,13 +297,13 @@ static void choose_colours(const Image *image, U8 *numbers, U16 *palette) {
 static int make_sprite(U32 id, const Image *image, int ink) {
     int w = image->w, h = image->h, runs = 0, solid = 0, x, y, n;
     U16 palette[256] = { 0 };
-    U8 *numbers = calloc((size_t)w * h + 1, 1), *file = calloc((size_t)w * h * 3 + 2 * h + 1024, 1), *p;
+    U8 *numbers = calloc((size_t)w * h + 1, 1), *file = port_lend((size_t)w * h * 3 + 2 * h + 1024), *p;
     const U8 *row;
     U8 *pixels = calloc((size_t)w * h + 1, 1);
 
     if (!image->px || !numbers || !file || !pixels) {
         free(numbers);
-        free(file);
+        port_lend_back(file);
         free(pixels);
         return 0;
     }
@@ -478,7 +479,7 @@ U8 *art_copy_sprite(unsigned sector, unsigned sectors, U32 id, U32 new_id) {
     U32 i, size;
     const U8 *file = art_item(find_item(block, ASSET_SPRITES), id, &size, NULL);
     if (file) {
-        copy = malloc(size);
+        copy = port_lend(size);
         if (copy) memcpy(copy, file, size);
         for (i = 0; copy && i < get16(copy); i++) if (get32(copy + 12 + 12 * i) == id) put32(copy + 12 + 12 * i, new_id);
     }
@@ -526,7 +527,7 @@ static int make_not_used(void) {
     ok = make_sprite(PORT_SPR_NOT_USED, &sign, 1);
     art_drop_image(&all);
     art_drop_image(&sign);
-    free(file);
+    port_lend_back(file);
     return ok;
 }
 

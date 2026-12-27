@@ -79,6 +79,8 @@ mods/<name>/
   build stops if the text is not there as often as expected. Two mods that change the
   same line do not go together, unless one needs the other and expects its text.
 - File names in `game/` must be different in all mods.
+- What a C file gives the game to keep, such as a sprite or a list of tiles, comes from `port_lend()`
+  (`port/include/game_ptr.h`) and not from `malloc()`: a 64-bit build keeps no other pointers.
 - A setting with a label is in the options of the title menu by itself.
 - A mod that is off changes nothing. The settings of mods that are not in a build stay
   in the settings file.

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_ptr.h"
 #include "evil.h"
 #include "formats.h"
 #include "own_files.h"
@@ -79,7 +80,7 @@ static int bank(EvilAsset *a) {
     }
     if (!found) return 0;
     for (i = 0, all = header; i < count; i++) all += (size[i] + 15) & ~(size_t)15;
-    if (!(to = calloc(all, 1))) found = 0;
+    if (!(to = port_lend(all))) found = 0;
     else {
         size_t at = header;
         put32(to, (U32)count);
@@ -91,7 +92,7 @@ static int bank(EvilAsset *a) {
             memcpy(to + at, own[i] ? own[i] : old + get32(e + 8), size[i]);
             at += (size[i] + 15) & ~(size_t)15;
         }
-        free(s_bank[s_stage != 0]);
+        port_lend_back(s_bank[s_stage != 0]);
         a->data = s_bank[s_stage != 0] = to;
         a->size = (unsigned)all;
     }

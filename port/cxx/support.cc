@@ -8,7 +8,7 @@ extern "C" void port_panic(const char *format, ...);
 
 /* gcc 2.7.2 calls __builtin_delete for a class with no operator delete. */
 void operator delete(void *p) noexcept { builtin_delete(p); }
-void operator delete(void *p, unsigned) noexcept { builtin_delete(p); }
+void operator delete(void *p, PsxSize) noexcept { builtin_delete(p); }
 
 /* The table for a class whose own has no known address. The original stores it
    for a moment while a derived constructor or destructor runs; nothing should

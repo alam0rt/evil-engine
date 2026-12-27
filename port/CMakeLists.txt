@@ -1,5 +1,6 @@
 # The PC build: the game's own code (src/cxx), what replaces the PlayStation (port) and the mods.
 # It is a 32-bit program: the game keeps pointers in 4 bytes, and its data are laid out for that.
+# With -DBITS=64 those 4 bytes are a number instead of an address (include/game_ptr.h).
 #
 #     make                 from the folder above; see README.md
 cmake_minimum_required(VERSION 3.20)
@@ -16,9 +17,19 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
-# --- 32-bit ABI: load-bearing, not a preference (see plan §2) ----------------
-add_compile_options(-m32)
-add_link_options(-m32)
+# --- 32 bits, or 64 ----------------------------------------------------------
+set(BITS 32 CACHE STRING "32 or 64")
+set(BITS_OPTION)
+if(BITS EQUAL 32)
+    add_compile_options(-m32)
+    add_link_options(-m32)
+elseif(BITS EQUAL 64)
+    set(BITS_OPTION --bits=64)          # for cxx/translate.py
+    add_compile_definitions(PORT_64=1)
+    add_compile_options($<$<COMPILE_LANGUAGE:C>:-Werror=int-to-pointer-cast> $<$<COMPILE_LANGUAGE:C>:-Werror=pointer-to-int-cast>)
+else()
+    message(FATAL_ERROR "BITS has to be 32 or 64")
+endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(PYTHON3 ${Python3_EXECUTABLE})
@@ -89,7 +100,7 @@ add_compile_options(
     -fno-builtin              # game supplies its own mem*/str* in some paths
     # Fractions are rounded the same by every compiler, so that a recording is true in each of them. By
     # themselves 32-bit compilers may count with more digits than a float has (x87). Every PC has SSE2.
-    -msse2 -mfpmath=sse
+    $<$<EQUAL:${BITS},32>:-msse2> $<$<EQUAL:${BITS},32>:-mfpmath=sse>
     -ffp-contract=off
     $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>   # no C++ runtime is linked
     $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
@@ -168,4 +179,4 @@ target_link_options(skullmonkeys PRIVATE -Wl,--build-id=sha1)
 # math + dl are cheap and often needed by the decomp/libc glue.
 target_link_libraries(skullmonkeys PRIVATE m)
 
-message(STATUS "Port sources: ${CMAKE_CURRENT_SOURCE_DIR} (32-bit, TARGET_PC)")
+message(STATUS "Port sources: ${CMAKE_CURRENT_SOURCE_DIR} (${BITS}-bit, TARGET_PC)")

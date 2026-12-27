@@ -9,6 +9,7 @@ a program needs. What is found and what not: port/README.md.
 """
 import argparse
 import glob
+import json
 import os
 import re
 import subprocess
@@ -16,24 +17,41 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # NVIDIA's 32-bit driver calls mmap64 with a stack that is not aligned to 16 bytes, and ASan's ends the program for
-# that (seen in level 17). So Mesa's is used where there is one.
-MESA = ['/run/opengl-driver-32/share/glvnd/egl_vendor.d/50_mesa.json', '/usr/share/glvnd/egl_vendor.d/50_mesa.json']
+# that (seen in level 17). So Mesa's is used where there is one, for 64 bits as well.
+MESA = ['/run/opengl-driver{}/share/glvnd/egl_vendor.d/50_mesa.json', '/usr/share/glvnd/egl_vendor.d/50_mesa.json']
 
 
-def library_folders(port):
+def library_folders(port, mesa):
     """The sanitizer calls dlopen in the place of SDL and the others, so the folders that are written
-    in those (RUNPATH, as on Nix) would not count."""
+    in those (RUNPATH, as on Nix) would not count. Those of the graphics driver come first: SDL may bring
+    older libraries than it needs. But each of them may bring a C library, and all need the newest."""
     listed = subprocess.run([port], env={**os.environ, 'LD_TRACE_LOADED_OBJECTS': '1'}, capture_output=True, text=True, timeout=20).stdout
     if 'libasan' not in listed or 'libubsan' not in listed:
         sys.exit(f'{port} is not built with PORT_SANITIZE=address,undefined')
     libs, folders = re.findall(r'=> (/\S+)', listed), []
+    if mesa:
+        with open(mesa) as f:
+            driver = json.load(f)['ICD']['library_path']
+        if driver.startswith('/'):
+            libs.insert(0, driver)
     for lib in libs:
         said = subprocess.run(['readelf', '-d', lib], capture_output=True, text=True, check=True).stdout
         for folder in ':'.join(re.findall(r'R(?:UN)?PATH.*\[(.*)\]', said)).split(':'):
             if folder.startswith('/') and folder not in folders:
                 folders.append(folder)
                 libs += glob.glob(f'{folder}/libSDL3.so.0')     # SDL2 may be a shell around it
+    for name, version in ('libstdc++.so.6', rb'GLIBCXX_3\.4\.(\d+)'), ('libc.so.6', rb'GLIBC_2\.(\d+)'):
+        having = [f for f in folders if os.path.exists(f'{f}/{name}')]
+        if having:
+            newest = max(having, key=lambda f: newest_version(f'{f}/{name}', version))
+            folders.remove(newest)
+            folders.insert(0, newest)
     return folders
+
+
+def newest_version(library, pattern):
+    with open(library, 'rb') as f:
+        return max((int(v) for v in re.findall(pattern, f.read())), default=0)
 
 
 def launcher(port, out):
@@ -44,8 +62,10 @@ def launcher(port, out):
     check that collects that takes all of the memory. So: the addresses are not random, all output goes to a file
     first, no file can get larger than 20 MB (the program is ended then), and nothing runs for ever."""
     options = f'halt_on_error=0:print_stacktrace=1'
-    folders = ':'.join(library_folders(port))
-    mesa = next((m for m in MESA if os.path.exists(m)), None)
+    with open(port, 'rb') as f:
+        folder = '-32' if f.read(5)[4] == 1 else ''
+    mesa = next((m for m in (m.format(folder) for m in MESA) if os.path.exists(m)), None)
+    folders = ':'.join(library_folders(port, mesa))
     with open(f'{out}/skullmonkeys', 'w') as f:
         f.write(f"""#!/bin/sh
 env | grep -E '^(PORT|SKULLMONKEYS)_' > "{out}/run.$$"
@@ -60,7 +80,8 @@ export SDL_AUDIODRIVER="${{SDL_AUDIODRIVER:-dummy}}"
 ulimit -c 0
 ulimit -f {20 * 2048}      # dash counts in 512 bytes, bash too if it is sh
 # --foreground: so that the check's own timeout ends the program too.
-{f"LD_LIBRARY_PATH='{folders}' " if folders else ''}timeout --foreground -k 10 600 setarch "$(uname -m)" -R '{port}' "$@" > "{out}/output.$$" 2>&1
+# The folders are only for the program: timeout and the others can need another C library.
+timeout --foreground -k 10 600 setarch "$(uname -m)" -R env {f"LD_LIBRARY_PATH='{folders}' " if folders else ''}'{port}' "$@" > "{out}/output.$$" 2>&1
 code=$?
 cat "{out}/output.$$"
 exit $code

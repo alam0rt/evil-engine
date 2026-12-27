@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_ptr.h"
 #include "crc32.h"
 #include "disc_assets.h"
 #include "evil.h"
@@ -143,11 +144,11 @@ static Own *make(U32 id, const U8 *disc, const char *folder) {
     size = (size + 7) & ~(size_t)3;
     o = calloc(1, sizeof(*o));
     if (o) {
-        o->file = calloc(size + 512, 1);
+        o->file = port_lend(size + 512);
         o->table = malloc((size_t)p.frames * FRAME);
     }
     if (!o || !o->file || !o->table) {
-        if (o) { free(o->file); free(o->table); }
+        if (o) { port_lend_back(o->file); free(o->table); }
         free(o);
         free(p.numbers);
         return NULL;

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_ptr.h"
 #include "crc32.h"
 #include "disc_assets.h"
 #include "editor.h"
@@ -35,9 +36,9 @@ static U32 get32(const U8 *p) { return get16(p) | get16(p + 2) << 16; }
 enum { LEVEL_BYTES = 0x70, HEADER_LEVELS = 0xF31, TILES = 4096 };
 
 static U8 *read_sectors(U32 sector, U32 count) {
-    U8 *data = count ? calloc(count + 1, 2048) : NULL;      /* zeros after it end any list */
+    U8 *data = count ? port_lend((size_t)(count + 1) * 2048) : NULL;      /* zeros after it end any list */
     if (data && !CdBLB_ReadSectors((U16)sector, (U16)count, data)) {
-        free(data);
+        port_lend_back(data);
         data = NULL;
     }
     return data;
@@ -207,9 +208,9 @@ void stage_free_copy(Stage *s) {
 }
 void stage_close(Stage *s) {
     if (!s) return;
-    free(s->tileFile);
-    free(s->mapFile);
-    free(s->levelFile);
+    port_lend_back(s->tileFile);
+    port_lend_back(s->mapFile);
+    port_lend_back(s->levelFile);
     stage_free_copy(s);
 }
 
@@ -511,7 +512,8 @@ void stage_set_live(const Stage *s, int startX, int startY) {
 }
 
 void stage_view_free(StageView *v) {
-    free(v->header); free(v->tilemaps); free(v->layers); free(v->kinds); free(v->objects); free(v->zones); free(v->paths);
+    port_lend_back(v->header); port_lend_back(v->tilemaps); port_lend_back(v->layers); port_lend_back(v->kinds);
+    port_lend_back(v->objects); port_lend_back(v->zones); port_lend_back(v->paths);
     memset(v, 0, sizeof(*v));
 }
 void stage_view(const Stage *s, StageView *view) {
@@ -527,12 +529,12 @@ void stage_view_make(const Stage *s, StageView *view) {
     U8 *maps;
     int i;
 
-    old.header = header = malloc(sizeof(*header));
+    old.header = header = port_lend(sizeof(*header));
     *header = s->header;
     header->objects = (U16)s->objectCount;
     for (i = 0; i < s->layerCount; i++) size += (U32)(s->layers[i].r * s->layers[i].b * 2 + 3) & ~3u;
-    old.tilemaps = maps = calloc(size, 1);
-    old.layers = malloc(sizeof(StageLayer) * (size_t)(s->layerCount + 1));
+    old.tilemaps = maps = port_lend(size);
+    old.layers = port_lend(sizeof(StageLayer) * (size_t)(s->layerCount + 1));
     memcpy(maps, &s->layerCount, 4);
     for (i = 0; i < s->layerCount; i++) {
         StageLayer *l = (StageLayer *)old.layers + i;
@@ -544,18 +546,22 @@ void stage_view_make(const Stage *s, StageView *view) {
         for (k = 0; k < cells; k++) used += s->cells[i][k] != 0;
         *l = s->layers[i];
         l->tiles = (U16)used;       /* the game makes that many */
+        /* The game cannot draw one without any: it would follow pointers that were never set (MidGrid). No level of
+         * the disc has one. If the camera stops at its edges it is made as a large one, which can be empty. */
+        if (!used && (l->limitTop || l->limitBottom || l->limitLeft || l->limitRight)) l->tiles = 0xFFFF;
+        else if (!used) l->skip = 1;
     }
     if (s->kinds) {
-        short *k = malloc(8 + (size_t)(s->kindsW * s->kindsH));
+        short *k = port_lend(8 + (size_t)(s->kindsW * s->kindsH));
         k[0] = (short)s->kindsX; k[1] = (short)s->kindsY; k[2] = (short)s->kindsW; k[3] = (short)s->kindsH;
         memcpy(k + 4, s->kinds, (size_t)(s->kindsW * s->kindsH));
         old.kinds = k;
     }
-    old.objects = malloc(sizeof(StageObject) * (size_t)(s->objectCount + 1));
+    old.objects = port_lend(sizeof(StageObject) * (size_t)(s->objectCount + 1));
     memcpy(old.objects, s->objects, sizeof(StageObject) * (size_t)s->objectCount);
     if (s->map.on) old.paths = path_list(s, old.objects);
     header->zones = (U16)s->zoneCount;
-    old.zones = malloc(sizeof(StageZone) * (size_t)(s->zoneCount + 1));
+    old.zones = port_lend(sizeof(StageZone) * (size_t)(s->zoneCount + 1));
     memcpy(old.zones, s->zones, sizeof(StageZone) * (size_t)s->zoneCount);
     *view = old;
 }

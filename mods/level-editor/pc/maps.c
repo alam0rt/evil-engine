@@ -8,6 +8,7 @@
 #include "disc_assets.h"
 #include "editor.h"
 #include "evil.h"
+#include "game_ptr.h"
 #include "host_options.h"
 #include "maps.h"
 #include "own_stage.h"
@@ -397,7 +398,7 @@ static U8 *file_copy(const U8 *from) {
         memcpy(e, from + 4 + i * 12, 12);
         if (e[1] + e[2] > end) end = e[1] + e[2];
     }
-    to = calloc(end + 2048, 1);
+    to = port_lend(end + 2048);
     memcpy(to, from, end);
     return to;
 }

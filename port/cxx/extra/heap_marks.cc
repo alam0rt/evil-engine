@@ -15,9 +15,9 @@ unsigned long strtoul(const char *, char **, int);
 /* PORT_HEAP_WATCH=801a75b0: who takes and who frees the block with this address. A report of ASan names the address, and
  * it is the same in the next run. */
 static void watch(const char *what, void *at, unsigned size) {
-    static unsigned wanted = 1;
+    static unsigned long wanted = 1;
     if (wanted == 1) wanted = getenv("PORT_HEAP_WATCH") ? strtoul(getenv("PORT_HEAP_WATCH"), 0, 16) : 0;
-    if (!wanted || wanted - (unsigned)at >= size) return;
+    if (!wanted || wanted - (unsigned long)at >= size) return;
     port_log("heap: %u bytes at %p %s", size, at, what);
     __sanitizer_print_stack_trace();
 }

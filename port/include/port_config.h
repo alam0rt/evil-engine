@@ -3,7 +3,7 @@
  * =============================================================================
  * Included automatically into every translation unit of the PC build via the
  * CMake `-include port_config.h` flag, BEFORE any project header. It:
- *   1. asserts the 32-bit ABI the game structs/vtables/assets assume,
+ *   1. asserts that pointers have 4 bytes, or 8 in a 64-bit build,
  *   2. neutralises the decomp's MIPS-specific matching artifacts
  *      (register pins, scheduling barriers) so the shared code parses on x86,
  *   3. turns INCLUDE_ASM into a no-op.
@@ -20,10 +20,10 @@
 
 /* --- 1. ABI guard --------------------------------------------------------- */
 /* The engine overlays pointers at fixed byte offsets and strides 8-byte
- * callback slots (see include/Game/entity.h, fsm_dispatch.h). A 64-bit build
- * silently corrupts every one of those layouts, so we hard-fail the build. */
-#if defined(__SIZEOF_POINTER__) && (__SIZEOF_POINTER__ != 4)
-#error "The PC port must be built 32-bit (-m32): game structs assume 4-byte pointers."
+ * callback slots (see include/Game/entity.h, fsm_dispatch.h). In a 64-bit build
+ * nothing may use those structs: there the game's pointers are numbers (game_ptr.h). */
+#if __SIZEOF_POINTER__ != 4 && !defined(PORT_64)
+#error "Game structs assume 4-byte pointers: build with -m32, or with -DBITS=64."
 #endif
 
 /* --- 2. neutralise decomp matching artifacts ------------------------------ */

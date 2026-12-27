@@ -8,27 +8,75 @@
  * A modern compiler uses {fn, adj}. The C half of the port reads and writes the
  * old layout, so src/cxx typedefs such as TickFn become PsxMember on the host.
  *
- * On i386 SysV a non-static member function takes `this` as its first stack
+ * On i386 SysV, x86-64 and ARM a non-static member function takes `this` as its first
  * argument, so it can be called as, and from, a plain C function.
+ *
+ * In a 64-bit build pointers in the game's memory are Ptr<T>, 4 bytes (game_ptr.h);
+ * pointers64.py puts them in. Tables of functions are the program's own, with whole pointers.
  */
 #ifndef PORT_PSX_ABI_HH
 #define PORT_PSX_ABI_HH
-#ifndef __i386__
-#error "the member-function calling convention below is i386 SysV only"
+#if !defined(__i386__) && !defined(__x86_64__) && !defined(__aarch64__)
+#error "does a member function take `this` as its first argument here?"
+#endif
+#include "game_ptr.h"
+
+typedef __SIZE_TYPE__ PsxSize;
+
+#if __SIZEOF_POINTER__ == 4
+typedef void *PsxFunction, *PsxTable;
+#else
+/* What the console's `(s32)pointer` gives. */
+inline GameWord PsxAddress(const volatile void *p) { return port_number(p); }
+
+template <class T> struct PsxNotConst { typedef T Type; };
+template <class T> struct PsxNotConst<const T> { typedef T Type; };
+
+/* A pointer in the game's memory. */
+template <class T> struct Ptr {
+    GameWord v;
+    Ptr() = default;
+    Ptr(T *p) : v(port_number(p)) { }
+    template <class U> Ptr(const Ptr<U> &p) : v(p.v) { T *check = (U *)0; (void)check; }
+    /* From another type, if a T * can be made of it. A text may be one of char *, as in 1997. */
+    template <class U> Ptr(U *p) : v(port_number(p)) { T *check = (typename PsxNotConst<U>::Type *)p; (void)check; }
+    operator T *() const { return (T *)port_pointer(v); }
+    template <class U> explicit operator U *() const { return (U *)(T *)port_pointer(v); }
+    explicit operator int() const { return (int)v; }
+    explicit operator unsigned() const { return v; }
+    T *operator->() const { return (T *)port_pointer(v); }
+    Ptr &operator++() { *this = (T *)*this + 1; return *this; }
+    Ptr &operator--() { *this = (T *)*this - 1; return *this; }
+    T *operator++(int) { T *p = *this; *this = p + 1; return p; }
+    T *operator--(int) { T *p = *this; *this = p - 1; return p; }
+    Ptr &operator+=(int n) { *this = (T *)*this + n; return *this; }
+    Ptr &operator-=(int n) { *this = (T *)*this - n; return *this; }
+};
+/* A pointer to a plain function. */
+template <class F> struct PtrFn {
+    GameWord v;
+    PtrFn() = default;
+    PtrFn(F f) : v(port_number((void *)f)) { }
+    operator F() const { return (F)port_pointer(v); }
+};
+typedef Ptr<void> PsxFunction, PsxTable;
 #endif
 
 struct PsxVtableEntry { short delta, index; void *fn; };
 
 template <class C, class R, class... A> struct PsxMember {
     short delta, index;
-    union { void *fn; short vptrOffset; };
+    union { PsxFunction fn; short vptrOffset; };
 
     PsxMember() = default;
-    PsxMember(int) : delta(0), index(0), fn(0) { }      /* null */
+    PsxMember(int) : delta(0), index(0), fn((void *)0) { }      /* null */
     template <class D, class S, class... B> PsxMember(S (D::*m)(B...)) {
-        struct { void *fn; int adj; } host;
+        struct { void *fn; __PTRDIFF_TYPE__ adj; } host;
         static_assert(sizeof host == sizeof m, "Itanium member pointer");
         __builtin_memcpy(&host, &m, sizeof host);
+#if defined(__aarch64__)
+        host.adj >>= 1;                     /* its lowest bit says "virtual" there */
+#endif
         delta = host.adj;
         index = host.fn ? -1 : 0;
         fn = host.fn;
@@ -49,7 +97,7 @@ template <class C, class R, class... A> struct PsxMember {
     Call Bind(void *object) const {
         char *self = (char *)object + delta;
         if (index < 0) return Call{self, fn};
-        const PsxVtableEntry *table = *(const PsxVtableEntry **)((char *)object + vptrOffset);
+        const PsxVtableEntry *table = (const PsxVtableEntry *)(void *)*(PsxTable *)((char *)object + vptrOffset);
         return Call{self + table[index - 1].delta, table[index - 1].fn};
     }
 };
@@ -69,7 +117,10 @@ template <class R, class... A> inline R PsxVcall(void *object, void *vptr, int s
 template <class T> inline auto PsxDeleteImpl(T *p, int) -> decltype(p->v_Delete()) { if (p) p->v_Delete(); }
 template <class T> inline void PsxDeleteImpl(T *p, long) { delete p; }
 template <class T> inline void PsxDelete(T *p) { PsxDeleteImpl(p, 0); }
+#if __SIZEOF_POINTER__ == 8
+template <class T> inline void PsxDelete(const Ptr<T> &p) { PsxDeleteImpl((T *)p, 0); }
+#endif
 
 struct PsxPlace { };
-inline void *operator new(unsigned, PsxPlace, void *p) { return p; }
+inline void *operator new(PsxSize, PsxPlace, void *p) { return p; }
 #endif

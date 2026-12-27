@@ -12,8 +12,8 @@ endforeach()
 
 add_custom_command(
     OUTPUT ${EXTRA_TRANSLATED}
-    COMMAND ${PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/../translate.py ${CXX_SRC_DIR} ${EXTRA_OUT_DIR} ${EXTRA_SOURCES}
-    DEPENDS ${EXTRA_SOURCES} ${CXX_HEADERS} ${MOD_HEADERS} ${CMAKE_CURRENT_SOURCE_DIR}/../translate.py
+    COMMAND ${PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/../translate.py ${BITS_OPTION} ${CXX_SRC_DIR} ${EXTRA_OUT_DIR} ${EXTRA_SOURCES}
+    DEPENDS ${EXTRA_SOURCES} ${CXX_HEADERS} ${MOD_HEADERS} ${CMAKE_CURRENT_SOURCE_DIR}/../translate.py ${CMAKE_CURRENT_SOURCE_DIR}/../pointers64.py
             ${REPO_ROOT}/tools/cxx_symbols.py ${REPO_ROOT}/tools/cxx_symbols.txt
             ${REPO_ROOT}/symbol_addrs.txt
     COMMENT "Translating port/cxx/extra and the mods for the host")

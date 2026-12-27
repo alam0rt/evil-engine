@@ -7,6 +7,7 @@
 #include "game_files.h"
 #include "library.h"
 #include "native_art.h"
+#include "port_hal.h"
 #include "title.h"
 
 /* Tight cuts from SKULLMONKEY BRAND HOT DOG FACTORY and the counters
@@ -204,7 +205,7 @@ static int has_debug_font(const U8 *pixels) {
 const unsigned char *port_art_debug_letter(int c) {
     enum { FONT = 0x8009F630, ACROSS = 16 };
     static unsigned char ink[64];
-    const U8 *pixels = (const U8 *)(uintptr_t)FONT + 512;
+    const U8 *pixels = (const U8 *)port_psx2host(FONT) + 512;
     int x, y;
     if (c <= ' ' || c >= 96) return NULL;
     if (!has_debug_font(pixels)) {

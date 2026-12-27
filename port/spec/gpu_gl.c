@@ -33,6 +33,7 @@
 #include <stdlib.h>
 
 #include "psyq_pc.h"
+#include "game_ptr.h"
 #include "port_runtime.h"
 #include "port_hal.h"
 #include "host_options.h"
@@ -348,7 +349,7 @@ void AddPrim(u_char *ot, u_char *prim) {
         return;
     }
     *(u_int *)prim = *(u_int *)ot;              /* prim->next = *ot */
-    *(u_int *)ot = (u_int)(uintptr_t)prim;      /* *ot = prim       */
+    *(u_int *)ot = port_number(prim);      /* *ot = prim       */
     if (g_portHooks.packet) g_portHooks.packet(prim);
 }
 
@@ -1526,7 +1527,7 @@ void DrawOTag(u_int *ot) {
     if (!s_between && g_portHooks.packets_ready) g_portHooks.packets_ready();
     p = *ot;
     while (p != OT_TERM && guard++ < 2000000) {
-        p = render_prim((u_char *)(uintptr_t)p);
+        p = render_prim(port_pointer(p));
     }
     tiles_flush();
     if (!s_between) last_picture_keep();
@@ -1649,7 +1650,7 @@ void AddPrims(u_char *ot, u_char *head, u_char *tail) {
         return;
     }
     *(u_int *)tail = *(u_int *)ot;              /* tail->next = *ot */
-    *(u_int *)ot = (u_int)(uintptr_t)head;      /* *ot = head       */
+    *(u_int *)ot = port_number(head);      /* *ot = head       */
 }
 
 
@@ -1661,7 +1662,7 @@ void AddPrims(u_char *ot, u_char *head, u_char *tail) {
  * can keep a running tail. */
 void *CatPrim(void *p0, void *p1) {
     if (p0) {
-        *(u_int *)p0 = (u_int)(uintptr_t)p1;
+        *(u_int *)p0 = port_number(p1);
     }
     return p1;
 }
