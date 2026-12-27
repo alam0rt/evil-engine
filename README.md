@@ -36,7 +36,8 @@ Keys, settings, saves and languages: [port/README.md](port/README.md).
 - A replay plays the same only with the version of the program that recorded it. The file says which.
 
 If it crashes or something is wrong, please [report it](https://github.com/alam0rt/evil-engine/issues) with the log file:
-`skullmonkeys.log` or `skullmonkeys.old.log` in `~/.local/share/skullmonkeys/`
+`skullmonkeys.log` or `skullmonkeys.old.log` in `~/.local/share/skullmonkeys/`, and after a crash
+`skullmonkeys.crash.replay` too, which repeats it
 ([what is in it](port/README.md#if-something-goes-wrong)).
 
 ## Building

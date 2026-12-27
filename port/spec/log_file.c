@@ -16,6 +16,7 @@
 #include "host_options.h"
 #include "log_file.h"
 #include "port_files.h"
+#include "port_hooks.h"
 
 #if defined(__linux__)
 #include <execinfo.h>
@@ -31,7 +32,7 @@ enum { KEPT = 256 * 1024, FULL = 1024 * 1024 };
 
 static int  s_file = -1;
 static long s_size, s_kept;
-static char s_shown[1100];
+static char s_shown[1100], s_repeat[1100];      /* the log; the run that ended in a crash */
 static time_t s_start;
 static const char *s_version;
 
@@ -229,6 +230,40 @@ static void too_long(int number) {
     sigprocmask(SIG_UNBLOCK, &set, 0);
 }
 
+/* In pieces of a few KB, or a long run would be a hundred thousand calls to the system. */
+static char s_run[4096];
+static size_t s_runUsed;
+static int s_runFile = -1, s_runBad;
+
+static void run_flush(void) {
+    size_t at = 0;
+    while (at < s_runUsed) {
+        ssize_t n = write(s_runFile, s_run + at, s_runUsed - at);
+        if (n <= 0) { s_runBad = 1; break; }
+        at += n;
+    }
+    s_runUsed = 0;
+}
+
+static void run_put(const char *text, size_t n) {
+    if (s_runFile < 0 && !s_runBad) {       /* only when there is something */
+        s_runFile = open(s_repeat, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+        s_runBad = s_runFile < 0;
+    }
+    while (n-- && !s_runBad) {
+        s_run[s_runUsed++] = *text++;
+        if (s_runUsed == sizeof(s_run)) run_flush();
+    }
+}
+
+static void write_run(void) {
+    if (!g_portHooks.crashed || !g_portHooks.crashed(run_put)) return;
+    if (!s_runBad) run_flush();
+    if (s_runFile >= 0) close(s_runFile);
+    put_text(s_runBad ? "  the run could not be written" : "  the run up to here is in the .crash.replay file beside this one");
+    put_line();
+}
+
 static void crashed(int number, siginfo_t *info, void *context) {
     greg_t *regs = ((ucontext_t *)context)->uc_mcontext.gregs;
     greg_t ip = regs[REG_EIP], sp = regs[REG_ESP];
@@ -291,6 +326,7 @@ static void crashed(int number, siginfo_t *info, void *context) {
     if (!whole && n < MOST_CALLS + OWN_CALLS) put_guesses(sp);
     put_text(n == MOST_CALLS + OWN_CALLS ? "  and more" : "  end");
     put_line();
+    write_run();                            /* last, as it reads much of what may be broken */
     alarm(0);
     /* Now the program ends as it would have without this, for core dumps, debuggers and scripts: what
      * failed is tried again, and what was sent is sent again. It arrives when this returns. */
@@ -331,10 +367,12 @@ void log_file_open(const char *version) {
     char path[1100], old[1100], when[64];
     if (named && *named) {
         snprintf(path, sizeof(path), "%s", named);
+        snprintf(s_repeat, sizeof(s_repeat), "%s.crash.replay", named);
     } else {
         /* PORT_FAST: a test as well */
         if (!host_options_keeps() || getenv("PORT_FAST") || !host_options_dir()[0]) return;
         snprintf(path, sizeof(path), "%sskullmonkeys.log", host_options_dir());
+        snprintf(s_repeat, sizeof(s_repeat), "%sskullmonkeys.crash.replay", host_options_dir());
         snprintf(old, sizeof(old), "%sskullmonkeys.old.log", host_options_dir());
         file_replace(path, old);    /* there is none the first time */
     }
