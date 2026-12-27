@@ -182,6 +182,9 @@ way, which bends the steam and tears wisps out of it. In part 2 there is rain in
 at the first thing in its way: the level's ground, or a sprite, for which its picture's box is taken as an ellipse. There it bursts
 into drops that fly on with the wind, and behind it is dry.
 
+Ynt Death Garden has haze between its three rows of plants (`HAZE` in `lake.c`): thicker at the back, rising very slowly, with
+light that comes in aslant from above.
+
 Sno has the clouds of Ynt Eggs at every height of its sky (`SKY` in `lake.c`), each strip before another of its layers, so
 that they pass between the houses. In part 4 the last strip takes the place of the snow that blew there. The faint squares round
 its houses are in their pictures; the mod clean-picture takes them away.

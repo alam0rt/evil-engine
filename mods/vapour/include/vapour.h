@@ -152,7 +152,8 @@ typedef struct VapourLake {
 } VapourLake;
 enum { ALSO_MIST = 1, ALSO_WATER, ALSO_POOL,     /* a pool: its mirror image is painted */
        ALSO_WOODS,                             /* no water: mist between the rows of trees, each strip before its layer */
-       ALSO_SKY };                              /* clouds as in Ynt Eggs at every height, each strip before its layer */
+       ALSO_SKY,                              /* clouds as in Ynt Eggs at every height, each strip before its layer */
+       ALSO_HAZE };                             /* damp air between rows of plants, the thicker the further back */
 enum { NO_STRIP = 255 };
 /* A wood: the lifts, which are a layer of its own, and rain, before two of its layers. 0 = none.
  * The layers they take the place of are in `hide` of its VapourLake. */

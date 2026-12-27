@@ -164,6 +164,29 @@ extern void AddPrim(void *ot, void *p);
     "}\n"
 static float bed(int n, int strip) { return (n + 0.5f + 0.34f * sinf(n * 2.4f + strip * 1.7f)) * 124; }
 
+/* Damp air in a jungle: it covers what stands behind it, all of it a little and more here than there, and rises very slowly.
+ * Light comes in from above, aslant. */
+#define HAZE(strip, dense) \
+    "#version 120\n" \
+    "uniform vec4 uLight;\n" \
+    "uniform sampler2D uFlow;\n" \
+    "const float STRIP = " strip ", DENSE = " dense ";\n" \
+    AIR_NOISE \
+    "void main() {\n" \
+    "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125)).xy;\n" \
+    "  vec3 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875)).rgb;\n" \
+    "  float t = uLight.w, y = gl_TexCoord[0].y, lit = 1.0 - smoothstep(-30.0, 260.0, y);\n" \
+    "  float x = gl_TexCoord[0].x + air.x * (7.0 + 4.0 * STRIP), size = 130.0 + 45.0 * STRIP;\n" \
+    "  vec2 p = vec2(x / size, (y + t * (3.0 + 2.0 * STRIP)) / (size * 0.55)) + STRIP * 7.3;\n" \
+    "  vec2 curl = vec2(cloud(p * 1.4 + vec2(0.0, t * 0.05)), cloud(p * 1.4 + vec2(5.2, -t * 0.04))) - 0.5;\n" \
+    "  float puff = 0.62 * cloud(p + 1.1 * curl) + 0.38 * cloud(p * 2.4 + 1.6 * curl + 3.1);\n" \
+    "  float across = gl_TexCoord[0].x + y * 0.62;\n" \
+    "  float rays = smoothstep(0.42, 0.85, 0.65 * cloud(vec2(across / 58.0, t * 0.05 + STRIP * 9.0)) + 0.35 * cloud(vec2(across / 19.0, t * 0.08))) * lit;\n" \
+    "  float thick = DENSE * (0.42 + 0.95 * smoothstep(0.22, 0.78, puff) + 0.35 * rays);\n" \
+    "  vec3 colour = shade + uLight.rgb * ((0.10 + 0.55 * puff) * (0.35 + 0.65 * lit) + 0.75 * rays * (0.5 + puff));\n" \
+    "  gl_FragColor = vec4(colour, 1.0) * thick;\n" \
+    "}\n"
+
 int lake_on = 1, lake_also, castle_fog;
 
 /* PORT_LAKE: 1 = clouds and steam in Ynt Eggs, 4 = the other levels, 16 = fog in the Castle, for tests; they are off there otherwise. */
@@ -284,7 +307,9 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
           { .fragment = STRIPS("2.0", "1.0") }, { .fragment = STRIPS("3.0", "1.0") } } };
     static LightProgram sky[LAKE_STRIPS] = {
         { .fragment = SKY("0.0", "0.80") }, { .fragment = SKY("1.0", "0.88") }, { .fragment = SKY("2.0", "0.92") }, { .fragment = SKY("3.0", "0.55") } };
-    int woods = lake->also == ALSO_WOODS || lake->also == ALSO_SKY, covers = woods || !lake->also;
+    static LightProgram haze[LAKE_STRIPS] = {
+        { .fragment = HAZE("0.0", "0.50") }, { .fragment = HAZE("1.0", "0.34") }, { .fragment = HAZE("2.0", "0.20") }, { .fragment = HAZE("3.0", "0.10") } };
+    int woods = lake->also >= ALSO_WOODS, covers = woods || !lake->also;
     static LightPacket packets[2][LAKE_STRIPS];
     static float still[4 * 4 * 4];
     static SurfaceTable air = { .bend = still, .w = 4, .h = 4 };
@@ -293,7 +318,7 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
     p->soft = 1;
     nears[strip] = side / 65536.0f;
     tops[strip] = -down;
-    p->shader = lake->also == ALSO_SKY ? &sky[strip] : covers ? &clouds[woods][strip] : &shaders[lake->thick][strip];
+    p->shader = lake->also == ALSO_HAZE ? &haze[strip] : lake->also == ALSO_SKY ? &sky[strip] : covers ? &clouds[woods][strip] : &shaders[lake->thick][strip];
     p->flow = covers ? breeze(lake, time, camX) : &air;
     p->covers = covers;
     p->cell = 1024.0f / p->flow->w;          /* so that .z goes over 1024 pixels */
