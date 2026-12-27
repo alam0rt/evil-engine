@@ -80,13 +80,33 @@ float water_height(float x, float y) {
     return s_now[(int)row_of(y)][(int)floorf(x / CELL) & (COLS - 1)];
 }
 
-/* Long waves that never stop: too slow and wide for the grid to have to carry them. */
-static float swell(float x, float z) {
-    float t = s_time;
-    /* The crests lie along the shore: they are short across, and long from left to right. */
-    return sinf(x * 0.031f + z * 0.110f - t * 0.052f) * 0.9f + sinf(x * 0.019f - z * 0.170f + t * 0.041f) * 0.7f +
-           sinf(x * 0.067f + z * 0.290f + t * 0.083f) * 0.45f + sinf(-x * 0.093f + z * 0.370f + t * 0.121f) * 0.35f +
-           sinf(x * 0.151f + z * 0.230f - t * 0.101f) * 0.25f;
+/* Long waves that never stop: too slow and wide for the grid to have to carry them. The crests lie along the shore: they are
+ * short across, and long from left to right. sin(a + b) = sin a cos b + cos a sin b, so what depends on the column and what
+ * depends on the row and the time are each worked out once, not both for all places. */
+enum { SWELLS = 5 };
+static const struct Swell { float x, z, t, high; } k_swells[SWELLS] = {
+    { 0.031f, 0.110f, -0.052f, 0.9f }, { 0.019f, -0.170f, 0.041f, 0.7f }, { 0.067f, 0.290f, 0.083f, 0.45f },
+    { -0.093f, 0.370f, 0.121f, 0.35f }, { 0.151f, 0.230f, -0.101f, 0.25f },
+};
+static struct { float s[SWELLS], c[SWELLS], upS[SWELLS], upC[SWELLS]; } s_swell[SHOWN_COLS];    /* and how much more 2 pixels on */
+
+static void swell_columns(void) {
+    float s[SWELLS], c[SWELLS];
+    int i, n;
+    for (n = 0; n < SWELLS; n++) {
+        s[n] = sinf(2 * k_swells[n].x);
+        c[n] = cosf(2 * k_swells[n].x) - 1;
+    }
+    for (i = 0; i < SHOWN_COLS; i++) {
+        float x = s_left + (i + 0.5f) * s_width / SHOWN_COLS;
+        for (n = 0; n < SWELLS; n++) {
+            float a = sinf(x * k_swells[n].x) * k_swells[n].high, b = cosf(x * k_swells[n].x) * k_swells[n].high;
+            s_swell[i].s[n] = a;
+            s_swell[i].c[n] = b;
+            s_swell[i].upS[n] = a * c[n] + b * s[n];
+            s_swell[i].upC[n] = b * c[n] - a * s[n];
+        }
+    }
 }
 
 static void waves(const Kind *k) {
@@ -113,23 +133,39 @@ static void waves(const Kind *k) {
 
 void water_sim_step(void) {
     const Kind *k = &k_kinds[s_kind];
+    static int asked;
     int i, j;
-    s_trace = getenv("PORT_TRACE_WATER") != NULL;
+    if (!asked) s_trace = getenv("PORT_TRACE_WATER") != NULL;
+    asked = 1;
     if (s_age >= 3) return;
     s_age++;
     s_time += k->pace;
     waves(k);
+    swell_columns();
     for (j = 0; j < ROWS; j++) {
         float near = (float)j / (ROWS - 1), z = j * DEPTH;
         const float *h = s_now[j], *up = s_now[j ? j - 1 : 0], *down = s_now[j < ROWS - 1 ? j + 1 : j];
+        float sinZ[SWELLS], cosZ[SWELLS], moreS[SWELLS], moreC[SWELLS];     /* of this row, and how much more the next has */
+        for (i = 0; i < SWELLS; i++) {
+            float at = z * k_swells[i].z + s_time * k_swells[i].t, next = at + DEPTH * k_swells[i].z;
+            sinZ[i] = sinf(at);
+            cosZ[i] = cosf(at);
+            moreS[i] = sinf(next) - sinZ[i];
+            moreC[i] = cosf(next) - cosZ[i];
+        }
         for (i = 0; i < SHOWN_COLS; i++) {
             float x = s_left + (i + 0.5f) * s_width / SHOWN_COLS, c = x / CELL;
-            int a = (int)floorf(c);
+            int a = (int)(c + 65536) - 65536;       /* floorf() is a call, too slow for each of them */
             float part = c - a, sx, sz, crest, *to = s_bend[j][i];
             int l = (a - 1) & (COLS - 1), m = a & (COLS - 1), r = (a + 1) & (COLS - 1), rr = (a + 2) & (COLS - 1);
-            float base = swell(x, z);
-            sx = ((h[r] - h[l]) * (1 - part) + (h[rr] - h[m]) * part) * 0.5f + (swell(x + 2, z) - base) * k->swell;
-            sz = ((down[m] - up[m]) * (1 - part) + (down[r] - up[r]) * part) * 0.5f + (swell(x, z + DEPTH) - base) * k->swell;
+            float along = 0, away = 0;
+            int n;
+            for (n = 0; n < SWELLS; n++) {
+                along += s_swell[i].upS[n] * cosZ[n] + s_swell[i].upC[n] * sinZ[n];
+                away += s_swell[i].s[n] * moreC[n] + s_swell[i].c[n] * moreS[n];
+            }
+            sx = ((h[r] - h[l]) * (1 - part) + (h[rr] - h[m]) * part) * 0.5f + along * k->swell;
+            sz = ((down[m] - up[m]) * (1 - part) + (down[r] - up[r]) * part) * 0.5f + away * k->swell;
             /* What is far from the shore is seen at a flatter angle, and moves more. */
             to[0] = sx * k->bend * 9.0f * (0.35f + 0.65f * near);
             to[1] = sz * k->bend * 2.2f * (0.25f + 0.75f * near);

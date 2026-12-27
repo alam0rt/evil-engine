@@ -83,7 +83,7 @@ int port_smooth_forced(void) {
 }
 
 static unsigned hash(const void *p) {
-    return ((unsigned)(uintptr_t)p * 2654435761u) >> 19;     /* 13 bits */
+    return ((unsigned)(uintptr_t)p * 2654435761u) >> 16;     /* as many bits as HASH_SIZE has */
 }
 
 static int find_packet(const void *at) {
@@ -417,6 +417,22 @@ int port_smooth_move(void *packet, float back, PacketMove *out) {
     out->y = place(&o->partY, out->y, o->stepY, o->layerY, back);
     if (packet == s_now->packets[o->first].at) log_layer(o, back, out);
     return 1;
+}
+
+int port_smooth_ground(float back, PacketMove *out) {
+    int i, j;
+    memset(out, 0, sizeof(*out));
+    for (i = 0; s_placed && i < s_layerCount; i++) {
+        if (s_layers[i].x.on || s_layers[i].y.on) continue;
+        for (j = 0; j < s_now->ownerCount; j++) {
+            const Owner *o = &s_now->owners[j];
+            if (o->drawable != s_layers[i].drawable || !o->known) continue;
+            out->x = port_smooth_ahead() ? o->onX * (back - 1) : o->dx * back;
+            out->y = port_smooth_ahead() ? o->onY * (back - 1) : o->dy * back;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static int move_of(void *packet, float back, PacketMove *out) {

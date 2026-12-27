@@ -16,6 +16,7 @@ typedef struct SurfaceTable {
     int      w, h;
     const float *bend;                  /* w * h times: to the right and down in pixels, light, how much (0 to 1) */
     int      changed;                   /* set it when bend has new contents        */
+    int      exact;                     /* 1 = it has large numbers, of which small parts count */
 } SurfaceTable;
 
 typedef struct SurfacePacket {
@@ -59,18 +60,32 @@ void SetOwn(OwnPacket *p, void (*draw)(const OwnPacket *p));
  * uFlow is an RGBA table with its middle in that of the picture, addressed by
  * gl_TexCoord[0].zw; offX and offY move it, in cells. It is drawn smaller and
  * enlarged where the window has more than two pixels for one of the game's.
+ * uNoise, if it asks for it: a table of random numbers, for clouds. The texel of a cell has those of the cell and of its
+ * neighbours to the right, below, and below to the right: one look for what is worked out in between. It begins at
+ * -NOISE_LEFT, -NOISE_TOP and repeats.
  * Keep the program for the lifetime of the renderer. */
+enum { NOISE_W = 1024, NOISE_H = 512, NOISE_LEFT = 256, NOISE_TOP = 64 };
 typedef struct LightProgram {
     const char *fragment;
-    unsigned program;
-    int tried;
+    unsigned program;                   /* the renderer's: 0 at first, and if it cannot be used */
+    int tried, places[8];
+    const char *name;                   /* for budget.h */
 } LightProgram;
+typedef struct SheetBox { int l, t, r, b; } SheetBox;
 typedef struct LightPacket {
     OwnPacket own;
     LightProgram *shader;
     SurfaceTable *flow;
     float cell, offX, offY;
     float x, y, time, r, g, b;
+    float pace;                         /* what `time` gains in a step, for the pictures between two; 0 = it waits */
+    float paceX;                        /* and `x`, where `level` does not say it */
+    const SurfaceTable *before;         /* `flow` one step ago, as large: between two steps it is on its way; or 0 */
+    int covers;                         /* 0 = light, which is added. 1 = it hides what is behind it, by its alpha, which its
+                                         * colour has been multiplied with */
+    int soft;                           /* 1 = one pixel for one of the game's is enough */
+    float level, down;                  /* it goes with the level to the sides and down, also between two steps: 1 = as fast */
+    SheetBox only;                      /* on screen: there is nothing outside of that, which saves time. All 0 = it can be everywhere */
 } LightPacket;
 void SetLightField(LightPacket *p);
 
@@ -85,17 +100,42 @@ typedef struct HazePacket {
     int l, t, r, b;                     /* only there */
     float cell, offX, offY;
     float x, y, time;
+    int seen;                           /* not 0: it reads the picture from this line on; and two pixels for one of
+                                         * the game's are enough, all of l, t, r, b is covered */
 } HazePacket;
 void SetHaze(HazePacket *p);
 
-/* Many small squares of one colour each, in whole game pixels. */
-typedef struct Dot { short x, y; unsigned char size, r, g, b; } Dot;
+/* Many small squares of one colour each. x, y on screen; dx, dy: how far it came in the last step, beside the level. */
+typedef struct Dot { float x, y, dx, dy; unsigned char size, r, g, b; } Dot;
 typedef struct DotPacket {
     OwnPacket own;
     const Dot *dots;
     int count;
+    float level;                        /* it goes with the level, 1 = as fast */
 } DotPacket;
 void SetDots(DotPacket *p);
+
+/* Drops that fly: thin lines that fade towards their end, and move on between two steps. x, y on screen, dx, dy in a step. */
+typedef struct Line { float x, y, dx, dy, a; } Line;
+typedef struct LinePacket {
+    OwnPacket own;
+    const Line *lines;
+    int count;
+    float r, g, b, wide, tail;          /* 0 to 1; as wide in game pixels, as long as it flies in so many steps */
+} LinePacket;
+void SetLines(LinePacket *p);
+
+/* Lamps that shine on the tiles and sprites drawn after this packet, until the next one or the end of the picture. They
+ * add to the tint of what they shine on, so black art stays black. Sprites are lit most at the edge towards a lamp,
+ * see-through parts (flames) all over. x, y on screen; dx, dy: how far it came in the last step, beside the level. */
+enum { LAMPS_MOST = 8 };
+typedef struct Lamp { float x, y, dx, dy, reach, r, g, b, strong, was; } Lamp;     /* `was`: as strong one step ago */
+typedef struct LampPacket {
+    OwnPacket own;
+    const Lamp *lamps;
+    int count;
+} LampPacket;
+void SetLamps(LampPacket *p);
 
 /* Water as a net of points in space, already where the eye sees them. What is below it
  * is seen through it. */

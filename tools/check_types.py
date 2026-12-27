@@ -102,6 +102,8 @@ def compare(all_):
         # A name made by a C++ compiler has the types in it, and some compilers do not give those of constructors.
         if name.startswith('_Z') or (first[5][1] in ('structure_type', 'class_type') and 'linkage_name' not in first[2]):
             continue
+        if 'declaration' in v and not number(first[2].get('decl_line')):     # the compiler's own, as memcpy: nobody wrote it
+            continue
         where = f'{entry[3][2].get("name", "?")}:{number(first[2].get("decl_line"))}'
         if tag == 'variable':
             says = [kind(all_, first)]

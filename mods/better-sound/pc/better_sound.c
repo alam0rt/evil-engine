@@ -15,12 +15,8 @@ static int s_height = SOUND_MIDDLE, s_dull, s_side;
 
 /* PORT_SOUND: 0 to 15, 1 = clear, 2 = place, 4 = headphones, 8 = rooms, for tests; they are off there otherwise. */
 static int wanted(int bit, int setting) {
-    static int forced = -2;
-    if (forced == -2) {
-        const char *env = getenv("PORT_SOUND");
-        forced = env ? atoi(env) : -1;
-    }
-    return !evil_classic() && (forced >= 0 ? (forced & bit) != 0 : !evil_test_plain() && setting);
+    static EvilForced forced = { "PORT_SOUND" };
+    return evil_wanted(&forced, bit, setting);
 }
 
 void better_sound_height(int y) { s_height = y; }
@@ -52,6 +48,7 @@ static int s_still = 99, s_inRoom;
 
 static void frame(void) {
     g_spuClear = wanted(1, s_clear);
+    g_spuOnce = wanted(2, s_place);
     s_inRoom = wanted(8, s_rooms) && ++s_still < 4;
 }
 static void event(const EvilEvent *e) {

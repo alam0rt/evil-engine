@@ -8,6 +8,7 @@
 
 #include "../pc/flow.c"
 #include "../pc/grains.c"
+int flakes_any(unsigned any, Flake *out) { return (void)any, (void)out, 0; }        /* no pictures of flakes here: all are dots */
 
 enum { WIDE = 94, HIGH = 76, CELL = 4, FLOOR = 60, CEILING = 24 };
 static int failed, ceiling;
@@ -112,7 +113,7 @@ static int aloft(void) {
     return n;
 }
 static void lifts(void) {
-    GrainAir a = { speed, blocked, 0, 0, WIDE * CELL, HIGH * CELL, 0, 0 };
+    GrainAir a = { .speed = speed, .blocked = blocked, .r = WIDE * CELL, .b = HIGH * CELL };
     FlowStep s = steady(0);
     int n, before, after, lay;
     room(0);

@@ -7,6 +7,7 @@ HEADERS = ['wide_view.h']
 DRAWN, DRAWNY = 'g_viewMargin', 'g_viewMarginY'
 M, MY, EDGE = 'g_playMargin', 'g_playMarginY', 'g_playEdge'
 PATCHES = [
+    ('world.cc', '    back[2] = c[2];\n', '    back[2] = c[2];\n    port_view_back(back);\n', 1),
     # The camera stays that much further from the ends of the level.
     ('world.cc', 'if (limitLeft && toX < 0) toX = 0;', f'if (limitLeft && toX < {EDGE}) toX = {EDGE};', 1),
     ('world.cc', 'if (toX > levelRight - SCREEN->w) toX = levelRight - SCREEN->w;\n        if (toX < 0) toX = 0;',

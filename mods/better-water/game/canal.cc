@@ -8,6 +8,7 @@
 #include "vehicle.hh"
 #include "pickup.hh"
 #include "enemy.hh"
+#include "drawings.hh"
 #include "screen.hh"
 #include "surface.h"
 #include "view.h"
@@ -219,11 +220,6 @@ static void Swim(GameState *g, Glide *finn) {
     finn->velY += (s32)((ay + fy * 0.10f) * 65536);
 }
 
-static u8 InList(World *w, Drawable *d) {
-    for (DrawNode *n = w->drawing; n; n = n->next) if (n->item == d) return 1;
-    return 0;
-}
-
 static u8 *of;
 extern "C" void canal_begin(void) { of = 0; }
 
@@ -244,7 +240,7 @@ extern "C" void canal_frame(void) {
     } else if (g->frame == last) return;            /* the level is paused */
     last = g->frame;
     if (!canal_there()) return;
-    if (!InList(g, &canal)) g->AddDrawing(&canal);
+    if (!IsDrawn(g, &canal)) g->AddDrawing(&canal);
     canal.drawX = -g->camX;
     canal.drawY = -g->camY;
     canal.visible = 1;

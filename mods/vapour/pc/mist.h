@@ -19,8 +19,12 @@ typedef struct Mist {
 } Mist;
 /* 0 = there is nothing here to compute: no wind, no grains, and nothing burns. */
 Mist *mist_flow(const VapourField *f);
+/* The same, with what the player has set: who asks first in a step has it computed. */
+Mist *mist_now(const VapourField *source);
 /* Its heat and soot, over the same cells, or 0; and where on the screen they are. */
 SurfaceTable *mist_fumes(int *l, int *t, int *r, int *b);
+/* Where on the screen there is fog that can be seen; 0 = nowhere. */
+int mist_foggy(SheetBox *out);
 float mist_heat(float x, float y);      /* at a place in the level */
 void mist_reset(void);
 /* The air at a place in the level, in pixels per step. 0 = it is not known there. */

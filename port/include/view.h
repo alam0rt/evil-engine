@@ -50,6 +50,7 @@ void port_gpu_note_source(void *packet, int x, int y);
 /* Room for a packet of this frame, when the game's own has run out. Never 0. */
 void *port_view_packet(unsigned bytes);
 int  port_view_forced(void);        /* PORT_VIEW=<width>, for tests; else 0    */
+int  port_view_exact(void);         /* PORT_EXACT=1: draw as the console, 256 lines and 5 bits for a colour */
 
 /* A tile layer was made: which map columns it has, the size it repeats at in
  * tiles, and how fast it moves with the camera (0x10000 = like the level) and by itself. */

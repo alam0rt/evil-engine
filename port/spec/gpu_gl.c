@@ -40,6 +40,7 @@
 #include "gpu_parts.h"
 #include "view.h"
 #include "port_hooks.h"
+#include "budget.h"
 #include "lag.h"
 #include <time.h>
 #include <math.h>
@@ -54,7 +55,12 @@
  * twice that; the game itself never uses the lower half. */
 #define VRAM_H 1024
 #define DISP_W VIEW_W
-#define DISP_H VIEW_H
+/* PORT_EXACT=1: as the console draws, for films and for comparing with it: all 256 lines that the PAL game
+ * has, and 5 bits for each colour. */
+static int s_exact;
+static GLuint s_shaded_prog;
+#define DISP_H (s_exact ? 256 : VIEW_H)
+static float shade(int v) { return s_exact ? (v >> 3) / 31.0f : v / 255.0f; }
 
 /* PSX GPU primitive command codes (the `code` byte of each primitive). */
 enum {
@@ -97,7 +103,7 @@ static unsigned s_cur_tpage;   /* current DR_TPAGE selection */
 static short    s_draw_off_x;  /* current DR_OFFSET draw origin (X) */
 static short    s_draw_off_y;  /* current DR_OFFSET draw origin (Y) */
 static int      s_area_w = DISP_W;  /* current DR_AREA clip size; wider than */
-static int      s_area_h = DISP_H;  /* the display => drawing into raw VRAM  */
+static int      s_area_h = VIEW_H;  /* the display => drawing into raw VRAM  */
 /* A picture between two steps of the game (port_gpu_draw_between): how much of the last step
  * is still to come, and where that puts the packet being drawn. */
 static int   s_between;
@@ -148,6 +154,7 @@ static int s_have_fbo;
 /* Blend-equation / constant-colour constants (GL 1.4 / ARB_imaging). */
 #define GL_FUNC_ADD_COMPAT                 0x8006
 #define GL_FUNC_REVERSE_SUBTRACT_COMPAT    0x800B
+#define GL_CONSTANT_COLOR_COMPAT           0x8001
 #define GL_CONSTANT_ALPHA_COMPAT           0x8003
 #define GL_ONE_MINUS_CONSTANT_ALPHA_COMPAT 0x8004
 
@@ -158,7 +165,7 @@ static void glBlendEquation_compat(GLenum eq) {
 }
 
 static GLuint s_clut_prog;          /* CLUT-expansion shader program */
-static GLuint s_tiles_prog;         /* the same for a batch of tiles, or 0 */
+static GLuint s_tiles_prog, s_tiles_lit;       /* the same for a batch of tiles, or 0; and where there are lamps */
 static int    s_have_shader;        /* 1 once the program links */
 static GLint s_u_bitdepth, s_u_pagebase, s_u_clutbase, s_u_vram, s_u_debugtransp, s_u_stpmode, s_u_smooth, s_u_first, s_u_last;
 #endif
@@ -450,6 +457,24 @@ static void last_picture_keep(void) {
  * primitive colour (0x80 = neutral). */
 struct quad_corners { u_char rgb[4][3]; float depth; };     /* TL, TR, BL, BR */
 
+/* Lamps (LampPacket): both programs take them, when they are next used. */
+static struct { float at[LAMPS_MOST * 4], colour[LAMPS_MOST * 3]; int count, number; } s_lamps;
+void gpu_lamps(const float *at, const float *colour, int count) {
+    if (!count && !s_lamps.count) return;
+    memcpy(s_lamps.at, at, count * 4 * sizeof *at);
+    memcpy(s_lamps.colour, colour, count * 3 * sizeof *colour);
+    s_lamps.count = count;
+    s_lamps.number++;
+}
+static void lamps_use(GLuint program, int *have) {
+    if (*have == s_lamps.number || !pglUniform4fv || !pglUniform3fv) return;
+    *have = s_lamps.number;
+    pglUniform1i(pglGetUniformLocation(program, "uLamps"), s_lamps.count);
+    if (!s_lamps.count) return;
+    pglUniform4fv(pglGetUniformLocation(program, "uLampAt"), s_lamps.count, s_lamps.at);
+    pglUniform3fv(pglGetUniformLocation(program, "uLampColour"), s_lamps.count, s_lamps.colour);
+}
+
 /* A shaded quad: as the console does it, in two triangles; or with a depth (see
  * port_hooks.h) as a grid fine enough that neither the picture nor the shading
  * bends along a diagonal. */
@@ -546,6 +571,7 @@ static void quad_tex_ex(short px[4], short py[4], int pu[4], int pv[4],
 
     if (s_have_shader) {
         pglUseProgram(s_clut_prog);
+        { static int have; lamps_use(s_clut_prog, &have); }
         pglUniform1i(s_u_vram, 0);
         pglUniform1i(s_u_bitdepth, bd);
         pglUniform2i(s_u_pagebase, bx, by);
@@ -567,6 +593,8 @@ static void quad_tex_ex(short px[4], short py[4], int pu[4], int pv[4],
      * then the STP texels with the tpage's blend rate. Without ABE everything
      * non-zero is opaque. */
     { int pass, npass = (abe && s_have_shader) ? 2 : 1;
+      /* A stretched picture: nearer to a pixel's corner, as measured against the emulator. */
+      float half = s_exact && (px[1] - px[0] != abs(pu[1] - pu[0]) || py[2] - py[1] != abs(pv[2] - pv[1])) ? 0.25f : 0;
       for (pass = 0; pass < npass; pass++) {
         if (s_have_shader) {
             pglUniform1i(s_u_stpmode, npass == 1 ? 0 : (pass == 0 ? 1 : 2));
@@ -588,7 +616,7 @@ static void quad_tex_ex(short px[4], short py[4], int pu[4], int pv[4],
           for (i = 0; i < 4; i++) {
             int k = order[i];
             glTexCoord2i(pu[k], pv[k]);
-            glVertex2f(px[k] + s_draw_off_x + s_point_x[i], py[k] + s_draw_off_y + s_point_y[i]);
+            glVertex2f(px[k] + s_draw_off_x + half + s_point_x[i], py[k] + s_draw_off_y + half + s_point_y[i]);
           } }
         glEnd();
       } }
@@ -615,7 +643,6 @@ static void quad_tex(short x0, short y0, short x1, short y1,
  * slanted quads. Only screen-sized rectangles extend into the wide view. */
 static void flat_polygon(int n, const short *x, const short *y, u_char r, u_char g, u_char b, int abe) {
     int i, mx = 0, my = 0;
-    float tint = abe && ((s_cur_tpage >> 5) & 3) == 3 ? 0.25f : 1.0f;
     if (n == 4 && x[0] == x[2] && x[1] == x[3] && y[0] == y[1] && y[2] == y[3] &&
         x[0] + s_draw_off_x <= 0 && x[3] + s_draw_off_x >= DISP_W) {
         mx = s_margin;
@@ -623,7 +650,7 @@ static void flat_polygon(int n, const short *x, const short *y, u_char r, u_char
     }
     if (s_have_shader) pglUseProgram(0);
     glDisable(GL_TEXTURE_2D);
-    glColor4f(r * tint / 255.0f, g * tint / 255.0f, b * tint / 255.0f, 1.0f);
+    glColor4f(shade(r), shade(g), shade(b), 1.0f);
     glBegin(GL_TRIANGLE_STRIP);
     for (i = 0; i < n; i++) {
         glVertex2f(x[i] + s_draw_off_x + (i & 1 ? mx : -mx) + s_point_x[i],
@@ -704,8 +731,7 @@ static void ot_log_prim(u_char *p, u_char code) {
 }
 
 /* PSX semi-transparency (ABE): pick the GL blend for the tpage's ABR rate.
- * 0: B/2+F/2  1: B+F  2: B-F  3: B+F/4. Rate 0 is approximated with constant
- * 50% alpha; rate 3 by pre-scaling the source in the tint. */
+ * 0: B/2+F/2  1: B+F  2: B-F  3: B+F/4. The half and the quarter are the constant colour's alpha and rgb. */
 void blend_for_abe(int abe, unsigned tpage) {
     if (!abe) {
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -726,7 +752,7 @@ void blend_for_abe(int abe, unsigned tpage) {
         glBlendEquation_compat(GL_FUNC_REVERSE_SUBTRACT_COMPAT);
         break;
     default:
-        glBlendFunc(GL_ONE, GL_ONE);   /* + F/4 approximated as additive */
+        glBlendFunc(GL_CONSTANT_COLOR_COMPAT, GL_ONE);
         glBlendEquation_compat(GL_FUNC_ADD_COMPAT);
         break;
     }
@@ -892,47 +918,51 @@ static void mesh_draw(const MeshPacket *p, int raw, int abe) {
 /* What has been drawn so far, upside down and bent (surface.h). */
 static GLuint surface_program(void);
 
+void texture_edges(void) {
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);         /* to the edge */
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+}
+void bind_scene(int x0, int y0, int x1, int y1) {
+    static GLuint scene;
+    static int w, h;
+    if (!scene) glGenTextures(1, &scene);
+    glBindTexture(GL_TEXTURE_2D, scene);
+    if (w != s_draw_w || h != s_draw_h) {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, w = s_draw_w, h = s_draw_h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+        texture_edges();
+    }
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > w) x1 = w;
+    if (y1 > h) y1 = h;
+    if (x0 >= x1 || y0 >= y1) return;
+    glReadBuffer(s_have_fbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, s_draw_x + x0, s_draw_y + y0, x1 - x0, y1 - y0);
+}
 void bind_field(SurfaceTable *t) {
     int fresh = !t->texture;
     if (fresh) glGenTextures(1, &t->texture);
     glBindTexture(GL_TEXTURE_2D, t->texture);
     if (fresh || t->changed) {
-        glTexImage2D(GL_TEXTURE_2D, 0, 0x881A, t->w, t->h, 0, GL_RGBA, GL_FLOAT, t->bend);  /* RGBA16F */
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+        glTexImage2D(GL_TEXTURE_2D, 0, t->exact ? 0x8814 : 0x881A, t->w, t->h, 0, GL_RGBA, GL_FLOAT, t->bend);  /* RGBA32F, RGBA16F */
+        texture_edges();
         t->changed = 0;
     }
 }
 
 static void surface_draw(SurfacePacket *p) {
-    static GLuint s_scene;
-    static int s_scene_w, s_scene_h;
     static GLuint prog;
     static int tried;
     SurfaceTable *t = p->table;
     float x0 = p->x, y0 = p->y, x1 = x0 + p->w, y1 = y0 + p->h;
-    int fresh = 0;
     if (!tried) {
         tried = 1;
         if (s_have_shader && pglUniform4f && pglActiveTexture) prog = surface_program();
     }
     if (!prog || !t || !t->bend || s_draw_w <= 0 || s_draw_h <= 0) return;
-    if (!s_scene) { glGenTextures(1, &s_scene); fresh = 1; }
-    glBindTexture(GL_TEXTURE_2D, s_scene);
-    if (fresh || s_scene_w != s_draw_w || s_scene_h != s_draw_h) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, s_draw_w, s_draw_h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);     /* to the edge */
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
-        s_scene_w = s_draw_w;
-        s_scene_h = s_draw_h;
-    }
-    glReadBuffer(s_have_fbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
-    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, s_draw_x, s_draw_y, s_draw_w, s_draw_h);
-
+    bind_scene(0, 0, s_draw_w, s_draw_h);
     pglActiveTexture(0x84C1);                               /* the second one */
     bind_field(t);
     pglActiveTexture(0x84C0);
@@ -955,36 +985,31 @@ static void surface_draw(SurfacePacket *p) {
     pglUseProgram(0);
 }
 
+float gpu_back(void) { return s_between ? s_back : 0.0f; }
 GpuPlace gpu_place(void) {
-    return (GpuPlace){ s_margin, s_margin_y, s_draw_x, s_draw_y, s_draw_w, s_draw_h, s_have_fbo ? s_fbo : 0, s_have_shader, s_have_fbo, s_move_x, s_move_y };
+    PacketMove m = { 0 };
+    float scale = (float)s_draw_h / SHOWN_H;
+    if (s_between && g_portHooks.ground_move && g_portHooks.ground_move(s_back, &m)) {
+        m.x = floorf(m.x * scale + 0.5f) / scale;       /* as place_between() */
+        m.y = floorf(m.y * scale + 0.5f) / scale;
+    }
+    return (GpuPlace){ s_margin, s_margin_y, s_draw_x, s_draw_y, s_draw_w, s_draw_h, s_have_fbo ? s_fbo : 0, s_have_shader, s_have_fbo, m.x, m.y };
 }
 
 static GLuint net_program(void);
 
 /* A net of water (surface.h). */
 static void net_draw(const NetPacket *p) {
-    static GLuint scene, map, prog;
-    static int sceneW, sceneH, number, tried;
+    static GLuint map, prog;
+    static int number, tried;
     const NetPoint *at = p->points;
     if (!tried) {
         tried = 1;
         if (s_have_shader && pglUniform4f && pglActiveTexture) prog = net_program();
-        glGenTextures(1, &scene);
         glGenTextures(1, &map);
     }
     if (!prog || p->count < 3 || !p->map || s_draw_w <= 0 || s_draw_h <= 0) return;
-    glBindTexture(GL_TEXTURE_2D, scene);
-    if (sceneW != s_draw_w || sceneH != s_draw_h) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, s_draw_w, s_draw_h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);     /* to the edge */
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
-        sceneW = s_draw_w;
-        sceneH = s_draw_h;
-    }
-    glReadBuffer(s_have_fbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
-    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, s_draw_x, s_draw_y, s_draw_w, s_draw_h);
+    bind_scene(0, 0, s_draw_w, s_draw_h);
     pglActiveTexture(0x84C1);
     glBindTexture(GL_TEXTURE_2D, map);
     if (number != p->mapNumber) {
@@ -992,10 +1017,7 @@ static void net_draw(const NetPacket *p) {
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, p->mapW, p->mapH, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE, p->map);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+        texture_edges();
     }
     pglActiveTexture(0x84C0);
     pglUseProgram(prog);
@@ -1125,7 +1147,8 @@ static void tiles_flush(void) {
     if (!s_tile_count) return;
     vram_upload();
     glBindTexture(GL_TEXTURE_2D, s_vram_tex);
-    pglUseProgram(s_tiles_prog);
+    pglUseProgram(s_lamps.count ? s_tiles_lit : s_tiles_prog);
+    if (s_lamps.count) { static int have; lamps_use(s_tiles_lit, &have); }
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glEnableClientState(GL_COLOR_ARRAY);
@@ -1175,7 +1198,8 @@ static void tile_add(const SPRT_16 *s, int raw, int abe) {
 /* A 16x16 tile that no part of the picture shows. */
 static int tile_hidden(const SPRT_16 *s) {
     int x = s->x0 + s_draw_off_x, y = s->y0 + s_draw_off_y;
-    if (s_repeat.state == REPEATING) return 0;
+    /* A mirrored picture ends where its image begins: a tile after that was never to be seen. */
+    if (s_repeat.state == REPEATING) return (s_repeat.mirror & REPEAT_MIRROR_X) && s_repeat.size == 1.0f && s->x0 >= s_repeat.stepX;
     return x + s_move_x + 16 <= -s_margin || x + s_move_x >= DISP_W + s_margin ||
            y + s_move_y + 16 <= -s_margin_y || y + s_move_y >= DISP_H + s_margin_y;
 }
@@ -1329,18 +1353,19 @@ static u_int render_prim(u_char *p) {
     }
     case GP_POLY_G3: {
         POLY_G3 *q = (POLY_G3 *)p;
+        float half = s_exact ? 0.5f : 0;        /* the console asks at a pixel's corner, not in its middle */
         blend_for_abe(abe, s_cur_tpage);
         if (s_have_shader) {
-            pglUseProgram(0);
+            pglUseProgram(s_shaded_prog);
         }
         glDisable(GL_TEXTURE_2D);
         glBegin(GL_TRIANGLES);
         glColor4f(q->r0 / 255.0f, q->g0 / 255.0f, q->b0 / 255.0f, 1.0f);
-        glVertex2f(q->x0 + s_draw_off_x + s_point_x[0], q->y0 + s_draw_off_y + s_point_y[0]);
+        glVertex2f(q->x0 + s_draw_off_x + half + s_point_x[0], q->y0 + s_draw_off_y + half + s_point_y[0]);
         glColor4f(q->r1 / 255.0f, q->g1 / 255.0f, q->b1 / 255.0f, 1.0f);
-        glVertex2f(q->x1 + s_draw_off_x + s_point_x[1], q->y1 + s_draw_off_y + s_point_y[1]);
+        glVertex2f(q->x1 + s_draw_off_x + half + s_point_x[1], q->y1 + s_draw_off_y + half + s_point_y[1]);
         glColor4f(q->r2 / 255.0f, q->g2 / 255.0f, q->b2 / 255.0f, 1.0f);
-        glVertex2f(q->x2 + s_draw_off_x + s_point_x[2], q->y2 + s_draw_off_y + s_point_y[2]);
+        glVertex2f(q->x2 + s_draw_off_x + half + s_point_x[2], q->y2 + s_draw_off_y + half + s_point_y[2]);
         glEnd();
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glBlendEquation_compat(GL_FUNC_ADD_COMPAT);
@@ -1358,20 +1383,21 @@ static u_int render_prim(u_char *p) {
     }
     case GP_POLY_G4: {
         POLY_G4 *q = (POLY_G4 *)p;
+        float half = s_exact ? 0.5f : 0;
         blend_for_abe(abe, s_cur_tpage);
         if (s_have_shader) {
-            pglUseProgram(0);
+            pglUseProgram(s_shaded_prog);
         }
         glDisable(GL_TEXTURE_2D);
         glBegin(GL_TRIANGLE_STRIP);
         glColor4f(q->r0 / 255.0f, q->g0 / 255.0f, q->b0 / 255.0f, 1.0f);
-        glVertex2f(q->x0 + s_draw_off_x + s_point_x[0], q->y0 + s_draw_off_y + s_point_y[0]);
+        glVertex2f(q->x0 + s_draw_off_x + half + s_point_x[0], q->y0 + s_draw_off_y + half + s_point_y[0]);
         glColor4f(q->r1 / 255.0f, q->g1 / 255.0f, q->b1 / 255.0f, 1.0f);
-        glVertex2f(q->x1 + s_draw_off_x + s_point_x[1], q->y1 + s_draw_off_y + s_point_y[1]);
+        glVertex2f(q->x1 + s_draw_off_x + half + s_point_x[1], q->y1 + s_draw_off_y + half + s_point_y[1]);
         glColor4f(q->r2 / 255.0f, q->g2 / 255.0f, q->b2 / 255.0f, 1.0f);
-        glVertex2f(q->x2 + s_draw_off_x + s_point_x[2], q->y2 + s_draw_off_y + s_point_y[2]);
+        glVertex2f(q->x2 + s_draw_off_x + half + s_point_x[2], q->y2 + s_draw_off_y + half + s_point_y[2]);
         glColor4f(q->r3 / 255.0f, q->g3 / 255.0f, q->b3 / 255.0f, 1.0f);
-        glVertex2f(q->x3 + s_draw_off_x + s_point_x[3], q->y3 + s_draw_off_y + s_point_y[3]);
+        glVertex2f(q->x3 + s_draw_off_x + half + s_point_x[3], q->y3 + s_draw_off_y + half + s_point_y[3]);
         glEnd();
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glBlendEquation_compat(GL_FUNC_ADD_COMPAT);
@@ -1426,13 +1452,25 @@ static u_int render_prim(u_char *p) {
         mesh_draw((MeshPacket *)p, rawcode & 1, (rawcode & 2) != 0);
         break;
     case GP_OWN:
-        ((OwnPacket *)p)->draw((OwnPacket *)p);
+        {
+            const char *was = port_budget_draws("own");
+            ((OwnPacket *)p)->draw((OwnPacket *)p);
+            port_budget_draws(was);
+        }
         break;
     case GP_NET:
-        net_draw((NetPacket *)p);
+        {
+            const char *was = port_budget_draws("water net");
+            net_draw((NetPacket *)p);
+            port_budget_draws(was);
+        }
         break;
     case GP_SURFACE:
-        surface_draw((SurfacePacket *)p);
+        {
+            const char *was = port_budget_draws("water");
+            surface_draw((SurfacePacket *)p);
+            port_budget_draws(was);
+        }
         break;
     case GP_REPEAT: {
         s_repeat.stepX = ((short *)p)[2];
@@ -1454,6 +1492,7 @@ static u_int render_prim(u_char *p) {
 
 void DrawOTag(u_int *ot) {
 #if GPU_USE_GL
+    BUDGET(BUDGET_DRAW);
     u_int p;
     int guard = 0;
     if (!ot) {
@@ -1668,7 +1707,7 @@ DRAWENV *PutDrawEnv(DRAWENV *env) {
             port_log("gpu: backdrop -> #%02x%02x%02x", env->r0, env->g0, env->b0);
             last = rgb;
         }
-        glClearColor(env->r0 / 255.0f, env->g0 / 255.0f, env->b0 / 255.0f, 1.0f);
+        glClearColor(shade(env->r0), shade(env->g0), shade(env->b0), 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
     }
 #endif
@@ -1710,7 +1749,9 @@ static const char *k_vs_src =
     "#version 130\n"
     "out vec2 vTexel;\n"
     "out vec4 vTint;\n"
+    "out vec2 vAt;\n"
     "void main(){\n"
+    "  vAt = (gl_ModelViewMatrix * gl_Vertex).xy;\n"
     "  gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;\n"
     "  vTexel = gl_MultiTexCoord0.xy;\n"
     "  vTint = gl_Color;\n"
@@ -1718,6 +1759,10 @@ static const char *k_vs_src =
 #define FS_BODY \
     "in vec2 vTexel;\n" \
     "in vec4 vTint;\n" \
+    "in vec2 vAt;\n" \
+    "uniform int uLamps;\n" \
+    "uniform vec4 uLampAt[8];\n"           /* LAMPS_MOST */ \
+    "uniform vec3 uLampColour[8];\n" \
     "out vec4 oColor;\n" \
     "int vramAt(int x,int y){ return int(texelFetch(uVram, ivec2(x,y), 0).r); }\n" \
     /* The nudge: a point just on the edge of a texel must not depend on rounding, which
@@ -1738,6 +1783,27 @@ static const char *k_vs_src =
     "vec3 rgbOf(int color){\n" \
     "  return vec3(float(color & 0x1F), float((color >> 5) & 0x1F), float((color >> 10) & 0x1F)) / 31.0;\n" \
     "}\n" \
+    /* A sprite is lit at the edge towards the lamp: where nothing is a few pixels on that way. */ \
+    "vec3 lamps(vec2 per){\n" \
+    "  vec3 sum = vec3(0.0);\n" \
+    "  for (int i = 0; i < uLamps; i++) {\n" \
+    "    if ((uNear >> i & 1) == 0) continue;\n" \
+    "    vec2 to = uLampAt[i].xy - vAt;\n" \
+    "    float far = length(to), near = max(1.0 - far / uLampAt[i].z, 0.0);\n" \
+    "    if (near <= 0.0) continue;\n" \
+    "    near *= near * (uStpMode == 2 ? 0.62 : 1.0);\n" \
+    "    if (per != vec2(0.0)) {\n" \
+    "      float open = 0.0;\n" \
+    "      for (int k = 1; k <= 3; k++) {\n" \
+    "        vec2 at = vTexel + to / max(far, 1.0) * per * float(k) * 1.5;\n" \
+    "        if (any(lessThan(at, vec2(uFirst))) || any(greaterThanEqual(at, vec2(uLast))) || colorAt(at) == 0) { open = 1.25 - 0.25 * float(k); break; }\n" \
+    "      }\n" \
+    "      near *= 0.20 + 2.3 * open;\n" \
+    "    }\n" \
+    "    sum += uLampColour[i] * near;\n" \
+    "  }\n" \
+    "  return sum;\n" \
+    "}\n" \
     "void main(){\n" \
     SMOOTH_BODY \
     "  int color = colorAt(vTexel);\n" \
@@ -1746,7 +1812,13 @@ static const char *k_vs_src =
     "  if (uStpMode == 1 && stp != 0) discard;\n"   /* opaque pass: skip STP texels */ \
     "  if (uStpMode == 2 && stp == 0) discard;\n"   /* blend pass: only STP texels */ \
     "  if (uFaint != 0 && (color & 0x7BDE) == 0) discard;\n"   /* no channel above 1 */ \
-    "  oColor = vec4(rgbOf(color) * vTint.rgb, 1.0);\n" \
+    "  vec3 own = rgbOf(color), tint = vTint.rgb;\n" \
+    /* What is nearly black is meant to be: light would only show the tiles it is made of. */ \
+    "  float takes = uLamps != 0 && uNear != 0 ? smoothstep(0.06, 0.22, max(own.r, max(own.g, own.b))) : 0.0;\n" \
+    "  vec2 per = uSprite == 0 || uStpMode == 2 ? vec2(0.0) : vec2(dFdx(vTexel.x) / dFdx(vAt.x), dFdy(vTexel.y) / dFdy(vAt.y));\n"     /* must not be in the branch */ \
+    "  if (takes > 0.0) tint += lamps(per) * takes;\n" \
+    "  oColor = vec4(own * tint, 1.0);\n" \
+    "  if (uExact != 0) oColor.rgb = floor(min(floor(floor(own * 31.0 + 0.5) * floor(tint * 128.0 + 0.5) / 16.0), 255.0) / 8.0) / 31.0;\n" \
     "}\n"
 /* The mean of what one pixel of the output covers: no crawling where the picture
  * is squeezed, and clean edges between texels where it is stretched. */
@@ -1773,18 +1845,30 @@ static const char *k_tiles_vs_src =
     "out vec4 vTint;\n"
     "flat out ivec4 vWhere;\n"
     "flat out ivec3 vModes;\n"
+    "#if LAMPS\n"
+    "flat out int vNear;\n"             /* the lamps that shine as far as this tile, a bit for each */
+    "uniform int uLamps;\n"
+    "uniform vec4 uLampAt[8];\n"
+    "#endif\n"
+    "out vec2 vAt;\n"
     "void main(){\n"
+    "  vAt = (gl_ModelViewMatrix * gl_Vertex).xy;\n"
     "  int tpage = int(gl_MultiTexCoord0.z), clut = int(gl_MultiTexCoord0.w);\n"
     "  gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;\n"
     "  vTexel = gl_MultiTexCoord0.xy;\n"
     "  vTint = gl_Color;\n"
     "  vWhere = ivec4((tpage & 15) << 6, ((tpage >> 4) & 1) << 8 | ((tpage >> 11) & 1) << 9, (clut & 63) << 4, (clut >> 6) & 1023);\n"
     "  vModes = ivec3((tpage >> 7) & 3, (tpage >> 12) & 3, (tpage >> 14) & 1);\n"
+    "#if LAMPS\n"
+    "  float across = 24.0 * max(1.0, length(gl_ModelViewMatrix[0].xy));\n"       /* from one corner to the other, and a little */
+    "  vNear = 0;\n"
+    "  for (int i = 0; i < uLamps; i++) if (distance(vAt, uLampAt[i].xy) < uLampAt[i].z + across) vNear |= 1 << i;\n"
+    "#endif\n"
     "}\n";
 #define FS_HEAD \
     "#version 130\n" \
     "uniform usampler2D uVram;\n" \
-    "uniform int   uDebugTransp;\n"
+    "uniform int   uDebugTransp, uExact;\n"
 static const char *k_fs_src =
     FS_HEAD
     "uniform int   uBitDepth;\n"
@@ -1793,13 +1877,21 @@ static const char *k_fs_src =
     "uniform int   uStpMode;\n"   /* 0=all, 1=only STP==0, 2=only STP==1 */
     "uniform int   uSmooth;\n"
     "const int uFaint = 0;\n"
+    "const int uSprite = 1, uNear = -1;\n"
     "uniform ivec2 uFirst, uLast;\n"     /* smooth: the part of the page that is this picture */
     FS_BODY;
 static const char *k_tiles_fs_src =
     FS_HEAD
     "flat in ivec4 vWhere;\n"
     "flat in ivec3 vModes;\n"
+    "#if LAMPS\n"
+    "flat in int vNear;\n"
+    "#define uNear vNear\n"
+    "#else\n"
+    "#define uNear 0\n"
+    "#endif\n"
     "const int uSmooth = 0;\n"
+    "const int uSprite = 0;\n"
     "#define uFaint vModes.z\n"
     "const ivec2 uFirst = ivec2(0), uLast = ivec2(0);\n"
     "#define uBitDepth vModes.x\n"
@@ -1852,8 +1944,8 @@ static const char k_surface_vs[] =
     "#version 120\n"
     "void main() { gl_TexCoord[0] = gl_MultiTexCoord0; gl_Position = ftransform(); }\n";
 
-GLuint field_program(const char *fragment) {
-    GLuint vs = compile_shader(GL_VERTEX_SHADER, k_surface_vs), fs = compile_shader(GL_FRAGMENT_SHADER, fragment), prog;
+static GLuint program_of(const char *vertex, const char *fragment) {
+    GLuint vs = compile_shader(GL_VERTEX_SHADER, vertex), fs = compile_shader(GL_FRAGMENT_SHADER, fragment), prog;
     GLint ok = 0;
     if (!vs || !fs) {
         if (vs) pglDeleteShader(vs);
@@ -1871,6 +1963,7 @@ GLuint field_program(const char *fragment) {
     return ok ? prog : 0;
 }
 
+GLuint field_program(const char *fragment) { return program_of(k_surface_vs, fragment); }
 static GLuint surface_program(void) { return field_program(k_surface_fs); }
 
 /* Light on a net: what it shows of the walls below, how the slopes catch the light, foam. */
@@ -1923,33 +2016,55 @@ static GLuint net_program(void) {
     return ok ? prog : 0;
 }
 
+/* Most levels have no lamps, and their tiles do not carry what is for them. */
+static GLuint tiles_shader(GLenum type, const char *src, int lamps) {
+    char text[8192];
+    snprintf(text, sizeof text, "#version 130\n#define LAMPS %d\n%s", lamps, strchr(src, '\n') + 1);
+    return compile_shader(type, text);
+}
+static GLuint tiles_program(int lamps) {
+    GLuint vs = tiles_shader(GL_VERTEX_SHADER, k_tiles_vs_src, lamps), fs = tiles_shader(GL_FRAGMENT_SHADER, k_tiles_fs_src, lamps), program;
+    GLint ok = 0;
+    if (!vs || !fs) return 0;
+    program = pglCreateProgram();
+    pglAttachShader(program, vs);
+    pglAttachShader(program, fs);
+    pglLinkProgram(program);
+    pglGetProgramiv(program, GL_LINK_STATUS, &ok);
+    if (!ok) return 0;
+    pglUseProgram(program);
+    pglUniform1i(pglGetUniformLocation(program, "uVram"), 0);
+    pglUniform1i(pglGetUniformLocation(program, "uDebugTransp"), getenv("PORT_SHOW_TRANSP") != NULL);
+    pglUniform1i(pglGetUniformLocation(program, "uExact"), s_exact);
+    pglUseProgram(0);
+    return program;
+}
+
+/* The console cuts a shaded colour to 5 bits before it adds it to the picture. */
+static const char k_shaded_fs[] =
+    "#version 120\n"
+    "void main() { gl_FragColor = vec4(floor(floor(gl_Color.rgb * 255.0 + 0.01) / 8.0) / 31.0, 1.0); }\n";
+static const char k_shaded_vs[] =
+    "#version 120\n"
+    "void main() { gl_FrontColor = gl_Color; gl_Position = ftransform(); }\n";
+
 /* Build the CLUT shader. Returns 1 on success;
  * on failure the backend falls back to the (garbled) direct-sample path. */
 static int gpu_init_shader(void) {
     GLuint vs, fs;
     GLint ok = 0;
+    s_exact = port_view_exact();
+    if (s_exact) s_shaded_prog = program_of(k_shaded_vs, k_shaded_fs);
 
     if (pglBlendColor) {
-        pglBlendColor(0.f, 0.f, 0.f, 0.5f);   /* ABE rate 0: B/2 + F/2 */
+        pglBlendColor(0.25f, 0.25f, 0.25f, 0.5f);     /* see blend_for_abe */
     }
 
-    vs = compile_shader(GL_VERTEX_SHADER, k_tiles_vs_src);
-    fs = compile_shader(GL_FRAGMENT_SHADER, k_tiles_fs_src);
-    if (vs && fs) {
-        s_tiles_prog = pglCreateProgram();
-        pglAttachShader(s_tiles_prog, vs);
-        pglAttachShader(s_tiles_prog, fs);
-        pglLinkProgram(s_tiles_prog);
-        pglGetProgramiv(s_tiles_prog, GL_LINK_STATUS, &ok);
-        if (ok) {
-            pglUseProgram(s_tiles_prog);
-            pglUniform1i(pglGetUniformLocation(s_tiles_prog, "uVram"), 0);
-            pglUniform1i(pglGetUniformLocation(s_tiles_prog, "uDebugTransp"), getenv("PORT_SHOW_TRANSP") != NULL);
-            pglUseProgram(0);
-        } else {
-            port_log("gpu: tiles are drawn one by one");
-            s_tiles_prog = 0;
-        }
+    s_tiles_prog = tiles_program(0);
+    s_tiles_lit = tiles_program(1);
+    if (!s_tiles_prog || !s_tiles_lit) {
+        port_log("gpu: tiles are drawn one by one");
+        s_tiles_prog = 0;
     }
 
     vs = compile_shader(GL_VERTEX_SHADER, k_vs_src);
@@ -1977,6 +2092,9 @@ static int gpu_init_shader(void) {
     s_u_smooth      = pglGetUniformLocation(s_clut_prog, "uSmooth");
     s_u_first       = pglGetUniformLocation(s_clut_prog, "uFirst");
     s_u_last        = pglGetUniformLocation(s_clut_prog, "uLast");
+    pglUseProgram(s_clut_prog);
+    pglUniform1i(pglGetUniformLocation(s_clut_prog, "uExact"), s_exact);
+    pglUseProgram(0);
     port_log("gpu: CLUT-expansion shader ready");
     return 1;
 }
@@ -2069,7 +2187,9 @@ static void show_offscreen(void) {
 void port_gpu_begin_frame(void) {
 #if GPU_USE_GL
     int w = 0, h = 0;
+    BUDGET(BUDGET_DRAW);
     if (!s_window) return;
+    port_budget_gpu(1);
     SDL_GL_GetDrawableSize(s_window, &w, &h);
     if (w <= 0 || h <= 0) return;
     /* 4:3 without a margin, like the TV; the rest of the window stays black. */
@@ -2297,8 +2417,14 @@ static void save_screenshot(void) {
 
 void port_gpu_present(void) {
 #if GPU_USE_GL
-    show_offscreen();
-    if (g_portHooks.draw_over) g_portHooks.draw_over();
+    {
+        BUDGET(BUDGET_SHOW);
+        port_budget_draws("show");
+        show_offscreen();
+        if (g_portHooks.draw_over) g_portHooks.draw_over();
+        port_budget_gpu(0);
+    }
+    port_budget_picture();
     /* Optional VRAM dump: PORT_VRAM_DUMP=path.ppm writes the full 1024x512 VRAM
      * (BGR555 -> RGB, mask bit ignored) once, so textures/CLUTs can be inspected. */
     {

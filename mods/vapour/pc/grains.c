@@ -2,12 +2,13 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "flakes.h"
 #include "grains.h"
 
 const GrainKind grain_kinds[GRAIN_KINDS] = {
     { "NONE", 0, 0, 0, 1, 0, 0, 0, { { 0 } } },
     /* name     weight   drag    lift  slope lie large life */
-    { "SNOW",   0.030f,  0.080f, 1.5f, 3,    55, 25,   0,   { { 238, 242, 248 }, { 210, 220, 234 }, { 178, 192, 214 }, { 142, 158, 188 } } },
+    { "SNOW",   0.060f,  0.160f, 1.5f, 3,    55, 25,   0,   { { 238, 242, 248 }, { 210, 220, 234 }, { 178, 192, 214 }, { 142, 158, 188 } } },
     { "DUST",   0.022f,  0.110f, 1.0f, 5,    45, 15,   0,   { { 206, 180, 138 }, { 174, 150, 112 }, { 142, 121, 90 }, { 112, 96, 74 } } },
     { "EMBERS", -0.012f, 0.060f, 0.9f, 2,    10, 10,   260, { { 236, 150, 44 }, { 204, 88, 24 }, { 142, 42, 16 }, { 66, 34, 28 } } },
 };
@@ -25,6 +26,7 @@ static unsigned taken[AREA][AREA / 32];
 
 typedef struct Grain {
     float x, y, dx, dy;
+    unsigned any;
     short age;
     unsigned char lies, look;
 } Grain;
@@ -105,6 +107,7 @@ static void begin(Grain *g, int l, int t, int r, int b, int how) {
     int n;
     rise(g);
     g->age = kind->life ? (short)(any() % (kind->life / 2)) : 0;
+    g->any = any();
     g->look = (unsigned char)((any() & 3) | (any() % 100 < (unsigned)kind->large ? 4 : 0));
     g->dx = air->windX;
     g->dy = air->windY + kind->weight / kind->drag;
@@ -133,6 +136,10 @@ static void fly(Grain *g) {
     g->dy += (ay - g->dy) * kind->drag + (part() - 0.5f) * 0.08f + kind->weight;
     g->dx = MORE(-12, LESS(12, g->dx));
     g->dy = MORE(-12, LESS(12, g->dy));
+    if (air->turned && air->turned(&g->x, &g->y, &g->dx, &g->dy) && full(WHOLE(g->x), WHOLE(g->y))) {
+        g->x = air->l - 1;
+        return;
+    }
     n = (int)MORE(SIZE(g->dx), SIZE(g->dy)) + 1;
     x = WHOLE(g->x);
     y = WHOLE(g->y);
@@ -245,19 +252,29 @@ void grains_step(const GrainAir *now, int which, int count) {
     }
 }
 
-int grains_dots(Dot *out, int l, int t, const unsigned char *lit) {
-    int i, c;
-    for (i = 0; i < have; i++) {
+int grains_dots(Dot *out, int most, int l, int t, const unsigned char *lit, int flakes) {
+    int i, c, k, n = 0;
+    for (i = 0; i < have && n < most; i++) {
         const Grain *g = &grains[i];
         const unsigned char *rgb = kind->colours[kind->life ? g->age * 4 / (kind->life + 1) : g->look & 3];
         int big = g->look >> 2, shade[3];
+        Flake f;
+        if (flakes && flakes_any(g->any, &f)) {
+            if (g->lies) f.count = 1;           /* in a heap they are all alike */
+            for (k = 0; k < f.count && n < most; k++) {
+                const FlakeDot *d = &f.dots[k];
+                if (g->lies) out[n++] = (Dot){ (float)(WHOLE(g->x) - l), (float)(WHOLE(g->y) - t), 0, 0, 1, d->r, d->g, d->b };
+                else out[n++] = (Dot){ g->x - l + d->x, g->y - t + d->y, g->dx, g->dy, 1, d->r, d->g, d->b };
+            }
+            continue;
+        }
         for (c = 0; c < 3; c++) {
             /* What burns has light of its own; and in the dark they are still to be seen. */
             shade[c] = kind->life ? rgb[c] : rgb[c] * (lit[c] < 72 ? 72 : lit[c]) >> 7;
             if (shade[c] > 255) shade[c] = 255;
         }
-        out[i] = (Dot){ (short)(WHOLE(g->x) - l), (short)(WHOLE(g->y) - t - big), (unsigned char)(1 + big),
+        out[n++] = (Dot){ (float)(WHOLE(g->x) - l), (float)(WHOLE(g->y) - t - big), g->lies ? 0 : g->dx, g->lies ? 0 : g->dy, (unsigned char)(1 + big),
                         (unsigned char)shade[0], (unsigned char)shade[1], (unsigned char)shade[2] };
     }
-    return have;
+    return n;
 }

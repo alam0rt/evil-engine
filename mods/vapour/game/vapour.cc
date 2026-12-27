@@ -3,6 +3,7 @@
 #include "events.h"
 #include "hud.hh"
 #include "hud_groups.hh"
+#include "asset_names.hh"
 #include "vapour.h"
 
 /* Only remember the last placement. Never follow a saved entity pointer. */
@@ -22,7 +23,7 @@ static const VapourPlace *place;
 static void *hidden[MAX_HIDDEN];
 static int hiddenCount;
 int vapour_collect;
-static int enabled;
+static int enabled, rains, lamps, lampsLevel;
 static int groundLayer, groundDrawn;
 static Drawable *ground;                /* the level's own layer, the last one behind Klaymen */
 static Puff events[MAX_EVENTS];         /* in the level, until the next step        */
@@ -30,6 +31,8 @@ static int eventCount;
 
 /* The memory of the last stage's layers and sprites is used again for others. */
 extern "C" void vapour_stage(int level, int stage) {
+    lake_stage(level, stage);
+    lampsLevel = level;
     hiddenCount = 0;
     enabled = 0;
     now = 0;
@@ -38,7 +41,7 @@ extern "C" void vapour_stage(int level, int stage) {
     place = 0;
     for (int i = 0; i < vapour_placeCount; i++)
         if ((!vapour_places[i].level || vapour_places[i].level == level) && (!vapour_places[i].stage || vapour_places[i].stage == stage)) place = &vapour_places[i];
-    if (!place || place->fires) {
+    if (!place || place->fires || place->fog) {
         const VapourPlace *other = vapour_elsewhere(level, stage);
         if (other) place = other;
     }
@@ -46,6 +49,7 @@ extern "C" void vapour_stage(int level, int stage) {
 
 extern "C" void vapour_layer(int number, void *grid, int among) {
     Drawable *d = (Drawable *)grid;
+    lake_layer(number, grid);
     if (among && d->z < BEFORE_KLAYMEN && (!ground || d->z >= ground->z)) {
         ground = d;
         groundLayer = number;
@@ -75,6 +79,7 @@ extern "C" void vapour_look(VapourGround *out) {
 extern "C" int vapour_height(int kind, int x) { return g_pGameState->SlopeHeight(kind, x); }
 
 extern "C" int vapour_hides(void *grid) {
+    if (lake_hides(grid)) return 1;
     if (enabled)
         for (int i = 0; i < hiddenCount; i++) if (hidden[i] == grid) return 1;
     return 0;
@@ -105,16 +110,28 @@ extern "C" void evil_vapour_event(const EvilEvent *e) {
     p->burst = burst;
 }
 
+extern "C" const VapourField *vapour_air() { return enabled && now && place->among ? &fog : 0; }
+
 extern "C" void vapour_begin(void *world) {
     GameState *g = g_pGameState;
-    enabled = place && g && g == world && !g->demo && g->level.tileHeader && (place->fires ? vapour_fire_wanted() : vapour_wanted());
-    vapour_collect = enabled && !g->paused;
+    enabled = place && g && g == world && !evil_demo_plain(g->demo) && g->level.tileHeader;
+    if (enabled) {
+        fog.burning = place->fires && vapour_fire_wanted();
+        fog.foggy = place->fog && vapour_fog_wanted(place->level);
+        enabled = fog.burning || fog.foggy || (place->flakes ? vapour_also_wanted() : !place->fires && !place->fog && vapour_wanted());
+        if (!g->paused) fog.liftCount = place->among ? lake_lifts(fog.lifts) : 0;
+        enabled |= fog.liftCount > 0;
+    }
+    rains = g && g == world && !g->paused && lake_rains();
+    if (rains) lake_dry();
+    lamps = g && g == world && g->level.tileHeader && lamps_begin(lampsLevel, g->frame, g->paused);
+    vapour_collect = (enabled || rains || lamps) && !(g && g->paused);
     if (!enabled) {
         eventCount = 0;
         now = 0;
         return;
     }
-    if (!vapour_collect) return;
+    if (g->paused) return;
     if (vapour_test_counters() && (g->frame & 31) == 0)
         for (int i = HUD_CLAY; i <= HUD_WILLIES; i++) g->hud->Send(EV_COUNTER, i, 0);
     last = now;
@@ -124,9 +141,10 @@ extern "C" void vapour_begin(void *world) {
     fog.time = g->frame;
     fog.x = g->camX;
     fog.y = g->camY;
-    fog.r = place->r;
-    fog.g = place->g;
-    fog.b = place->b;
+    int lit = !place->fog || fog.foggy;
+    fog.r = lit ? place->r : 0;
+    fog.g = lit ? place->g : 0;
+    fog.b = lit ? place->b : 0;
     fog.place = place;
     fog.lit[0] = g->tint[0];
     fog.lit[1] = g->tint[1];
@@ -134,6 +152,7 @@ extern "C" void vapour_begin(void *world) {
     fog.windX = fog.windY = 0;
     if (place->among) vapour_wind(&place->wind, g->frame, &fog.windX, &fog.windY);
     fog.fireCount = 0;
+    fog.insideCount = 0;
     fog.count = 0;
     for (int i = 0; i < eventCount; i++) {
         Puff *p = &fog.puffs[fog.count++];
@@ -174,9 +193,29 @@ static void Burns(Entity *e) {
     }
 }
 
+/* Where on the screen its picture is. */
+static void Place(Entity *e) {
+    int left = e->flipX ? -e->box.l - e->box.r : e->box.l, top = e->flipY ? -e->box.t - e->box.b : e->box.t;
+    int x = e->WorldX() - g_pGameState->camX + (left * (e->scaleX >> 8) >> 8), y = e->WorldY() - g_pGameState->camY + (top * (e->scaleY >> 8) >> 8);
+    int w = e->box.r * (e->scaleX >> 8) >> 8, h = e->box.b * (e->scaleY >> 8) >> 8;
+    if (rains) lake_body(x, y, w, h);
+    if (!enabled) return;
+    for (int i = 0; i < fog.liftCount && fog.insideCount < MAX_INSIDE; i++) {
+        if (x > fog.lifts[i] + 30 || x + w < fog.lifts[i] - 30 || w < 6 || h < 6 || w > 120 || h > 120) continue;
+        Inside &in = fog.inside[fog.insideCount++];
+        in.x = x;
+        in.y = y;
+        in.w = w;
+        in.h = h;
+    }
+}
+
 extern "C" void vapour_sprite(void *entity) {
     Entity *e = (Entity *)entity;
-    if (place->fires) Burns(e);
+    if ((rains || (enabled && fog.liftCount)) && InLevel(e)) Place(e);
+    if (lamps && (InLevel(e) || (e->spriteId == SPR_OBJECT_FIRE_WALL && Sideways(e)))) lamps_see(e);    /* that one goes up and down with the screen */
+    if (!enabled || !now) return;
+    if (fog.burning) Burns(e);
     if (!InLevel(e)) return;
     const VapourCue *cue = 0;
     for (int c = 0; c < place->cueCount; c++) if (place->cues[c].sprite == e->spriteId) cue = &place->cues[c];
@@ -221,6 +260,8 @@ extern "C" void vapour_before(void *grid) {
     groundDrawn = 1;
     vapour_front(&fog, SCREEN->frame->ot, SCREEN->buffer);
 }
+
+extern "C" void vapour_lit(void *world, void *item) { if (lamps && world == g_pGameState) lamps_before(item, ground); }
 
 extern "C" void vapour_draw() {
     /* While he is made of clay again the level is not there, and so is its air. */

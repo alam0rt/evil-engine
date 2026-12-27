@@ -33,6 +33,7 @@ typedef struct VapourWind {
     short sway;             /* it turns up and down by at most that much, percent  */
     short swirl;            /* hundredths: how much its eddies are kept alive      */
 } VapourWind;
+enum { VAPOUR_WEATHER = -1 };   /* every: the weather that everything else goes with, x at its hardest. Only on the PC */
 
 /* What burns, in vapour_fires[]: a sprite, while it shows one of these pictures. */
 typedef struct VapourFire {
@@ -68,6 +69,9 @@ typedef struct VapourPlace {
     short grainCount;
     VapourWind wind;
     unsigned char fires;    /* 1 = what burns there heats the air and smokes */
+    /* Fog on the floors, in the light of r, g, b: how thick, in percent (more than 100 is well), and so many pixels high. */
+    short fog, fogHigh;
+    unsigned char flakes;   /* 1 = its grains are the flakes of the level's own layers of snow, see VapourSnow */
 } VapourPlace;
 
 extern const VapourPlace vapour_places[];
@@ -78,6 +82,9 @@ typedef struct Puff { short x, y, dx, dy, flap, burst; } Puff;  /* burst: away f
 typedef struct Fire { short x, y, w, h, heat, soot, up, part; } Fire;         /* what is seen of it, on screen */
 enum { MAX_PUFFS = 16, MAX_FIRES = 24 };
 
+enum { MAX_LIFTS = 3, MAX_INSIDE = 6 };       /* seen at once; and who is in or near them */
+typedef struct Inside { short x, y, w, h; } Inside;
+
 /* Origin in eighths of a game pixel, time in game steps. */
 typedef struct VapourField {
     int x, y;
@@ -85,12 +92,18 @@ typedef struct VapourField {
     unsigned char r, g, b;
     unsigned char lit[3];   /* how the level lights its sprites, 128 = as they are  */
     int windX, windY;       /* now, in 1/256 of a pixel per step                    */
+    unsigned char burning, foggy;   /* the player wants them, and this place has them */
     const VapourPlace *place;
     int count;
     Puff puffs[MAX_PUFFS];
     int fireCount;
     Fire fires[MAX_FIRES];
+    int liftCount;          /* columns of air that goes up, as high as the level: where on the screen */
+    short lifts[MAX_LIFTS];
+    int insideCount;
+    Inside inside[MAX_INSIDE];
 } VapourField;
+const VapourField *vapour_air(void);    /* 0 = the air is not worked out now */
 
 /* What the level is made of, as the game has it: pointers into its memory, for now only.
  * All sizes in tiles of 16 pixels. */
@@ -113,13 +126,124 @@ void vapour_begin(void *world);
 void vapour_sprite(void *entity);
 int vapour_depth(void *world);              /* 0 = nothing to draw                 */
 int vapour_hides(void *grid);
+void vapour_lit(void *world, void *item);    /* the light on it; at last with 0    */
 void vapour_draw(void);
 void vapour_before(void *grid);             /* it is drawn next                    */
 void vapour_wind(const VapourWind *w, unsigned time, int *x, int *y);
 
+/* ---- mist on a lake, in the place of strips that the level lays over it ------
+ * Each strip is replaced where it was, so what stood before or behind it still does. */
+enum { LAKE_STRIPS = 4 };
+typedef struct VapourLake {
+    unsigned char level, stage;
+    unsigned char strips[LAKE_STRIPS];      /* its layers, the furthest first       */
+    short down;                             /* so many pixels lower than in the first part */
+    unsigned char r, g, b;
+    /* Its water, in the still picture at the back (layer 0): the far shore, the first line that is nothing but
+     * water, the last that is painted; and the colour of the deep. For Ynt Eggs: that of
+     * a cloud in the shade, a little darker than the sky. */
+    short shore, line, last;
+    unsigned char deep[3];
+    unsigned char also;                     /* not Ynt Eggs, a setting of its own: its strips stay, and the mist
+                                             * lies between them; ALSO_WATER = and its water mirrors what is above */
+    unsigned char sky;                      /* clouds hang down to about this line, over what stands far away; 0 = none.
+                                             * ALSO_SKY: 1 = they go up and down at speeds of their own */
+    unsigned char at;                       /* the water lies before this layer, and over what is behind it */
+    unsigned char thick;                    /* 1 = the mist is high, and curls. ALSO_HAZE: so many percent of it, and without rays of light; 0 = all */
+    unsigned short hide;                    /* layers it takes the place of, a bit for each */
+} VapourLake;
+enum { ALSO_MIST = 1, ALSO_WATER, ALSO_POOL,     /* a pool: its mirror image is painted */
+       ALSO_WOODS,                             /* no water: mist between the rows of trees, each strip before its layer */
+       ALSO_SKY,                              /* clouds as in Ynt Eggs at every height, each strip before its layer */
+       ALSO_HAZE };                             /* damp air between rows of plants, the thicker the further back */
+enum { NO_STRIP = 255 };
+/* A wood: the lifts, which are a layer of its own, and rain, before two of its layers. 0 = none.
+ * The layers they take the place of are in `hide` of its VapourLake. */
+typedef struct VapourWoods {
+    unsigned char level, stage, lifts, rainFar, rainNear;
+    unsigned char r, g, b;                  /* the lifts */
+} VapourWoods;
+enum { LIFTS = 8 };
+int lake_lifts(short *x);                   /* those that are seen; how many */
+void vapour_lifts(const VapourWoods *w, const VapourField *air, const short *x, int count, int camX, int camY, unsigned time, void *ot, int buffer);
+/* Who stands in the rain: where on the screen, in the level or on its way through it. */
+typedef struct VapourBody { short x, y, w, h; } VapourBody;
+enum { BODIES = 48 };
+int lake_rains(void);                       /* 1 = tell lake_body of each sprite */
+void lake_dry(void);                        /* a new step: nobody yet */
+void lake_body(int x, int y, int w, int h);
+int lake_bodies(VapourBody *out);           /* the sprites of this step, BODIES at most */
+/* Snow that is painted on two layers, one behind the level and one in front of it: their flakes, each by itself. */
+typedef struct VapourSnow { unsigned char level, stage, far, near; } VapourSnow;
+void vapour_no_flakes(void);
+unsigned *vapour_flakes_room(int dots);     /* for the picture they are cut out of; the console has none */
+int  vapour_has_flakes(int near);
+void vapour_flakes(int near, unsigned *rgb, int w, int h);      /* 0xBBGGRR, 0 = nothing; it is used up */
+void vapour_snow(int near, int camX, int camY, int scroll, unsigned time, void *ot, int buffer);
+void vapour_rain(int near, const VapourBody *bodies, int count, int camX, int camY, unsigned time, void *ot, int buffer);
+/* Falls painted in layer 0: they run. `at` as above, their first line, and the colour of light in them. */
+typedef struct VapourFalls { unsigned char level, stage, at, top, r, g, b; } VapourFalls;
+/* Strips that the level leaves where they are when the camera moves. They go with it now, by so many
+ * thousandths, the nearer the more, and sink when it rises. */
+typedef struct VapourStrip { unsigned char level, layer; short side, sink; } VapourStrip;
+/* Smoke that drifts: a layer of ribbons. size: 0 = small and far, 2 = in front of all. */
+typedef struct VapourWisps { unsigned char level, stage, layer, size, r, g, b; } VapourWisps;
+extern const VapourLake vapour_lakes[];
+extern const int vapour_lakeCount;
+void lake_stage(int level, int stage);
+void lake_layer(int number, void *grid);
+int  lake_back(int level, int colour);      /* what is where no layer has a tile */
+int  lake_hides(void *grid);                /* it is replaced now */
+int  lake_side(int number, int scroll);      /* how fast a layer goes with the camera, 0x10000 = as it does */
+int  lake_sink(int number, int scroll);
+void *lake_tint(int number, void *tint);    /* its colours */
+void lake_draw(void *grid);                 /* it would be drawn now */
+int  vapour_lake_wanted(void);
+int  vapour_also_wanted(void);
+int  vapour_gusts_wanted(void);              /* in Worm Graveyard; Ynt Eggs always has them */
+void vapour_falls(const VapourFalls *f, int x, int down, unsigned time, void *ot, int buffer);
+void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, int buffer);
+void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int side, int camX, unsigned time, void *ot, int buffer);
+
+enum { STEAMS = 7 };
+typedef struct VapourSteam {                /* where they are now                   */
+    short x[STEAMS], seed[STEAMS];     /* seed: in tenths */
+    int count, wide, foot;
+    short r, g, b;                          /* 256 = all of it */
+} VapourSteam;
+typedef struct VapourWater {                /* where something runs into it, and makes rings */
+    VapourSteam from[1];
+    int count;
+} VapourWater;
+void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int camX, unsigned time, void *ot, int buffer);
+
 /* ---- what pc/ and psx/ have to say ---------------------------------------- */
+/* What shines on what is near it, in the level's pixels; the colour in percent. */
+enum { MAX_LAMPS = 8 };
+typedef struct VapourLamp { short x, y, sudden, reach, r, g, b; } VapourLamp;
+typedef struct VapourShine { unsigned sprite; unsigned char first, last, sudden; short reach, r, g, b; } VapourShine;
+extern const VapourShine vapour_shines[];
+extern const int vapour_shineCount;
+typedef struct VapourNook { short level, type, up, reach, r, g, b; } VapourNook;
+extern const VapourNook vapour_nooks[];
+extern const int vapour_nookCount;
+typedef struct VapourDim { short level, part; } VapourDim;
+extern const VapourDim vapour_dims[];      /* the last is for all others       */
+int lamps_begin(int level, unsigned time, int paused);
+void lamps_see(void *entity);
+void lamps_before(void *item, void *ground);
+int vapour_lamps_wanted(void);
+int vapour_haze_wanted(void);
+/* A flock of birds that passes before a layer: so many seconds from one to the next, as many birds at most, a third of how wide
+ * one is, so many pixels in a second, between which lines of the screen, and their colour. With an egg (its middle and half
+ * its size), which is painted on the layer, they stay and circle it. */
+typedef struct VapourBirds { unsigned char level, stage, layer, every, most, span, speed, top, low, r, g, b, eggX, eggY, eggWide, eggHigh; } VapourBirds;
+int vapour_birds_wanted(void);
+void vapour_birds(const VapourBirds *f, int camX, int camY, int scrollX, int scrollY, unsigned time, void *ot, int buffer);
+void vapour_lamps(const VapourLamp *lamps, int count, int where, unsigned time, int camX, int camY, void *ot, int buffer);
 int vapour_wanted(void);
 int vapour_fire_wanted(void);
+int vapour_fog_wanted(int level);
 int vapour_test_counters(void);           /* 1 = a test wants the whole HUD to be seen */
 const VapourPlace *vapour_elsewhere(int level, int stage);   /* for a stage without a row, or 0 */
 void vapour_render(const VapourField *field, void *ot, int buffer);

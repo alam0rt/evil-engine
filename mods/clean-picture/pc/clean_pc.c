@@ -10,12 +10,8 @@ static int s_walls = 1, s_shadows = 1, s_echo = 1, s_tints = 1, s_layers = 1;
 
 /* PORT_CLEAN: 0 to 31, 1 = walls, 2 = shadows, 4 = echo, 8 = tints, 16 = layers, for tests; they are off there otherwise. */
 static int wanted(int bit, int setting) {
-    static int forced = -2;
-    if (forced == -2) {
-        const char *env = getenv("PORT_CLEAN");
-        forced = env ? atoi(env) : -1;
-    }
-    return !evil_classic() && (forced >= 0 ? (forced & bit) != 0 : !evil_test_plain() && setting);
+    static EvilForced forced = { "PORT_CLEAN" };
+    return evil_wanted(&forced, bit, setting);
 }
 int clean_walls(void) { return wanted(1, s_walls); }
 int clean_shadows(void) { return wanted(2, s_shadows); }

@@ -55,6 +55,8 @@ void port_view_note_layer(void *grid, int firstColumn, int columns, int w, int h
     }
     if (!n) n = &s_notes[s_next++ % 64];
     n->grid = grid;
+    /* What never moves was only ever seen as far as 320 pixels. Some have one more column, with anything in it. */
+    if (firstColumn == 0 && scrollX == 0 && speedX == 0 && columns > 20 && levelWidth > 320) columns = 20;
     n->firstX = firstColumn;
     n->columns = columns;
     n->repeatX = wrapX;
@@ -99,6 +101,12 @@ void port_view_note_rows(void *grid, int firstRow, int rows, int wrapY, int scro
     /* The Shriney Guard's slime: a strip that runs down behind the curtain, from where
      * it is copied to the falls. It is not to be seen itself. */
     if (n && n->room && wrapY && speedY) n->stepX = n->mirror = 0;
+    /* A fixed backdrop in two halves (Soar Head 4): each goes on beside the 320 pixels like a whole one. */
+    if (n && !n->stepX && !n->scrollX && !n->speedX && !scrollY && !speedY && n->levelW > 320 && n->columns < 20 && firstRow == 0 && rows >= 15
+        && (n->firstX == 0 || n->firstX + n->columns == 20)) {
+        n->stepX = 320;
+        n->mirror = REPEAT_MIRROR_X;
+    }
     if (!n || scrollY < 0 || scrollY >= 0x10000 || firstRow != 0) return;
     if (!wrapY || (scrollY == 0 && speedY == 0)) {
         s32 needed = 240 + (s32)(((long long)(levelHeight - 240) * scrollY) >> 16);
@@ -233,12 +241,22 @@ static s32 wrapped(s32 v, s32 size) {
     return v < 0 ? v + size : v;
 }
 
+/* Above its first row, where Klaymen comes from, a level has nothing, and a wall at the side of a wide picture would end there.
+ * So a wall goes on, as a mirror image: what is as high as this. */
+#define WALL 8
+static s32 above(const BigGrid *layer, s32 mx, s32 my, s32 cols) {
+    s32 k = (-1 - my) % (2 * WALL), y;
+    for (y = 0; y < WALL; y++) if (!(layer->map[mx + y * cols] & 0xFFF)) return -1;
+    return k < WALL ? k : 2 * WALL - 1 - k;
+}
+
 int port_view_wide_grid(void *grid) {
     BigGrid *layer = (BigGrid *)grid;
     LayerNote *n = find_note(grid);
     s16  drawX = layer->drawX, drawY = layer->drawY;
     s16  left = layer->area.l, top = layer->area.t;
     s16  cols = layer->area.r, rows = layer->area.b;        /* how many, here */
+    s16  shown = n && n->columns < cols ? n->columns : cols;
     s16  wrapX = layer->wrapW, wrapY = layer->wrapH;
     s32  screenH = g_pScreen->h;
     s32  x0 = (-drawX - g_viewMargin) >> 4, x1 = (-drawX + 320 + g_viewMargin - 1) >> 4;
@@ -270,7 +288,7 @@ int port_view_wide_grid(void *grid) {
     }
     if (mirror) {               /* the other copies show columns this one does not */
         x0 = left;
-        x1 = left + cols - 1;
+        x1 = left + shown - 1;
     }
     if (mirrorY) {
         y0 = top;
@@ -278,7 +296,8 @@ int port_view_wide_grid(void *grid) {
     }
     for (y = y0; y <= y1; y++) {
         s32 my = (wrapY && !mirrorY ? wrapped(y, wrapY) : y) - top;
-        if (my < 0 || my >= rows) continue;
+        s32 row = my;
+        if (my >= rows || (my < 0 && (top || wrapY || rows < WALL || !n || !n->scrollY || !g_viewMargin))) continue;
         for (x = x0; x <= x1; x++) {
             s32 mx = (wrapX && !mirror ? wrapped(x, wrapX) : x) - left;
             u16 cell;
@@ -286,8 +305,9 @@ int port_view_wide_grid(void *grid) {
             Color *tint;
             DrMode *mode;
             Sprt16 *p;
-            if (mx < 0 || mx >= cols) continue;
-            cell = layer->map[mx + my * cols];
+            if (mx < 0 || mx >= shown) continue;
+            if (my < 0 && (row = above(layer, mx, my, cols)) < 0) continue;
+            cell = layer->map[mx + row * cols];
             if (!cell) continue;
             mode = (DrMode *)take(sizeof(DrMode) + sizeof(Sprt16));
             if (!mode) break;

@@ -15,7 +15,7 @@
 
 /* OpenGL 1.1, and shaders, without which no picture has its colours: the program ends if one is missing. */
 #define PORT_GL_NEEDED(X) \
-    X(Begin) X(BindTexture) X(BlendFunc) X(Clear) X(ClearColor) X(Color3ub) X(Color4f) X(Color4ub) \
+    X(AlphaFunc) X(Begin) X(BindTexture) X(BlendFunc) X(Clear) X(ClearColor) X(Color3ub) X(Color4f) X(Color4ub) \
     X(ColorPointer) X(CopyTexSubImage2D) X(DeleteTextures) X(Disable) X(DisableClientState) X(DrawArrays) \
     X(DrawElements) X(Enable) X(EnableClientState) X(End) X(Finish) X(GenTextures) X(GetIntegerv) X(GetString) \
     X(LoadIdentity) X(MatrixMode) X(NormalPointer) X(Ortho) X(PixelStorei) X(PopAttrib) X(PopMatrix) \
@@ -28,8 +28,8 @@
 
 /* 0 if the driver has none. Whoever calls them asks first. */
 #define PORT_GL_OPTIONAL(X) \
-    X(Uniform4f) X(ActiveTexture) X(BlendEquation) X(BlendColor) X(GenFramebuffers) X(BindFramebuffer) \
-    X(FramebufferTexture2D) X(CheckFramebufferStatus) X(BlitFramebuffer)
+    X(Uniform4f) X(Uniform4fv) X(Uniform3fv) X(ActiveTexture) X(BlendEquation) X(BlendColor) X(GenFramebuffers) X(BindFramebuffer) \
+    X(FramebufferTexture2D) X(CheckFramebufferStatus) X(BlitFramebuffer) X(GenQueries) X(BeginQuery) X(EndQuery) X(GetQueryObjectuiv)
 
 #define PORT_GL_POINTER(name) extern __typeof__(gl##name) *pgl##name;
 PORT_GL_NEEDED(PORT_GL_POINTER)
@@ -39,6 +39,7 @@ PORT_GL_OPTIONAL(PORT_GL_POINTER)
 /* Once there is a context. Not 0: something is missing, and the player was told (port_fail with this text). */
 int port_gl_load(const char *plain);
 
+#define glAlphaFunc              pglAlphaFunc
 #define glBegin                  pglBegin
 #define glBindTexture            pglBindTexture
 #define glBlendFunc              pglBlendFunc
@@ -106,6 +107,8 @@ int port_gl_load(const char *plain);
 #define glUniform1i              pglUniform1i
 #define glUniform2i              pglUniform2i
 #define glUniform4f              pglUniform4f
+#define glUniform4fv             pglUniform4fv
+#define glUniform3fv             pglUniform3fv
 #define glActiveTexture          pglActiveTexture
 #define glBlendEquation          pglBlendEquation
 #define glBlendColor             pglBlendColor

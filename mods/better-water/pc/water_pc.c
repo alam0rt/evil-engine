@@ -1,4 +1,5 @@
 /* water_pc.c  --  the setting, and what happens in each step. */
+#include "budget.h"
 #include <stdlib.h>
 
 #include "evil.h"
@@ -10,12 +11,8 @@ static int s_water = 1, s_bends = 1, s_canal = 0, s_push = 1;
 /* PORT_WATER: 0 to 15 for tests, where it is off otherwise. 1 = water, 2 = bends, 4 = canals,
  * 8 = they push Klaymen. */
 static int wanted(int bit, int setting) {
-    static int forced = -2;
-    if (forced == -2) {
-        const char *env = getenv("PORT_WATER");
-        forced = env ? atoi(env) : -1;
-    }
-    return !evil_classic() && (forced >= 0 ? (forced & bit) != 0 : !evil_test_plain() && setting);
+    static EvilForced forced = { "PORT_WATER" };
+    return evil_wanted(&forced, bit, setting);
 }
 int water_wanted(void) { return wanted(1, s_water); }
 int smooth_bends(void) { return wanted(2, s_bends); }
@@ -23,6 +20,7 @@ int canal_wanted(void) { return wanted(4, s_canal); }
 int canal_push_wanted(void) { return wanted(8, s_push); }
 
 static void frame(void) {
+    BUDGET(BUDGET_FLUID);
     if (canal_wanted()) canal_frame();
     else canal_forget();
     if (!water_wanted()) return;

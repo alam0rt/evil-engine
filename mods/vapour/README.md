@@ -37,6 +37,12 @@ grains are to be tried first, see below. Then
 
 The PlayStation and the PSX style have the wind's numbers, but no walls, no grains and no smoke.
 
+## Fog on the floors
+
+A row with `fog` has it lie on every floor, thicker here and thinner there. Who goes through it takes some along, and it comes back.
+The Castle's is still (`castle_fog`). That of the Monkey Shrines (`deep_places`) goes with the weather, `VAPOUR_WEATHER`: the
+wind that also bends the tendrils of Ynt Eggs. It takes the mist over the edge of a block, and there it falls. Platforms that move have none on them.
+
 ## Fires
 
 **Options → Picture → Fire Smoke** (`fire_smoke`, off at first). What burns heats the air: it shimmers and rises, and carries
@@ -74,6 +80,8 @@ Nothing is worked out while no fire and no smoke is near the picture. Heat and s
 | `game/vapour_wind.cc` | the wind in a step |
 | `game/vapour_grid.cc` | the console's picture: short trails over a 10×8 grid of shaded quads. On the PC it goes on into the extra screen area |
 | `psx/vapour_psx.cc` | the PlayStation, with fixed settings |
+| `pc/air.c`, `pc/air.h` | what all of it shares: the noise of every shader, and the one wind |
+| `pc/lake.c` | what is only drawn, far behind the level: strips of mist, tendrils, water, smoke, falls |
 | `pc/flow.c` | the PC's solver. It knows no screen, level or sprite |
 | `pc/mist.c` | lays the solver's grid over the picture, or among the walls of the level, and turns pushes into its cells |
 | `pc/ground.c` | where in the level there is no air |
@@ -152,3 +160,59 @@ a row for fires start without wind, mist and grains. A panel shows the numbers:
   ghost: `PORT_VAPOUR_SUMS=file` writes sums of the air and of the grains for each step, and they have to be the same as without.
 - `tools/check_vapour.py PORT`, with `make check-game`: in eight stages no layer goes missing, in both styles, and grains are the same each time. Four stages are for fires: a vent, a hot shot, bowls or a skull has to burn on the way. The game's memory
   is the same in every byte with and without all this, but for the links to what is drawn (`--only-game`).
+
+## Mist on a lake
+
+Ynt Eggs lays four see-through strips over its lake, which repeat and drift to the left. `lake_mist` puts three long
+clouds in the place of each, in the same colours (`game/vapour_lake.cc`, `pc/lake.c`): twelve, one behind the other, the
+nearer the longer, the thicker and the faster: rolls, light above and darker below, with a gap to the next. They are not light that is added, as
+the strips were: each hides what is behind it (`covers` in `surface.h`), so nothing glows where two cross. The lake itself is the level's
+own still picture, a mirror. The columns as high as the screen in parts 2, 3 and 5
+are gone.
+
+There is a breeze to the left. Now and then a gust goes over from the right, and the clouds swing where it is. A strong one is a
+squall: it catches one to three of the twelve, which bend up out of their beds and whirl into the sky, let go from below, and
+are gone after 12 seconds. As each bit of them has gone with the wind since it rose, a gust goes up in them as a bend. `PORT_LAKE` 8 tries the same on the smoke of Worm Graveyard. For tests:
+`PORT_LAKE=n`, 1 Ynt Eggs, 4 the levels below, 16 the Castle; add them up.
+
+Ynt Weeds goes with `deep_places` too (`woods.c`, and the strips of `lake.c` with `WOODS`): mist between each two rows of trees,
+out of which a squall takes a wisp now and then. The blue columns are lifts, so what is drawn for them stands on the same tiles
+and is as easy to see. Their air is worked out with `flow.c`: it goes up at one speed, and who rides in it or runs through is in its
+way, which bends the steam and tears wisps out of it. In part 2 there is rain in five depths. It comes in sheets and slants with the gusts. Each ray of it ends
+at the first thing in its way: the level's ground, or a sprite, for which its picture's box is taken as an ellipse. There it bursts
+into drops that fly on with the wind, and behind it is dry.
+
+Ynt Death Garden has haze between its three rows of plants (`HAZE` in `lake.c`): thicker at the back, rising very slowly, with
+light that comes in aslant from above.
+
+In Soar Head, where Klaymen falls, long clouds come up behind the moon, before it, and faintly before everything, each row at a
+speed of its own (`fallSpeeds` in `vapour_lake.cc`; part of `lake_also`, the setting for the other levels).
+
+Now and then a flock of the game's own flamingos, read from the player's disc, passes far away as dark shapes (`far_birds`, off by default): over the falls of the Shrines, before the
+Castle's moon, between the houses of Sno. In the Ynt Eggs a few circle the great egg. `birdsAt` in `vapour_lake.cc` says where.
+
+Every level that has no weather of its own gets a little haze between its far layers (`depth_haze`, on by default, never in
+Klassic). Nothing is set by hand: the layers' speed says how far away they are, and the colour is that of what stands furthest
+away. The canals, which are seen from above, have none.
+
+Fire, shots, explosions, lamps and lightning light what is near them (`fire_light`, off by default). Which sprites do, in which
+of their pictures, how far and in what colour is one table, `game/vapour_shines.cc`, and works in every level; below it is how
+strong the light is in each level. Nothing is painted over the picture: tiles and sprites get back the colours that the level's
+tint takes away, sprites most at the edge towards the light, and black stays black.
+
+Sno has the clouds of Ynt Eggs at every height of its sky (`SKY` in `lake.c`), each strip before another of its layers, so
+that they pass between the houses. In part 4 the last strip takes the place of the snow that blew there. The faint squares round
+its houses are in their pictures; the mod clean-picture takes them away.
+
+Where it snows in Sno (part 3), the level has two layers of painted snow. `flakes.c` cuts each flake out of them while the level
+runs, and lets it go with the wind from where it was drawn, through small whirls. Between the two there are more of the same
+flakes at Klaymen's distance: those are grains, so platforms stop them, they bounce off sprites, gather in dips, and a gust
+takes them away again.
+
+`deep_places` (off by default) does the like for other levels: the ribbons of smoke in Worm Graveyard, mist between the
+clouds of Monk Rushmore (parts 1, 2, 3, 6), whose strips now move with the camera, the nearer the more, and a surface
+for the sludge of the hot dog factory (parts 1, 3, 4), with a smog on it. What runs out of
+the pipes there takes the colour of the sludge. The speed and the colour of layers are settled when a part begins, so a
+change of this setting shows in full from the next part on. In Monkey Shrines the pool behind the path gets waves (parts
+1, 2) and the painted falls run, with spray at their foot (3, 4). The backdrop of Worm Graveyard has no tiles where it is
+dark; behind them is its own darkest colour now, not black, so that the gaps do not show.

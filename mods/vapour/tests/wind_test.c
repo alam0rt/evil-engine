@@ -8,6 +8,7 @@
 
 #include "../pc/flow.c"
 #include "../pc/grains.c"
+int flakes_any(unsigned any, Flake *out) { return (void)any, (void)out, 0; }        /* no pictures of flakes here: all are dots */
 
 enum { WIDE = 96, HIGH = 72, CELL = 4 };
 static unsigned char walls[WIDE * HIGH];
@@ -111,7 +112,7 @@ static unsigned blow(int kind, int count, int steps) {
         int to = abs(n / 2 % 60 - 30) * 2 / 3;
         FlowPush burst = { 50, 58, 0, 0, 0.5f, 7, n % 97 > 90 ? 1.0f : 0 };
         FlowStep s = steady(n / 150 % 3 * 0.6f - 0.3f);
-        GrainAir a = { speed, blocked, 0, 0, 0, HIGH * CELL, 0, 0 };
+        GrainAir a = { .speed = speed, .blocked = blocked, .r = 0, .b = HIGH * CELL };
         s.push = &burst;
         s.count = burst.burst > 0;
         flow_move(to - camera, 0);
@@ -142,7 +143,7 @@ static unsigned blow(int kind, int count, int steps) {
 /* In still air a handful makes a heap, no steeper than its kind allows, and then does not move. */
 static void heap(void) {
     static short before[600];
-    GrainAir a = { speed, blocked, 0, 0, 384, 288, 0, 0 };
+    GrainAir a = { .speed = speed, .blocked = blocked, .r = 384, .b = 288 };
     FlowStep s = steady(0);
     int n, i, x, y, moved = 0;
     camera = 0;
@@ -174,7 +175,7 @@ int main(int argc, char **argv) {
     int k;
     if (argc > 1) {
         FlowStep s = steady(0.4f);
-        GrainAir a = { speed, blocked, 0, 0, 384, 288, 1.6f, 0 };
+        GrainAir a = { .speed = speed, .blocked = blocked, .r = 384, .b = 288, .windX = 1.6f };
         double t[3], air = 0, grain = 0;
         flow_start(WIDE, HIGH, 0.4f, 0);
         set_walls();

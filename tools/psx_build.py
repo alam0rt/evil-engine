@@ -189,7 +189,9 @@ def link(lab, out, replaced, own, gp, moved, own_bss):
     with open(f'{out}/link.ld', 'w') as f:
         f.write(script + '\n' + pins + ''.join(f'PROVIDE({n} = evil_nothing);\n' for n in sorted(own_weak[out])))
     objects = [f'{out}/{o[10:]}' if o[10:-2] in replaced and o.startswith('build/src/') else o for o in lab.objects]
-    call([CROSS + 'ld', '-nostdlib', '-T', f'{out}/link.ld', '-Map', f'{out}/game.map', '-o', f'{out}/game.elf', *objects,
+    # The first pass only measures: the small variables may still be too far from where the pointer to them was.
+    measure = [] if moved else ['--noinhibit-exec']
+    call([CROSS + 'ld', '-nostdlib', *measure, '-T', f'{out}/link.ld', '-Map', f'{out}/game.map', '-o', f'{out}/game.elf', *objects,
           *(f'{out}/{u}.o' for u in own)], cwd=lab.path)
 
 

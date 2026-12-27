@@ -63,6 +63,8 @@ typedef struct {
     int            prev1, prev2;    /* ADPCM history                           */
     unsigned short pitch;
     short          vol_l, vol_r;
+    unsigned char  loops;           /* its sample never ends                   */
+    float          share[2];        /* of it, left and right: see share_loops() */
     unsigned char  keyed;           /* voice is producing output               */
     unsigned char  jumps;           /* it goes on otherwise than it was: see jump() */
     int            out_l, out_r;    /* what was heard of it last               */
@@ -82,7 +84,8 @@ static int           s_master_vol = 0x3FFF;
 static int           s_host_vol = 100;      /* the player's volume, 0..100 */
 
 /* PORT_AUDIO_DUMP=path.wav records the mixed output, so the audio path can be
- * verified without a speaker (and the result listened to later). */
+ * verified without a speaker (and the result listened to later). With PORT_NO_AUDIO each step of the game gets
+ * just its own part of the sound, however fast it runs: for a film with PORT_CAPTURE. */
 #include <stdio.h>
 static FILE *s_dump;
 static unsigned int s_dump_bytes;
@@ -119,6 +122,7 @@ static void spu_dump_close(void) {
 }
 
 static SDL_AudioDeviceID s_dev;
+static int s_steps;                     /* nobody listens, and the file gets its sound step by step */
 #define SPU_LOCK()   do { if (s_dev) SDL_LockAudioDevice(s_dev); } while (0)
 #define SPU_UNLOCK() do { if (s_dev) SDL_UnlockAudioDevice(s_dev); } while (0)
 
@@ -170,7 +174,14 @@ static int spu_decode_block(PortVoice *v) {
     return 1;
 }
 
+static int sample_loops(const PortVoice *v) {
+    unsigned int at;
+    for (at = v->start_addr; at + SPU_BLOCK <= v->bytes; at += SPU_BLOCK) if (v->data[at + 1] & 0x01) return (v->data[at + 1] & 0x02) != 0;
+    return 0;
+}
 static void spu_key_on(PortVoice *v) {
+    v->loops = (unsigned char)sample_loops(v);
+    v->share[0] = v->share[1] = 1;
     v->cur_addr    = v->start_addr;
     v->repeat_addr = v->start_addr;
     v->prev1 = v->prev2 = 0;
@@ -233,7 +244,7 @@ void port_spu_stream_clear(void) {
 void port_spu_stream_hold(int hold) { s_stream_hold = hold; }
 
 int port_spu_on(void) {
-    return s_dev != 0;
+    return s_dev || s_steps;
 }
 
 static short add_clip(int a, int b) {
@@ -308,6 +319,32 @@ static void jump(PortVoice *v, int at, int l, int r) {
     v->jumps = 0;
 }
 
+int g_spuOnce;
+/* Some levels have the hum of one thing at several heights, and all of them start at once: four, or twelve in a
+ * wide picture, are not a chorus but one hum that is so many times as loud. */
+static void share_loops(void) {
+    int a, b, side;
+    for (a = 0; a < SPU_NUM_VOICES; a++) {
+        PortVoice *v = &s_voice[a];
+        int sum[2] = { 0, 0 }, most[2] = { 0, 0 };
+        if (!v->keyed || !v->loops) continue;
+        for (b = 0; b < SPU_NUM_VOICES; b++) {
+            const PortVoice *o = &s_voice[b];
+            int vol[2] = { abs(o->vol_l), abs(o->vol_r) };
+            if (!o->keyed || !o->loops || o->start_addr != v->start_addr || o->data != v->data || o->pitch != v->pitch) continue;
+            for (side = 0; side < 2; side++) {
+                sum[side] += vol[side];
+                if (vol[side] > most[side]) most[side] = vol[side];
+            }
+        }
+        for (side = 0; side < 2; side++) {
+            float share = g_spuOnce && sum[side] ? (float)most[side] / sum[side] : 1;
+            if (share != v->share[side]) v->jumps = 1;
+            v->share[side] = share;
+        }
+    }
+}
+
 static void mix_voice(PortVoice *v, int (*sum)[2], int frames) {
     int i, l = 0, r = 0;
     for (i = 0; i < frames && v->keyed && v->pitch; i++) {
@@ -329,6 +366,10 @@ static void mix_voice(PortVoice *v, int (*sum)[2], int frames) {
         }
         l = ((l * v->vol_l) >> 15) * s_master_vol >> 14;
         r = ((r * v->vol_r) >> 15) * s_master_vol >> 14;
+        if (v->loops) {
+            l = (int)(l * v->share[0]);
+            r = (int)(r * v->share[1]);
+        }
         if (v->jumps) jump(v, i, l, r);
         v->out_l = l;
         v->out_r = r;
@@ -351,6 +392,7 @@ static void mix_part(short *out, int frames) {
 
     memset(sum, 0, sizeof(sum));
     memset(s_jump, 0, sizeof(s_jump));
+    share_loops();
     for (vi = 0; vi <= SPU_NUM_VOICES; vi++) mix_voice(&s_voice[vi], sum, frames);
     for (i = 0; i < frames; i++) for (side = 0; side < 2; side++) {
         s_rest[side] = s_rest[side] * 0.97f + s_jump[i][side];
@@ -392,6 +434,7 @@ int port_spu_init(void) {
 
     if (getenv("PORT_NO_AUDIO")) {
         port_log("spu: audio disabled (PORT_NO_AUDIO)");
+        s_steps = s_dump != 0;
         return 0;
     }
     {
@@ -413,6 +456,12 @@ int port_spu_init(void) {
                  have.freq, have.channels, have.samples);
     }
     return 0;
+}
+
+/* After each step of the game. */
+void port_spu_step(void) {
+    static short part[SPU_RATE * PORT_FRAME_MS / 1000 * 2];
+    if (s_steps) spu_mix(NULL, (Uint8 *)part, sizeof part);
 }
 
 void port_spu_set_volume(int percent) {

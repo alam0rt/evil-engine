@@ -17,6 +17,7 @@ void port_view_update(void);        /* once before each frame of the game      *
 void port_gpu_view_margin(int levelW, int levelH, int *normalX, int *x, int *y);
 /* The game has run out of texture memory. */
 void port_view_full(void);
+void port_view_back(unsigned char *colour);     /* of what no layer covers */
 
 /* Where a sound at x (0 to 320 is the original's picture) is heard from. */
 int port_view_pan(int x);

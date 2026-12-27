@@ -3,6 +3,7 @@
  */
 #include "game.hh"
 #include "wide_view.h"
+#include "events.h"
 #include "screen.hh"
 
 extern "C" void port_log(const char *fmt, ...);
@@ -10,6 +11,11 @@ extern "C" char *getenv(const char *name);
 static s32 s_full;
 
 extern "C" void port_view_full() { s_full++; }
+/* Soar Head has a glaring blue there, which the original's picture never showed: beside it, it does show. The night instead. */
+extern "C" void port_view_back(u8 *colour) {
+    if (colour[0] || colour[1] || colour[2] != 255) return;
+    colour[2] = 20;
+}
 
 /* The game fades a sound out over the 160 pixels beside its picture. At the end of
  * a level the player can be further out than that here, and still be shown. */
@@ -121,7 +127,7 @@ extern "C" void port_view_update() {
     g_viewAdaptive = g_viewTransition = 0;
     u8 room = 0;
     GameState *g = g_pGameState;
-    if (g && g->level.tileHeader && !g->demo && (g->player || g_viewFree)
+    if (g && g->level.tileHeader && !evil_demo_plain(g->demo) && (g->player || g_viewFree)
         && !(g->level.Flags() & (LEVEL_MENU | LEVEL_RESULTS))) {
         s32 wide = g->limitLeft || g->limitRight || g_viewFree ? g->levelRight : 0;
         s32 high = g->limitTop || g->limitBottom || g_viewFree ? g->levelBottom - 10 : 0;     /* the camera stays 5 away */
@@ -146,6 +152,10 @@ extern "C" void port_view_update() {
         g_viewTransition = g_viewAdaptive && (g_viewMargin > normal || g_viewMarginY > 0)
                            && (g_viewMargin < x || g_viewMarginY < y);
         g_viewEdge = g_playEdge;
+        return;
+    }
+    if (g && g->demo) {                     /* it has to stay the same game: only what is drawn is wider */
+        g_playMargin = g_playMarginY = g_playEdge = 0;
         return;
     }
     g_playMargin = g_viewMargin;
