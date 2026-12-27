@@ -150,6 +150,12 @@ The original does not check if its memory is full, and its own levels never fill
 the port lends the game half a megabyte once, to finish what it was making, and makes nothing new of the level until as
 much is free again (`cxx/extra/full_heap.cc`). The log says `heap: full`. `tools/check_full.py build/skullmonkeys` tries it.
 
+### By chance
+
+`tools/play_random.py build/skullmonkeys` plays all parts of all levels with buttons and mods chosen by chance, mostly from
+somewhere in the middle (`PORT_START_AT=n`: where thing n of the part is), and says which runs ended badly. The number of a run
+says all of it, so it can be played again. `tools/check_sanitize.py ... --only random` does the same with the build below.
+
 ### With gcc's sanitizers
 
 `make check-sanitize GAME=path/to/GAME.BLB` builds with ASan and UBSan into `build-sanitize`, and plays the
@@ -162,9 +168,11 @@ To start the program by hand, take `skullmonkeys` in that folder and not the one
 ASan sometimes prints without end, and whatever collects that fills the memory.
 
 - One build has both, and the PlayStation's memory is at its usual address, 0x80000000.
-- **What the game takes from its own memory is not checked.** That memory is one block for ASan, so writing
-  past an object into the next one, or using one that was deleted, is not seen. Globals, the stack and what
-  the port takes with `malloc` are checked; so is whatever leaves the block for an address with nothing there.
+- What the game takes from its own memory is checked too: `cxx/extra/heap_marks.cc` tells ASan what of the heap is taken, so use of
+  something deleted, a write behind the end of an object, and freeing twice are reported. Each block is 16 bytes longer for it.
+  What does the deleting is not in the report. Start the run again with `PORT_HEAP_WATCH=` and the address in it: that prints who
+  takes and who frees that place, each time.
+- The level's data, and what lies in front of the heap, are one block.
 - Memory that is read before anything was written to it is not found, nor are leaks (switched off: the graphics driver has many).
 - SDL and the driver are not built with it. The driver is Mesa's, if there is one: with NVIDIA's, ASan ends the program at times.
   The checks have no sound output, films, imports of discs or menus.

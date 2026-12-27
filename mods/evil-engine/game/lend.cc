@@ -23,6 +23,7 @@ extern "C" void evil_lend_memory() {
     if (size > most) size = most;
     if (size <= 0) return;
     g_evilLent = SCREEN->unitsLeft;
+    port_heap_lent(more, (size + 19 + HEAP_GUARD) & ~15);
     FreeFromHeap(g_pScreen, more + 4, size, 1);
     g_evilLent = SCREEN->unitsLeft - g_evilLent;
 }

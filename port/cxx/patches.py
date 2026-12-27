@@ -54,13 +54,39 @@ PATCHES = [
     ('screen.cc', '        at = heap->runs[at].next;\n    }\n    return 0;\n}',
      '        at = heap->runs[at].next;\n    }\n    return port_heap_full(size) ? AllocateFromHeap(heap, size * 16 - 4, 1, keep) : 0;\n}', 1),
     ('screen.cc', 'void Screen::InitRuns() {\n', 'void Screen::InitRuns() {\n    g_heapSpare = 0;\n', 1),
-    ('screen.hh', 'struct Screen {\n', 'extern "C" int g_heapSpare;\nstruct Screen {\n', 1),
+    # The build for finding mistakes (PORT_SANITIZE) tells ASan what of the heap is taken: see extra/heap_marks.cc.
+    ('screen.hh', 'struct Screen {\n', 'extern "C" int g_heapSpare;\n#include "heap_marks.h"\nstruct Screen {\n', 1),
+    ('gamestate.cc', '    ClearDefs();\n    PopSPUUploadBlock();\n    if (stage == 99) {',
+     '    ClearDefs();\n    PopSPUUploadBlock();\n    port_heap_open(buffer, MEMORY_END - (u32)buffer);\n    if (stage == 99) {', 1),
+    ('screen.cc', '    size *= count;\n    size = (size + 19) >> 4;\n', '    size *= count;\n    u32 asked = size;\n    size = (size + 19 + HEAP_GUARD) >> 4;\n', 1),
+    ('screen.cc', '            if (!keep) *(u32 *)heap->runs[at].at = size;\n            u8 *p = heap->runs[at].at;\n',
+     '            u8 *p = heap->runs[at].at;\n            port_heap_taken(p, asked + 4, size * 16);\n            if (!keep) *(u32 *)p = size;\n', 1),
+    ('screen.cc', '    if (sized) blocks = (size + 19) >> 4;\n', '    if (sized) blocks = (size + 19 + HEAP_GUARD) >> 4;\n', 1),
+    ('screen.cc', '    *(u32 *)at = 0;\n    u16 run = heap->firstRun;\n',
+     '    port_heap_check(at, blocks * 16);\n    *(u32 *)at = 0;\n    port_heap_freed(at, blocks * 16);\n    u16 run = heap->firstRun;\n', 1),
+    ('screen.cc', '        Fill((s32 *)runs[i].at, runs[i].units * 16, fill);\n',
+     '        port_heap_open(runs[i].at, runs[i].units * 16);\n        Fill((s32 *)runs[i].at, runs[i].units * 16, fill);\n'
+     '        port_heap_freed(runs[i].at, runs[i].units * 16);\n', 1),
+    ('screen.cc', '    runs[99].next = 0xFFFF;\n}\n', '    runs[99].next = 0xFFFF;\n    port_heap_freed(start, bytes);\n}\n', 1),
     ('screen.hh', 'return unitsLeft >= 0xA00 &&', 'return unitsLeft - g_heapSpare >= 0xA00 &&', 1),
     ('world.cc', '        if ((turn & 1) && d->area.l < r.r', '        if ((turn & 1) && !port_heap_crowded() && d->area.l < r.r', 1),
     ('pickups.cc', '    if ((g_pGameState->frame & 7) == 0 && spriteId) {\n        Spark *s',
      '    if ((g_pGameState->frame & 7) == 0 && spriteId && !port_heap_crowded()) {\n        Spark *s', 1),
     ('objects.cc', '        g_pGameState->Add(new Shrapnel(0x8000, px, py, 0, 0));\n',
      '        if (!port_heap_crowded()) g_pGameState->Add(new Shrapnel(0x8000, px, py, 0, 0));\n', 1),
+    # Found with the heap's marks. Something that is removed can take the thing with it whose turn is next (the hand of a clock
+    # platform): that one was still called once, in memory that was free again.
+    ('world.cc', 'void World::TickAll() {\n', 'static TickNode *whoIsNext;\nvoid World::TickAll() {\n', 1),
+    ('world.cc', '        if (e->tick) (e->*e->tick)();\n        n = n->next;\n        ProcessRemoval();\n',
+     '        if (e->tick) (e->*e->tick)();\n        whoIsNext = n->next;\n        ProcessRemoval();\n        n = whoIsNext;\n', 1),
+    ('world.cc', '            if (!prev) ticking = l->next;\n',
+     '            if (l == whoIsNext) whoIsNext = l->next;\n            if (!prev) ticking = l->next;\n', 1),
+    ('world.cc', '        n->item->Flush();\n        n = n->next;\n        ProcessRemoval();\n',
+     '        n->item->Flush();\n        whoIsNext = n->next;\n        ProcessRemoval();\n        n = whoIsNext;\n', 1),
+    # A beam whose platform is gone goes too, after it has asked the deleted platform where it is. By then something else
+    # can be in that memory. It is not drawn again, so its place does not matter.
+    ('objects.cc', '    s16 tx, ty;\n    Update();\n    if (from) {\n',
+     '    s16 tx, ty;\n    Update();\n    if (gone) {\n        g_pGameState->Send(EV_REMOVE, 0, this);\n        return;\n    }\n    if (from) {\n', 1),
     # A thing can name a path or a moving set of tiles that the level does not have. A path is then one that stays
     # where it is (two points, as the game divides by how many there are), and such a set is not made.
     ('level_data.cc', 'u16 LevelData::SwitchMapWidth(u16 n) {\n    n--;\n    if (switchMaps) return ((SwitchMap *)switchMaps->Get(n))->width;\n    return 0;',
