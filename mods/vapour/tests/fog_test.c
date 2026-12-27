@@ -3,16 +3,18 @@
  * all of it comes back and is still again. Heat takes it away. It belongs to the level, not to the picture.
  * With a number: how long a step takes. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 
 #include "../pc/flow.c"
 
-/* Two floors with a pit between them, the right one higher, and a wall at the end of it. */
+/* Two floors with a pit between them, the right one higher, and a wall at the end of it. And a ramp, or a roof. */
 enum { WIDE = 94, HIGH = 91, LEFT = 38, RIGHT = 56, LOW = 70, UP = 64, WALL = 86, THERE = 30 };
 static int failed;
 #define CHECK(what) do { if (!(what)) { printf("fog: line %d: %s\n", __LINE__, #what); failed = 1; } } while (0)
 
-static int wall(int x, int y) { return x < LEFT ? y >= LOW : x >= WALL ? 1 : x >= RIGHT && y >= UP; }
+static int slope;
+static int wall(int x, int y) { return slope ? y >= 85 - (47 - abs(x - 47)) * slope / 100 : x < LEFT ? y >= LOW : x >= WALL ? 1 : x >= RIGHT && y >= UP; }
 static void walls(int left) {
     static unsigned char solid_there[WIDE * HIGH];
     int x, y;
@@ -105,6 +107,16 @@ int main(void) {
     }
     for (y = 0; y < HIGH; y++) for (x = 8; x < WIDE - THERE - 8; x++) CHECK(fabsf(thick(x, y) - was[y * WIDE + x + THERE]) < 0.01f);
     CHECK(fastest() * 4 < 0.05f);
+    /* On a ramp it lies, from a roof it runs off, also at its top. */
+    for (slope = 50; slope <= 100; slope += 50) {
+        float all;
+        begin();
+        flow_step(&s);
+        all = sum(10, 0, WIDE - 10, HIGH);
+        CHECK(slope == 50 ? all > 200 : all < 10);
+    }
+    slope = 0;
+    begin();
     {
         clock_t from = clock();
         for (n = 0; n < 2000; n++) flow_step(&s);

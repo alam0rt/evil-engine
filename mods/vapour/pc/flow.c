@@ -318,6 +318,23 @@ static void fires(const FlowStep *s) {
     hot = hotBox[2] > 0;
 }
 
+/* It runs off a steep roof, but not off a ramp: 1 to 0 for the floor whose first cell is at x, y. */
+static float holds(int x, int y) {
+    enum { ASIDE = 8 };
+    int way, steep = 0;
+    for (way = -ASIDE; way <= ASIDE; way += 2 * ASIDE) {
+        int far, there = x + way;
+        if (there < 0 || there >= W) continue;
+        for (far = 0; far <= ASIDE + 2; far++) {
+            int up = y - far, down = y + far;
+            if ((up > 0 && solid[at(there, up)] && !solid[at(there, up - 1)])
+                || (down < H && down > 0 && solid[at(there, down)] && !solid[at(there, down - 1)])) break;
+        }
+        if (far <= ASIDE + 2 && far > steep) steep = far;       /* else the floor ends there */
+    }
+    return steep * 10 <= ASIDE * 6 ? 1 : steep >= ASIDE ? 0 : (ASIDE - steep) / (ASIDE * 0.4f);
+}
+
 /* It lies on every floor, thicker here and thinner there, and thins out to its top. Then its edges get soft, at the
  * end of a floor and where one is a step higher than the next. */
 static void make_bed(const FlowFog *f) {
@@ -326,7 +343,7 @@ static void make_bed(const FlowFog *f) {
     int x, y, n;
     memset(want, 0, sizeof want);
     for (x = 0; x < W; x++) {
-        float at_x = (x + f->left) * f->cell, high;
+        float at_x = (x + f->left) * f->cell, high, held = 0;
         float thick = 0.62f + 0.24f * sinf(at_x * 0.021f) + 0.2f * sinf(at_x * 0.053f + 2) + 0.12f * sinf(at_x * 0.13f);
         int up = -1;
         if (thick < 0.12f) thick = 0.12f;
@@ -335,7 +352,8 @@ static void make_bed(const FlowFog *f) {
             int i = at(x, y);
             if (solid[i]) up = 0;
             else if (up >= 0) {
-                if (up < high) want[i] = f->amount * thick * (1 - up / high);
+                if (!up) held = holds(x, y + 1);
+                if (up < high) want[i] = held * f->amount * thick * (1 - up / high);
                 up++;
             }
         }
