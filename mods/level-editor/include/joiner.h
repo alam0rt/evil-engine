@@ -37,6 +37,18 @@ void joiner_take(const Joiner *j, const Platform *p, struct Stage *from, int x, 
 void joiner_put_back(const Joiner *j, const Platform *p, struct Stage *to, int x, int y, const unsigned char *gone);
 /* Each of its tiles, in the order in which they are drawn; x, y: from the first tile of its floor. */
 void joiner_each(const Joiner *j, const Platform *p, void (*got)(void *with, int layer, int x, int y, int cell), void *with);
+/* Along ground that is there already, for look.c: n tiles, each so high (0 to 16) at its two sides. after: the strip that is to
+ * the left of it, or -1; deep: so many rows below the floor there is room, and it looks for pieces that end there by
+ * themselves; ends: 1 = nothing stands at its left, 2 = nor at its right. 0 = it has no such pieces. */
+int  joiner_fit(const Joiner *j, int n, const unsigned char (*high)[2], const unsigned char *deep, int after, int ends, int look, Platform *out);
+/* What a solid wall is filled with, again and again: a piece without holes from inside a wall of the stage, whose
+ * sides go together. w = 0: it has none. */
+enum { WALL_WIDE = 8, WALL_HIGH = 8, WALL_LAYERS = 4 };
+typedef struct JoinWall {
+    int w, h, layers, layer[WALL_LAYERS];                   /* of the disc */
+    unsigned short cell[WALL_LAYERS][WALL_WIDE * WALL_HIGH];
+} JoinWall;
+const JoinWall *joiner_wall(const Joiner *j);
 /* For tests: platforms of several widths for each stage of the disc, as pictures and numbers. */
 void joiner_test(const char *folder);
 

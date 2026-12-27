@@ -76,7 +76,7 @@ static const MapIssue *issues(void) {
 static unsigned issue_colour(int how) { return how == MAP_WRONG ? RED : how == MAP_ODD ? YELLOW : 0x80B0FFFF; }
 
 /* A text in lines of that width; returns where the next one goes. */
-static int lines(int x, int y, int w, unsigned c, const char *t) {
+int lines(int x, int y, int w, unsigned c, const char *t) {
     int most = w / (6 * U);
     if (most < 4) most = 4;
     while (*t) {
@@ -508,12 +508,27 @@ static Joiner *recipe_joiner(void) {
     return platform_joiner(&probe);
 }
 static int s_empty;
+/* A part of the game as it is, to go on from. */
+static void make_copy(void) {
+    char was[8] = "";
+    int part = s_now->map.on && s_now->map.look[0] ? editor_look_of(was, sizeof(was)) : 0;
+    Stage *m = part ? map_from_stage(s_recipe.base, s_recipe.part, was, part) : map_from_stage(s_recipe.base, s_recipe.part, s_recipe.base, s_recipe.part);
+    if (!m) { note("This part of the level cannot be used"); return; }
+    if (s_now->map.on) strcpy(m->map.author, s_now->map.author);
+    editor_open_map(m, "");
+    editor_tool(TOOL_MAKE);
+    editor_whole();
+}
 static void make(void) {
     Joiner *j = recipe_joiner();
     Stage *m = s_empty || (!j && map_play_of(s_recipe.base) == MAP_FOOT) ? map_new(s_recipe.base, s_recipe.part, s_recipe.width, s_recipe.height) : map_generate(&s_recipe, j);
     if (!m) { note("This part of the level cannot be used"); return; }
     if (!j && map_play_of(s_recipe.base) == MAP_FOOT) note("This part has no floor that platforms could be made of");
-    if (s_now->map.on && !strcmp(s_now->map.base, s_recipe.base) && s_now->map.part == s_recipe.part) editor_put(m);
+    if (s_now->map.on && s_now->map.look[0]) {              /* it keeps the tileset that was chosen */
+        Stage *other = map_switched(m, s_now->map.look, s_now->map.lookPart, NULL);
+        if (other) { stage_close(m); m = other; }
+    }
+    if (s_now->map.on && !strcmp(s_now->map.base, s_recipe.base) && s_now->map.part == s_recipe.part && !strcmp(s_now->map.look, m->map.look)) editor_put(m);
     else {
         if (s_now->map.on) { strcpy(m->map.title, s_now->map.title); strcpy(m->map.author, s_now->map.author); }
         editor_open_map(m, "");
@@ -522,17 +537,39 @@ static void make(void) {
     }
 }
 static int roll(int n) { return (int)(SDL_GetPerformanceCounter() / 7 % (unsigned)n); }
-static void step_base(int by) {
-    int i = level_of(s_recipe.base);
-    do i = (i + by + s_levelCount) % s_levelCount; while (!map_base_can(s_levels[i].id));
-    strcpy(s_recipe.base, s_levels[i].id);
-    s_recipe.part = 1;
+static void step_level(char *id, int *part, int by, int foot) {
+    int i = level_of(id);
+    do i = (i + by + s_levelCount) % s_levelCount; while (!map_base_can(s_levels[i].id) || (foot && map_play_of(s_levels[i].id) != MAP_FOOT));
+    strcpy(id, s_levels[i].id);
+    *part = 1;
+}
+static void step_base(int by) { step_level(s_recipe.base, &s_recipe.part, by, 0); }
+/* Which level, and which part of it: the arrows beside its name. */
+static int level_rows(int x, int y, int w, char *id, int *part, int foot) {
+    char buf[32];
+    if (button(x, y, 10 * U, 0, "<")) step_level(id, part, -1, foot);
+    if (button(x + w - 10 * U, y, 10 * U, 0, ">")) step_level(id, part, 1, foot);
+    text_part(x + 13 * U, y + 2 * U, WHITE, s_levels[level_of(id)].name, (w - 26 * U) / (6 * U)); y += 12 * U;
+    snprintf(buf, sizeof(buf), "%d/%d", *part, s_levels[level_of(id)].stages);
+    *part = (int)limit(*part + number_row(x, y, w, "Part", buf), 1, s_levels[level_of(id)].stages);
+    return y + 15 * U;
+}
+
+int tileset_rows(int x, int y, int w) {
+    char id[8], was[8];
+    int part, wasPart;
+    if (canal_map(s_now) || !map_base_can(s_now->map.on ? s_now->map.base : s_now->id) || map_play_of(s_now->map.on ? s_now->map.base : s_now->id) != MAP_FOOT) return y;
+    part = wasPart = editor_look_of(id, sizeof(id));
+    strcpy(was, id);
+    text(x, y, GREY, "Tileset"); y += 9 * U;
+    y = level_rows(x, y, w, id, &part, 1);
+    if (strcmp(id, was) || part != wasPart) editor_tileset(id, part);
+    return y;
 }
 
 void make_panel(int x, int y, int w) {
     static const char *const how[4] = { "none", "few", "some", "many" }, *const rough[4] = { "easy", "some", "more", "wild" };
     static char of[17];
-    const StageLevel *l;
     MapRecipe was;
     int d, half = w / 2 - U, again = 0, water;
     char buf[32];
@@ -544,15 +581,20 @@ void make_panel(int x, int y, int w) {
         s_recipe.width = (int)limit(s_now->header.width, 40, MAP_WIDE);
         s_recipe.height = (int)limit(s_now->header.height, 26, MAP_HIGH);
     }
-    l = &s_levels[level_of(s_recipe.base)];
     was = s_recipe;
     text(x, y, GREY, "Made of"); y += 9 * U;
-    if (button(x, y, 10 * U, 0, "<")) step_base(-1);
-    if (button(x + w - 10 * U, y, 10 * U, 0, ">")) step_base(1);
-    text_part(x + 13 * U, y + 2 * U, WHITE, l->name, (w - 26 * U) / (6 * U)); y += 12 * U;
-    snprintf(buf, sizeof(buf), "%d/%d", s_recipe.part, l->stages);
-    d = number_row(x, y, w, "Part", buf); y += 15 * U;
-    s_recipe.part = (int)limit(s_recipe.part + d, 1, l->stages);
+    y = level_rows(x, y, w, s_recipe.base, &s_recipe.part, s_recipe.stage);
+    if (button(x, y, half, !s_recipe.stage, "By chance")) s_recipe.stage = 0;
+    if (button(x + w / 2, y, half, s_recipe.stage, "As it is") && !s_recipe.stage) {
+        s_recipe.stage = 1;
+        if (map_play_of(s_recipe.base) != MAP_FOOT) step_level(s_recipe.base, &s_recipe.part, 1, 1);
+    }
+    y += 15 * U;
+    if (s_recipe.stage) {
+        lines(x, y, w, GREY, "This part of the game as it is, to change as you like. 1 Tiles has other tilesets for it.");
+        if (memcmp(&was, &s_recipe, sizeof(was))) make_copy();
+        return;
+    }
     water = map_play_of(s_recipe.base) == MAP_WATER;
     if (water && map_play_of(was.base) != MAP_WATER) { s_recipe.closed = 0; s_recipe.height = 52; s_recipe.width = 200; }
     if (water) {

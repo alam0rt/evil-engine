@@ -30,6 +30,7 @@ struct Joiner {
     int count, layers, layer[LAYERS];
     int inside[INSIDE], insideCount;
     short *cost;                            /* insideCount squared */
+    JoinWall wall;
 };
 
 /* ---- what is on the disc ---------------------------------------------------- */
@@ -165,6 +166,83 @@ static int end_of(const Strip *s, int right, S64 *cost) {
     return best;
 }
 
+/* ---- the inside of a wall ------------------------------------------------------ */
+
+typedef struct Square { U16 cell[LAYERS]; U8 whole, px[16][16][4]; } Square;     /* the layers over each other at one place */
+static int square_of(const Stage *s, const int *layer, int layers, int x, int y, Square *all, int *count, int *first, int *next) {
+    enum { SQUARES = 6000 };
+    U16 cell[LAYERS] = { 0 };
+    int k, i, at = 0, px, py;
+    Square *q;
+    for (k = 0; k < layers; k++) { cell[k] = (U16)cell_of(s, layer[k], x, y); at = (at * 31 + cell[k]) & 1023; }
+    for (i = first[at]; i >= 0; i = next[i]) if (!memcmp(all[i].cell, cell, sizeof(cell))) return i;
+    if (*count == SQUARES) return -1;
+    q = &all[i = (*count)++];
+    memset(q, 0, sizeof(*q));
+    memcpy(q->cell, cell, sizeof(cell));
+    for (k = 0; k < layers; k++) if ((cell[k] & 0xFFF) <= s->header.bigTiles + s->header.smallTiles) put_tile(s, &s->layers[layer[k]], cell[k], q->px);
+    q->whole = 1;
+    for (py = 0; py < 16; py++) for (px = 0; px < 16; px++) q->whole &= q->px[py][px][3] != 0;
+    for (k = 0; k < layers; k++) if ((cell[k] & 0xFFF) > s->header.bigTiles + s->header.smallTiles) q->whole = 0;      /* one that moves */
+    next[i] = first[at];
+    first[at] = i;
+    return i;
+}
+static void find_wall(Joiner *j, const Stage *s) {
+    static const signed char size[][2] = { { 8, 8 }, { 8, 6 }, { 6, 8 }, { 6, 6 }, { 8, 4 }, { 6, 4 }, { 4, 6 }, { 5, 5 }, { 4, 4 }, { 4, 3 }, { 3, 4 }, { 3, 3 }, { 4, 2 }, { 2, 4 }, { 3, 2 }, { 2, 3 }, { 2, 2 }, { 2, 1 }, { 1, 2 }, { 1, 1 } };
+    enum { SQUARES = 6000, SEAM = 45 };
+    int w = s->header.width, h = s->header.height, count = 0, x, y, k, i, n, cx, cy, first[1024];
+    Square *all = malloc(SQUARES * sizeof(*all));
+    int *next = malloc(SQUARES * sizeof(int));
+    short *at = malloc((size_t)(w * h) * 2 + 2);
+    int *in = calloc((size_t)(w + 1) * (size_t)(h + 1), sizeof(int));
+    int best = 1 << 30, thick = 0;
+    memset(first, -1, sizeof(first));
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) at[y * w + x] = (short)square_of(s, j->layer, j->layers, x, y, all, &count, first, next);
+#define WHOLE_AT(x, y) ((x) >= 0 && (y) >= 0 && (x) < w && (y) < h && at[(y) * w + (x)] >= 0 && all[at[(y) * w + (x)]].whole)
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+        int kind = stage_kind_at(s, x, y), inside = WHOLE_AT(x, y) && WHOLE_AT(x - 1, y) && WHOLE_AT(x + 1, y) && WHOLE_AT(x, y - 1) && WHOLE_AT(x, y + 1) && (!kind || kind == 0x65);
+        thick += inside && kind == 0x65 && stage_kind_at(s, x, y - 1) == 0x65;
+        in[(y + 1) * (w + 1) + x + 1] = !inside + in[y * (w + 1) + x + 1] + in[(y + 1) * (w + 1) + x] - in[y * (w + 1) + x];
+    }
+    for (n = 0; n < (int)(sizeof(size) / sizeof(size[0])); n++) {
+        int pw = size[n][0], ph = size[n][1];
+        for (y = 0; y + ph <= h; y++) for (x = 0; x + pw <= w; x++) {
+            int cost = 0, other = 0, low = 1 << 30, high = 0;
+            if (in[(y + ph) * (w + 1) + x + pw] - in[y * (w + 1) + x + pw] - in[(y + ph) * (w + 1) + x] + in[y * (w + 1) + x]) continue;
+            for (cy = 0; cy < ph; cy++) {
+                const Square *l = &all[at[(y + cy) * w + x]], *r = &all[at[(y + cy) * w + x + pw - 1]];
+                for (i = 0; i < 16; i++) cost += apart(r->px[i][15], l->px[i][0]);
+            }
+            for (cx = 0; cx < pw; cx++) {
+                const Square *t = &all[at[y * w + x + cx]], *b = &all[at[(y + ph - 1) * w + x + cx]];
+                for (i = 0; i < 16; i++) cost += apart(b->px[15][i], t->px[0][i]);
+            }
+            cost /= pw + ph;                                /* 16 times what one sees */
+            for (cy = 0; cy < ph; cy++) for (cx = 0; cx < pw; cx++) {
+                int a = at[(y + cy) * w + x + cx], sum = 0;
+                for (i = 0; i < cy * pw + cx && at[(y + i / pw) * w + x + i % pw] != a; i++) { }
+                other += i == cy * pw + cx;
+                for (i = 0; i < 16; i++) sum += all[a].px[i][i][0] + all[a].px[i][i][1] + all[a].px[i][i][2];
+                if (sum < low) low = sum;
+                if (sum > high) high = sum;
+            }
+            if (cost > 16 * SEAM) continue;                 /* one would see where it begins again */
+            cost += 16 * 80 / other + (high - low) / 8;     /* rather many different ones, and none that stands out */
+            if (cost >= best) continue;
+            best = cost;
+            j->wall.w = pw;
+            j->wall.h = ph;
+            for (k = 0; k < j->layers; k++) for (i = 0; i < pw * ph; i++) j->wall.cell[k][i] = all[at[(y + i / pw) * w + x + i % pw]].cell[k];
+        }
+    }
+#undef WHOLE_AT
+    if (!thick || j->wall.w * j->wall.h < 2) j->wall.w = j->wall.h = 0;     /* this level has no walls */
+    j->wall.layers = j->layers;
+    for (k = 0; k < j->layers; k++) j->wall.layer[k] = j->layer[k];
+    free(all); free(next); free(at); free(in);
+}
+
 Joiner *joiner_new(const Stage *s) {
     Joiner *j = calloc(1, sizeof(*j));
     int x, y, i, k, r, order[LAYERS];
@@ -228,6 +306,7 @@ Joiner *joiner_new(const Stage *s) {
         int c = j->inside[k] == j->inside[i] + 1 ? 0 : join_cost(&j->strips[j->inside[i]], &j->strips[j->inside[k]]);
         j->cost[i * j->insideCount + k] = (short)(c > JOIN_SEEN ? NEVER : c);
     }
+    find_wall(j, s);
     return j;
 }
 void joiner_free(Joiner *j) {
@@ -301,6 +380,63 @@ int joiner_make(Joiner *j, int width, int look, Platform *out) {
     free(back); free(all); free(lend); free(lcost);
     return bestW;
 }
+
+int joiner_fit(const Joiner *j, int width, const U8 (*high)[2], const U8 *deep, int after, int ends, int look, Platform *out) {
+    int n = j->insideCount, x, i, k, m, b, best = -1, *back;
+    const S64 NONE = (S64)1 << 50;
+    S64 *all, bestCost = NONE, c;
+    static U8 cutAt[INSIDE][JOIN_ROWS + 1];     /* how much of it would be cut off square there, 0 to 16 */
+    if (width < 1 || width > JOIN_WIDE) return 0;
+    back = malloc(sizeof(int) * (size_t)(n * width));
+    all = malloc(sizeof(S64) * (size_t)(n * width));
+    s_seed = (U32)look * 7919u + 1;
+    memset(out, 0, sizeof(*out));
+    memset(cutAt, 0, sizeof(cutAt));
+    for (k = 0; k < n; k++) for (i = 1; i < JOIN_ROWS; i++) {
+        const Strip *s = &j->strips[j->inside[k]];
+        for (x = 0; x < 16; x++) cutAt[k][i] = (U8)(cutAt[k][i] + (s->px[i * 16 - 1][x][3] && s->px[i * 16][x][3]));
+    }
+    for (x = 0; x < width; x++) for (k = 0; k < n; k++) {
+        const Strip *s = &j->strips[j->inside[k]];
+        int l = s->left - high[x][0], r = s->right - high[x][1];
+        S64 own = s->bad + roll(2500) + 500 * (S64)(l * l + r * r) + 120 * cutAt[k][JOIN_UP + 1 + deep[x]], sum = NONE;
+        if (x == 0) {
+            sum = 0;
+            if (after >= 0) { i = j->cost[j->strips[after].number * n + k]; sum = j->inside[k] == after + 1 ? 0 : i == NEVER ? 200000 : weight(i) + 200; }
+            else if (ends & 1) end_of(s, 0, &sum);
+        } else for (i = 0; i < n; i++) {
+            int join = j->cost[i * n + k];
+            /* Rather a join that is seen than ground without a floor. */
+            c = all[(x - 1) * n + i] + (j->inside[k] == j->inside[i] + 1 ? 0 : join == NEVER ? 60000 : weight(join) + 200);
+            if (c >= sum) continue;
+            /* Not the same few again: how long ago was it on the way to there? */
+            for (m = x - 1, b = i; m > x - 14; b = back[m * n + b], m--) {
+                if (b == k) { c += 260 * (15 - (x - m)); break; }
+                if (!m) break;
+            }
+            if (c < sum) { sum = c; back[x * n + k] = i; }
+        }
+        all[x * n + k] = sum + own;
+    }
+    for (k = 0; k < n; k++) {
+        c = 0;
+        if (ends & 2) end_of(&j->strips[j->inside[k]], 1, &c);
+        c += all[(width - 1) * n + k];
+        if (c < bestCost) { bestCost = c; best = k; }
+    }
+    out->width = width;
+    for (x = width - 1, i = best; ; i = back[x * n + i], x--) { out->strip[JOIN_BESIDE + x] = j->inside[i]; if (!x) break; }
+    k = ends & 1 ? end_of(&j->strips[j->inside[i]], 0, &c) : 0;
+    memmove(out->strip + k, out->strip + JOIN_BESIDE, sizeof(int) * (size_t)width);
+    out->before = k;
+    for (x = 0; x < k; x++) out->strip[x] = j->inside[i] - k + x;
+    k = ends & 2 ? end_of(&j->strips[j->inside[best]], 1, &c) : 0;
+    for (x = 0; x < k; x++) out->strip[out->before + width + x] = j->inside[best] + 1 + x;
+    out->count = out->before + width + k;
+    free(back); free(all);
+    return 1;
+}
+const JoinWall *joiner_wall(const Joiner *j) { return &j->wall; }
 
 /* A map leaves out some layers of its base. */
 static int layer_in(const Stage *s, int layer) {

@@ -78,6 +78,18 @@ static void loop(void) {
         port_pad_request_quit();
         return;
     }
+    /* PORT_LOOK="SCIE 1 CSTL 1 file": that stage in the look of the other, as a map. */
+    if (getenv("PORT_LOOK") && port_bios_vblank_count() >= 60) {
+        char id[8], look[8], to[1000];
+        int part, lookPart;
+        if (sscanf(getenv("PORT_LOOK"), "%4s %d %4s %d %999s", id, &part, look, &lookPart, to) == 5) {
+            Stage *map = map_from_stage(id, part, look, lookPart);
+            port_log("look: %s", map && map_save(map, to) ? "written" : "not possible");
+            stage_close(map);
+        }
+        port_pad_request_quit();
+        return;
+    }
     /* PORT_MAP=file: plays it, for tests. */
     if (getenv("PORT_MAP") && port_bios_vblank_count() >= 60 && !map_used()) {
         char why[200];

@@ -28,8 +28,14 @@ int  map_base_can(const char *id);          /* can this level be a base? Not whe
 /* What he does in it goes with its base. MAP_WATER: he swims with Finn, seen from above (the level FINN). */
 enum { MAP_FOOT, MAP_WATER };
 int  map_play_of(const char *base);
+struct Stage *map_base(const char *base, int part);     /* the stage of the disc; to be closed. 0 = not one that can be a base */
 struct Stage *map_new(const char *base, int part, int width, int height);       /* empty; 0 = no such stage */
 struct Stage *map_blank(const struct Stage *map);   /* the same without what was put into it */
+/* The same with the tiles, backdrops and colours of another level (look.c); what he can do and what lives there stays
+ * that of the base. look: 0 or "" = none. */
+struct Stage *map_new_look(const char *base, int part, const char *look, int lookPart, int width, int height);
+/* The same for a map that is made of that stage of the disc. In its own tileset, and with its size, it has all layers. */
+struct Stage *map_new_copy(const char *base, int part, const char *look, int lookPart, int width, int height);
 int  map_size(struct Stage *map, int width, int height, int dx, int dy);        /* what is there moves by dx, dy */
 void map_parallax(struct Stage *map);       /* each far layer as fast as it can go without coming to its end */
 int  map_save(const struct Stage *map, const char *path);
@@ -44,6 +50,7 @@ int  map_air(int level, int stage, EvilAirMap *out);        /* for evil_air_of *
  * map's own, from PATH_OWN on. The game gets the level's list with the map's after it. */
 struct Stage;
 struct StageObject;
+struct StageZone;
 enum { PATH_OWN = 1001 };
 enum { PATH_ACROSS, PATH_DOWN, PATH_CIRCLE, PATH_EIGHT, PATH_SWOOP, PATH_LINE, PATH_RING, PATH_SHAPES };      /* the last two are drawn */
 typedef struct MapPath MapPath;
@@ -77,6 +84,7 @@ const struct Stage *map_used(void);
 unsigned map_used_sum(void);                /* of all that is in it: best times are for one map as it is */
 
 /* ---- platforms.c: what is made of tiles that join up, and stays one thing ------- */
+enum { PLATFORM_FITTED = -1 };              /* its look: it was made of another tileset, and drawn along its ground */
 struct Joiner *platform_joiner(const struct Stage *s);      /* for its base; kept until another is asked for. 0 = no floor */
 /* Its floor begins at that tile; one that touches others on the same line becomes one with them. Its number, or -1. */
 int  platform_add(struct Stage *s, struct Joiner *j, int x, int y, int width, int look);
@@ -89,6 +97,7 @@ typedef struct MapRecipe {
     int  part, width, height, seed;
     int  closed;                            /* 0 = platforms over a pit; 1 = floors above each other, no pit */
     int  rough, enemies, treats;            /* 0 to 3 */
+    int  stage;                             /* 1 = no map by chance: this part itself */
 } MapRecipe;
 struct Joiner;
 struct Stage *map_generate(const MapRecipe *r, struct Joiner *j);   /* j: of the base; 0 = it has no floor that can be used */
@@ -111,6 +120,32 @@ enum { CANAL_LINES = 16 };
 extern const short k_canalLines[CANAL_LINES][2][2];
 void *canal_walls(const struct Stage *s, int first, unsigned short *count);
 struct Stage *canal_generate(const MapRecipe *r);
+
+/* ---- pieces.c: towers, windows, statues of the level that a map has its tiles from -------- */
+enum { PIECE_STANDS, PIECE_INSIDE, PIECE_BUILDING, PIECE_LAYERS = 8 };
+typedef struct Piece {
+    int how, x, y, w, h;                    /* x, y: where the disc has it */
+    int foot;                               /* so many rows are above the floor it stands on */
+    int layers, layer[PIECE_LAYERS];        /* of the disc */
+    unsigned short *cells[PIECE_LAYERS];
+    unsigned char *kinds;                   /* what a building is to stand on */
+} Piece;
+const Piece *pieces_of(const struct Stage *map, int *count);
+int  piece_window(int cell);                /* does that tile belong to a window? After pieces_of */
+int  piece_layer(const struct Stage *map, int layer);       /* which of the map's is that layer of the disc? -1 = none */
+void piece_put(struct Stage *map, const Piece *p, int x, int y, int ground);
+struct JoinWall;
+void pieces_strew(struct Stage *map, const struct JoinWall *wall);      /* some where they fit; what is played stays */
+
+/* ---- look.c: another tileset -----------------------------------------------------
+ * The ground, things and zones are kept as they are. Only what is drawn is made anew, along the ground.
+ * from: a map, or a stage of the disc, which becomes one. before: the same map when it had this tileset last, or 0. */
+struct Stage *map_switched(const struct Stage *from, const char *look, int part, const struct Stage *before);   /* 0 = not possible */
+struct Stage *map_dressed(const struct Stage *map);         /* a copy with nothing but what is drawn by itself; no set pieces */
+struct Stage *map_from_stage(const char *base, int part, const char *look, int lookPart);   /* 0 = not possible */
+void map_dress(struct Stage *map);                          /* draws all of its ground */
+int  map_thing_ok(const struct Stage *map, struct StageObject *o);     /* can it be in a map? */
+int  map_zone_ok(const struct Stage *map, struct StageZone *z);
 
 /* ---- check_map.c: can it be played? ------------------------------------------ */
 enum { MAP_WRONG = 2, MAP_ODD = 1, MAP_PC_ONLY = 0 };   /* not legal; worth a look; too much for a PlayStation */
