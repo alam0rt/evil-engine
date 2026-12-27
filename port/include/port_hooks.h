@@ -48,6 +48,9 @@ typedef struct PortHooks {
     /* 1 = where the game draws its last picture again, all of it is drawn. The console
      * leaves out what is to the right of its 256th pixel. */
     int  (*whole_echo)(void);
+    /* 1 = what a see-through tile adds or takes away is left out where it is a single step of
+     * colour: the artists' empty parts, which show as squares around the things in a backdrop. */
+    int  (*clean_layers)(void);
     /* A file was dropped on the window. 1 = it is not a copy of the game, and was dealt with. */
     int  (*drop)(const char *path);
 } PortHooks;

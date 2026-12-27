@@ -6,9 +6,9 @@
 #include "clean.h"
 #include "evil.h"
 
-static int s_walls = 1, s_shadows = 1, s_echo = 1, s_tints = 1;
+static int s_walls = 1, s_shadows = 1, s_echo = 1, s_tints = 1, s_layers = 1;
 
-/* PORT_CLEAN: 0 to 15, 1 = walls, 2 = shadows, 4 = echo, 8 = tints, for tests; they are off there otherwise. */
+/* PORT_CLEAN: 0 to 31, 1 = walls, 2 = shadows, 4 = echo, 8 = tints, 16 = layers, for tests; they are off there otherwise. */
 static int wanted(int bit, int setting) {
     static int forced = -2;
     if (forced == -2) {
@@ -21,6 +21,7 @@ int clean_walls(void) { return wanted(1, s_walls); }
 int clean_shadows(void) { return wanted(2, s_shadows); }
 int clean_tints(void) { return wanted(8, s_tints); }
 static int whole_echo(void) { return wanted(4, s_echo); }
+static int clean_layers(void) { return wanted(16, s_layers); }
 
 /* How much smaller things are at the back of a strip. */
 #define STRIPS 128
@@ -71,6 +72,7 @@ static void frame(void) { s_now++; }
 static void init(void) {
     g_portHooks.quad_depth = clean_quad_depth;
     g_portHooks.whole_echo = whole_echo;
+    g_portHooks.clean_layers = clean_layers;
 }
 
 static const PortSetting k_settings[] = {
@@ -82,5 +84,7 @@ static const PortSetting k_settings[] = {
       SETTING_PICTURE, "WHOLE ECHOES", "THE TURNING PICTURES BEHIND THE 1970'S ARE NOT CUT OFF", .looks = 1, .locked = evil_locked, .play = EVIL_PART },
     { "soft_tints", &s_tints, 0, 1, "Klaymen and enemies change their colour slowly from one light to the next",
       SETTING_PICTURE, "SOFT LIGHT CHANGES", "KLAYMEN AND ENEMIES FADE FROM THE LIGHT OF ONE PLACE TO THE NEXT", .looks = 1, .locked = evil_locked, .play = EVIL_PART },
+    { "clean_layers", &s_layers, 0, 1, "no faint squares around see-through things in the backdrop",
+      SETTING_PICTURE, "CLEAN BACKDROPS", "NO FAINT SQUARES AROUND THE HOUSES IN SNO AND THE LIKE", .looks = 1, .locked = evil_locked, .play = EVIL_PART },
 };
-const EvilMod evil_clean_picture = { .name = "clean-picture", .settings = k_settings, .settingCount = 4, .init = init, .frame = frame };
+const EvilMod evil_clean_picture = { .name = "clean-picture", .settings = k_settings, .settingCount = 5, .init = init, .frame = frame };
