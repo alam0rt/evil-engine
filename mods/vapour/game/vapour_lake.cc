@@ -79,6 +79,19 @@ static struct { void *layer; const VapourWisps *how; } ribbons[WISPS];
 static void *hiddenGrids[16], *woodGrids[16];
 static int deepCount, ribbonCount, levelNow, stageNow;
 
+/* Few, and far: level, part, before which layer; every so many seconds, how many, wing, speed; between which lines; colour. */
+static const VapourBirds birdsAt[] = {
+    { 2, 1, 0, 50, 8, 3, 20, 18, 60, 10, 18, 18 },
+    { 3, 1, 0, 50, 8, 3, 20, 20, 75, 18, 12, 6 },           /* behind the ruins */
+    { 3, 3, 2, 42, 10, 4, 24, 25, 75, 66, 58, 54 },         /* over the falls */
+    { 7, 1, 1, 45, 7, 6, 40, 50, 150, 92, 104, 138 },       /* between the houses */
+    { 7, 2, 1, 45, 9, 4, 26, 40, 120, 112, 128, 164 },
+    { 16, 1, 2, 55, 8, 3, 18, 25, 80, 20, 22, 34 },
+    { 20, 2, 1, 50, 9, 4, 24, 30, 90, 12, 0, 0 },           /* before the moon */
+};
+static const VapourBirds *birds;
+static void *birdGrid;
+
 static const VapourLake *lake;
 static void *strips[LAKE_STRIPS], *still;
 
@@ -128,6 +141,9 @@ extern "C" void lake_stage(int level, int stage) {
     lake = 0;
     still = fallsGrid = 0;
     falls = 0;
+    birds = 0;
+    birdGrid = 0;
+    for (int i = 0; i < (int)COUNT(birdsAt); i++) if (birdsAt[i].level == level && birdsAt[i].stage == stage) birds = &birdsAt[i];
     woods = 0;
     snow = 0;
     vapour_no_flakes();
@@ -210,6 +226,7 @@ extern "C" void lake_layer(int number, void *grid) {
     }
     if (lake && number == lake->at) still = grid;
     if (falls && number == falls->at) fallsGrid = grid;
+    if (birds && number == birds->layer) birdGrid = grid;
     hiddenGrids[number & 15] = lake && (lake->hide >> number & 1) ? grid : 0;
     for (int i = 0; lake && i < LAKE_STRIPS; i++) if (lake->strips[i] == number) strips[i] = grid;
 }
@@ -393,9 +410,20 @@ static void Snow(int near) {
     if (!vapour_has_flakes(near)) CutFlakes(near, number);
     vapour_snow(near, g->camX, g->camY, d->scrollX, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
+static void Birds() {
+    GameState *g = g_pGameState;
+    LayerDef *d = g->level.Layer(birds->layer);
+    vapour_birds(birds, g->camX, g->camY, d->scrollX, d->scrollY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+}
+static void Before(void *grid);
+/* What is before a layer. The birds are behind all of that, for they are far away. */
 extern "C" void lake_draw(void *grid) {
-    int i;
     if (!grid || !Here()) return;
+    Before(grid);
+    if (grid == birdGrid && vapour_birds_wanted()) Birds();
+}
+static void Before(void *grid) {
+    int i;
     for (i = 0; i < deepCount; i++) if (deep[i].layer == grid) Deeper(i);
     if (vapour_also_wanted()) {
         for (i = 0; i < ribbonCount; i++) if (ribbons[i].layer == grid) Ribbons(i);
