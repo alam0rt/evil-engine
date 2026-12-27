@@ -592,6 +592,8 @@ static void quad_tex_ex(short px[4], short py[4], int pu[4], int pv[4],
      * then the STP texels with the tpage's blend rate. Without ABE everything
      * non-zero is opaque. */
     { int pass, npass = (abe && s_have_shader) ? 2 : 1;
+      /* A stretched picture: nearer to a pixel's corner, as measured against the emulator. */
+      float half = s_exact && (px[1] - px[0] != abs(pu[1] - pu[0]) || py[2] - py[1] != abs(pv[2] - pv[1])) ? 0.25f : 0;
       for (pass = 0; pass < npass; pass++) {
         if (s_have_shader) {
             pglUniform1i(s_u_stpmode, npass == 1 ? 0 : (pass == 0 ? 1 : 2));
@@ -613,7 +615,7 @@ static void quad_tex_ex(short px[4], short py[4], int pu[4], int pv[4],
           for (i = 0; i < 4; i++) {
             int k = order[i];
             glTexCoord2i(pu[k], pv[k]);
-            glVertex2f(px[k] + s_draw_off_x + s_point_x[i], py[k] + s_draw_off_y + s_point_y[i]);
+            glVertex2f(px[k] + s_draw_off_x + half + s_point_x[i], py[k] + s_draw_off_y + half + s_point_y[i]);
           } }
         glEnd();
       } }
