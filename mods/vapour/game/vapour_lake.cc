@@ -166,7 +166,7 @@ extern "C" int lake_hides(void *grid) {
     return 0;
 }
 
-enum { LEANS = 130 };       /* so far the wind pushes the top of a tendril to a side */
+enum { LEANS = 200 };       /* so far the wind pushes the top of a tendril to a side */
 /* With the camera to the sides, as the layer. The lake does not go up and down with it, and so they do not. */
 static void Place(int which, VapourSteam &steam) {
     GameState *g = g_pGameState;

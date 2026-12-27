@@ -163,8 +163,8 @@ columns as high as the screen, tendrils of steam rise from whirls on the water i
 `lake_water` (off by default) is the surface: waves in perspective that bend the mirror image in the still picture, rings
 from the whirls, rough and smooth patches, the light of the steam, and the deep, which is seen where the
 water is near or steep. Above it clouds hang so low that the far eggs reach into them (not in part 3, a cave). Every ten
-seconds the wind turns or changes its strength: all tendrils swing over, the water is rough when it blows hard, and the
-clouds go with it. `PORT_LAKE` 8 tries the
+seconds the wind turns or changes its strength: it comes from one side, and as each bit of a tendril
+has gone with the wind since it left the water, the change goes up in it as a bend. The water is rough when it blows hard. `PORT_LAKE` 8 tries the
 same on the smoke of Worm Graveyard. For tests: `PORT_LAKE=n`, 1 mist and steam, 2 water, 4 the
 levels below; add them up.
 
