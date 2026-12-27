@@ -3,6 +3,9 @@
 #include "assets.h"
 #include "own_stage.h"
 
+extern "C" char *getenv(const char *);
+extern "C" int atoi(const char *);
+
 enum { MOST = 4 };
 static const OwnStage *stages[MOST];
 static s32 count;
@@ -60,6 +63,8 @@ extern "C" int own_asset(int number, EvilAsset *a) {
     return 1;
 }
 extern "C" void own_begun() {
+    /* PORT_SEED=1: every level begins with the same chance, to compare a map with its stage. */
+    if (const char *seed = getenv("PORT_SEED")) srand(atoi(seed));
     const OwnStage *s = Playing(&g_pGameState->level);
     if (s && s->begun) s->begun();
 }

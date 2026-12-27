@@ -302,6 +302,76 @@ int joiner_make(Joiner *j, int width, int look, Platform *out) {
     return bestW;
 }
 
+int joiner_fit(const Joiner *j, int width, const U8 (*high)[2], const U8 *deep, int after, int ends, int look, Platform *out) {
+    int n = j->insideCount, x, i, k, m, b, best = -1, *back;
+    const S64 NONE = (S64)1 << 50;
+    S64 *all, bestCost = NONE, c;
+    static U8 cutAt[INSIDE][JOIN_ROWS + 1];     /* how much of it would be cut off square there, 0 to 16 */
+    if (width < 1 || width > JOIN_WIDE) return 0;
+    back = malloc(sizeof(int) * (size_t)(n * width));
+    all = malloc(sizeof(S64) * (size_t)(n * width));
+    s_seed = (U32)look * 7919u + 1;
+    memset(out, 0, sizeof(*out));
+    memset(cutAt, 0, sizeof(cutAt));
+    for (k = 0; k < n; k++) for (i = 1; i < JOIN_ROWS; i++) {
+        const Strip *s = &j->strips[j->inside[k]];
+        for (x = 0; x < 16; x++) cutAt[k][i] = (U8)(cutAt[k][i] + (s->px[i * 16 - 1][x][3] && s->px[i * 16][x][3]));
+    }
+    for (x = 0; x < width; x++) for (k = 0; k < n; k++) {
+        const Strip *s = &j->strips[j->inside[k]];
+        int l = s->left - high[x][0], r = s->right - high[x][1];
+        S64 own = s->bad + roll(2500) + 500 * (S64)(l * l + r * r) + 120 * cutAt[k][JOIN_UP + 1 + deep[x]], sum = NONE;
+        if (x == 0) {
+            sum = 0;
+            if (after >= 0) { i = j->cost[j->strips[after].number * n + k]; sum = j->inside[k] == after + 1 ? 0 : i == NEVER ? 200000 : weight(i) + 200; }
+            else if (ends & 1) end_of(s, 0, &sum);
+        } else for (i = 0; i < n; i++) {
+            int join = j->cost[i * n + k];
+            /* Rather a join that is seen than ground without a floor. */
+            c = all[(x - 1) * n + i] + (j->inside[k] == j->inside[i] + 1 ? 0 : join == NEVER ? 60000 : weight(join) + 200);
+            if (c >= sum) continue;
+            /* Not the same few again: how long ago was it on the way to there? */
+            for (m = x - 1, b = i; m > x - 14; b = back[m * n + b], m--) {
+                if (b == k) { c += 260 * (15 - (x - m)); break; }
+                if (!m) break;
+            }
+            if (c < sum) { sum = c; back[x * n + k] = i; }
+        }
+        all[x * n + k] = sum + own;
+    }
+    for (k = 0; k < n; k++) {
+        c = 0;
+        if (ends & 2) end_of(&j->strips[j->inside[k]], 1, &c);
+        c += all[(width - 1) * n + k];
+        if (c < bestCost) { bestCost = c; best = k; }
+    }
+    out->width = width;
+    for (x = width - 1, i = best; ; i = back[x * n + i], x--) { out->strip[JOIN_BESIDE + x] = j->inside[i]; if (!x) break; }
+    k = ends & 1 ? end_of(&j->strips[j->inside[i]], 0, &c) : 0;
+    memmove(out->strip + k, out->strip + JOIN_BESIDE, sizeof(int) * (size_t)width);
+    out->before = k;
+    for (x = 0; x < k; x++) out->strip[x] = j->inside[i] - k + x;
+    k = ends & 2 ? end_of(&j->strips[j->inside[best]], 1, &c) : 0;
+    for (x = 0; x < k; x++) out->strip[out->before + width + x] = j->inside[best] + 1 + x;
+    out->count = out->before + width + k;
+    free(back); free(all);
+    return 1;
+}
+int joiner_fill(const Joiner *j, int *layer) {
+    static int count[LAYERS][4096];
+    int i, r, k, x, best = 0, cell = 0;
+    memset(count, 0, sizeof(count));
+    for (i = 0; i < j->count; i++) for (r = JOIN_UP + 1; r < JOIN_ROWS; r++) for (k = j->layers - 1; k >= 0; k--) {
+        int t = j->strips[i].cell[k][r];
+        if (!(t & 0xFFF)) continue;
+        for (x = 0; x < 256 && j->strips[i].px[r * 16 + x / 16][x % 16][3]; x++) { }
+        if (x < 256) break;
+        if (++count[k][t & 0xFFF] > best) { best = count[k][t & 0xFFF]; cell = t; *layer = j->layer[k]; }
+        break;
+    }
+    return cell;
+}
+
 /* A map leaves out some layers of its base. */
 static int layer_in(const Stage *s, int layer) {
     int i;

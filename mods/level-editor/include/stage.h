@@ -63,6 +63,8 @@ typedef struct Stage {
         int  on;
         char key[17], title[41], author[41], base[5];
         int  part;
+        char look[5];                       /* its tiles and backdrops are from that level, if there is one: look.c */
+        int  lookPart;
         signed char layerOf[STAGE_LAYERS];  /* which layer of its base each is */
         unsigned char ground[STAGE_LAYERS]; /* 1 = it began empty */
         EvilAir air;                        /* fog, wind, clouds: map_air.h */

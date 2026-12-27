@@ -15,8 +15,8 @@ Joiner *platform_joiner(const Stage *s) {
     static int part;
     StageLevel levels[32];
     Stage *base = NULL;
-    const char *want = s->map.on ? s->map.base : s->id;
-    int i, n, wantPart = s->map.on ? s->map.part : s->stage;
+    const char *want = !s->map.on ? s->id : s->map.look[0] ? s->map.look : s->map.base;
+    int i, n, wantPart = !s->map.on ? s->stage : s->map.look[0] ? s->map.lookPart : s->map.part;
     if (!strcmp(id, want) && part == wantPart) return j;
     joiner_free(j);
     j = NULL;
