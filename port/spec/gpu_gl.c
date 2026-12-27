@@ -1166,7 +1166,8 @@ static void tile_add(const SPRT_16 *s, int raw, int abe) {
     if (abe) {
         struct tile_corner *g = &s_glass[s_glass_count++ * 4];
         memcpy(g, c, 4 * sizeof(*c));
-        for (i = 0; i < 4; i++) g[i].tpage += 0x1000;
+        int faint = (rate == 1 || rate == 2) && g_portHooks.clean_layers && g_portHooks.clean_layers();
+        for (i = 0; i < 4; i++) g[i].tpage += faint ? 0x5000 : 0x1000;
         s_glass_rate = rate;
     }
 }
@@ -1743,6 +1744,7 @@ static const char *k_vs_src =
     "  int stp = (color >> 15) & 1;\n" \
     "  if (uStpMode == 1 && stp != 0) discard;\n"   /* opaque pass: skip STP texels */ \
     "  if (uStpMode == 2 && stp == 0) discard;\n"   /* blend pass: only STP texels */ \
+    "  if (uFaint != 0 && (color & 0x7BDE) == 0) discard;\n"   /* no channel above 1 */ \
     "  oColor = vec4(rgbOf(color) * vTint.rgb, 1.0);\n" \
     "}\n"
 /* The mean of what one pixel of the output covers: no crawling where the picture
@@ -1762,20 +1764,21 @@ static const char *k_vs_src =
     "  }\n"
 
 /* The same for many tiles at once: each corner says where the texture is, as
- * the tpage and clut words, with the STP mode in bits 12-13 of the tpage. */
+ * the tpage and clut words, with the STP mode in bits 12-13 of the tpage, and
+ * bit 14 = leave out what is a single step of colour. */
 static const char *k_tiles_vs_src =
     "#version 130\n"
     "out vec2 vTexel;\n"
     "out vec4 vTint;\n"
     "flat out ivec4 vWhere;\n"
-    "flat out ivec2 vModes;\n"
+    "flat out ivec3 vModes;\n"
     "void main(){\n"
     "  int tpage = int(gl_MultiTexCoord0.z), clut = int(gl_MultiTexCoord0.w);\n"
     "  gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;\n"
     "  vTexel = gl_MultiTexCoord0.xy;\n"
     "  vTint = gl_Color;\n"
     "  vWhere = ivec4((tpage & 15) << 6, ((tpage >> 4) & 1) << 8 | ((tpage >> 11) & 1) << 9, (clut & 63) << 4, (clut >> 6) & 1023);\n"
-    "  vModes = ivec2((tpage >> 7) & 3, (tpage >> 12) & 3);\n"
+    "  vModes = ivec3((tpage >> 7) & 3, (tpage >> 12) & 3, (tpage >> 14) & 1);\n"
     "}\n";
 #define FS_HEAD \
     "#version 130\n" \
@@ -1788,13 +1791,15 @@ static const char *k_fs_src =
     "uniform ivec2 uClutBase;\n"
     "uniform int   uStpMode;\n"   /* 0=all, 1=only STP==0, 2=only STP==1 */
     "uniform int   uSmooth;\n"
+    "const int uFaint = 0;\n"
     "uniform ivec2 uFirst, uLast;\n"     /* smooth: the part of the page that is this picture */
     FS_BODY;
 static const char *k_tiles_fs_src =
     FS_HEAD
     "flat in ivec4 vWhere;\n"
-    "flat in ivec2 vModes;\n"
+    "flat in ivec3 vModes;\n"
     "const int uSmooth = 0;\n"
+    "#define uFaint vModes.z\n"
     "const ivec2 uFirst = ivec2(0), uLast = ivec2(0);\n"
     "#define uBitDepth vModes.x\n"
     "#define uStpMode vModes.y\n"

@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WAYS = ['2000', '2000', '2000', '8000', '4000']         # mostly to the right
 BUTTONS = ['40', '40', '40', '20', '80']
-MODS = {'PORT_FEEL': '1', 'PORT_CAMERA': '1', 'PORT_BETTER_ENEMIES': '1', 'PORT_WATER': '15', 'PORT_CLEAN': '15'}
+MODS = {'PORT_FEEL': '1', 'PORT_CAMERA': '1', 'PORT_BETTER_ENEMIES': '1', 'PORT_WATER': '15', 'PORT_CLEAN': '31'}
 KINDS = {'plain': {}, 'mods': MODS, 'wide': {'PORT_VIEW': '568'}, 'far': {'PORT_VIEW': '900', **MODS}, 'pauses': {}}
 PATIENCE = 1        # --patience
 
