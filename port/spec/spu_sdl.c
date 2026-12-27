@@ -48,6 +48,7 @@
 static const int s_adpcm_f0[5] = { 0, 60, 115, 98, 122 };
 static const int s_adpcm_f1[5] = { 0,  0, -52, -55, -60 };
 
+enum { EAR = 32 };                  /* a power of two; sound needs 0.6 ms, 28 samples, round a head */
 enum { TAPS = 8 };                  /* samples that are looked at for one that is heard; see sample_at */
 
 typedef struct {
@@ -65,6 +66,11 @@ typedef struct {
     unsigned char  keyed;           /* voice is producing output               */
     unsigned char  jumps;           /* it goes on otherwise than it was: see jump() */
     int            out_l, out_r;    /* what was heard of it last               */
+    int            side;            /* > 0: the right ear hears it so many samples later, < 0 the left */
+    short          heard[EAR];      /* the last ones, for that ear             */
+    int            heardAt;
+    float          shade;           /* what is left of the high tones there    */
+    float          dull, dulled;    /* 0, or how much of each sample gets through; what did */
 } PortVoice;
 
 static PortVoice     s_voice[SPU_NUM_VOICES + 1];  /* the last is for the port's own UI */
@@ -171,6 +177,8 @@ static void spu_key_on(PortVoice *v) {
     v->pos   = 0;
     v->frac  = 0;
     v->jumps = 1;
+    v->dulled = v->shade = 0;
+    memset(v->heard, 0, sizeof(v->heard));
     memset(v->buf, 0, sizeof(v->buf));
     if (spu_decode_block(v) == 0) {
         v->keyed = 0;
@@ -251,8 +259,9 @@ static void mix_stream(short *out, int frames) {
 
 /* ---- mixer (SDL audio thread) ------------------------------------------- *
  * The effects have 11025 or 22050 samples a second. What is between two of them decides how they sound: the
- * console bends a curve through the last four (spu_curve.h). With clear_sound it is a longer one that
+ * console bends a curve through the last four (spu_curve.h). With g_spuClear it is a longer one that
  * keeps more of the high tones. */
+int g_spuClear;
 static float s_sharp[256][TAPS];
 
 static void make_sharp(void) {
@@ -271,7 +280,7 @@ static void make_sharp(void) {
 static int sample_at(const PortVoice *v) {
     const short *last = &v->buf[TAPS - 1 + v->pos];
     int i = v->frac >> 4, k;
-    if (g_host_options.clear_sound) {
+    if (g_spuClear) {
         float sum = 0;
         for (k = 0; k < TAPS; k++) sum += last[k - (TAPS - 1)] * s_sharp[i][k];
         return (int)sum;
@@ -309,8 +318,17 @@ static void mix_voice(PortVoice *v, int (*sum)[2], int frames) {
             if (v->pos >= SPU_BLOCK_SAMPLES) v->pos = 0;
         }
         s = sample_at(v);
-        l = ((s * v->vol_l) >> 15) * s_master_vol >> 14;
-        r = ((s * v->vol_r) >> 15) * s_master_vol >> 14;
+        if (v->dull) s = (int)(v->dulled += (s - v->dulled) * v->dull);
+        l = r = s;
+        if (v->side) {
+            int late = v->heard[(v->heardAt - abs(v->side)) & (EAR - 1)];
+            v->heard[v->heardAt++ & (EAR - 1)] = (short)s;
+            v->shade += (late - v->shade) * (1 - 0.6f * abs(v->side) / EAR);
+            if (v->side > 0) r = (int)v->shade;
+            else l = (int)v->shade;
+        }
+        l = ((l * v->vol_l) >> 15) * s_master_vol >> 14;
+        r = ((r * v->vol_r) >> 15) * s_master_vol >> 14;
         if (v->jumps) jump(v, i, l, r);
         v->out_l = l;
         v->out_r = r;
@@ -501,6 +519,27 @@ void SpuSetVoiceVolume(int voice, short l, short r) {
         s_voice[voice].vol_l = l;
         s_voice[voice].vol_r = r;
         s_voice[voice].jumps = 1;
+        SPU_UNLOCK();
+    }
+}
+
+/* For headphones. side: -100 = from the left, 0 = in front, 100 = from the right. */
+void port_spu_voice_side(int voice, int side) {
+    int late = -side * 28 / 100;
+    if (voice >= 0 && voice < SPU_NUM_VOICES) {
+        SPU_LOCK();
+        if (s_voice[voice].side != late) s_voice[voice].jumps = 1;
+        if (!s_voice[voice].side) memset(s_voice[voice].heard, 0, sizeof(s_voice[voice].heard));
+        s_voice[voice].side = late;
+        SPU_UNLOCK();
+    }
+}
+
+/* 0 = as it is, to 100: as from behind a wall. */
+void port_spu_voice_dull(int voice, int percent) {
+    if (voice >= 0 && voice < SPU_NUM_VOICES) {
+        SPU_LOCK();
+        s_voice[voice].dull = percent ? 1 - 0.88f * sqrtf(percent / 100.0f) : 0;
         SPU_UNLOCK();
     }
 }

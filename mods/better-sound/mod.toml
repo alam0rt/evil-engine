@@ -1,0 +1,3 @@
+description = "Sound effects that are clear, and heard from where they are"
+builds = ["pc"]
+needs = ["evil-engine"]
