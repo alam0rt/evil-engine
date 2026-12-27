@@ -37,7 +37,7 @@ extern "C" void vapour_stage(int level, int stage) {
     eventCount = 0;
     place = 0;
     for (int i = 0; i < vapour_placeCount; i++)
-        if (vapour_places[i].level == level && (!vapour_places[i].stage || vapour_places[i].stage == stage)) place = &vapour_places[i];
+        if ((!vapour_places[i].level || vapour_places[i].level == level) && (!vapour_places[i].stage || vapour_places[i].stage == stage)) place = &vapour_places[i];
     if (!place || place->fires) {
         const VapourPlace *other = vapour_elsewhere(level, stage);
         if (other) place = other;

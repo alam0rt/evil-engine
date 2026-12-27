@@ -54,7 +54,7 @@ extern const int vapour_shownCount;
 enum { VAPOUR_NOTHING, VAPOUR_SNOW, VAPOUR_DUST, VAPOUR_EMBERS };
 
 typedef struct VapourPlace {
-    unsigned char level, stage;         /* stage 0 = all of them                   */
+    unsigned char level, stage;         /* stage 0 = all of them. Level 0 = all without a row of their own */
     unsigned char r, g, b;
     short depth;            /* it is in front of what is that far back             */
     unsigned hide;          /* the layers it takes the place of, a bit for each:
