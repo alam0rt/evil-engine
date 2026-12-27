@@ -56,7 +56,7 @@ extern void AddPrim(void *ot, void *p);
     "  float puffs = 0.60 * cloud(vec2(a * 0.22, seed * 3.0 + side + t * 0.05)) + 0.40 * cloud(vec2(a * 0.62, seed * 5.0 + side - t * 0.07));\n" \
     "  float v = up / (high * sqrt(there) * (0.62 + 0.95 * puffs) + 0.01), edge = 1.0 - smoothstep(0.50, 1.25, abs(v));\n" \
     "  float inside = 0.72 + 0.38 * cloud(vec2(a * 0.30 + v * 0.4, up / high * 1.3 + seed)) + 0.22 * cloud(vec2(a * 0.9, up / high * 2.6 + seed));\n" \
-    "  return vec2(inside * (0.56 + 0.62 * clamp(v + 0.1, -0.8, 1.0)), edge * smoothstep(0.0, 0.45, there));\n" \
+    "  return vec2(inside * (0.10 + 1.15 * smoothstep(-0.75, 0.85, v)), edge * smoothstep(0.0, 0.45, there) * (0.55 + 0.45 * smoothstep(0.62, 1.05, inside)));\n" \
     "}\n"
 /* A squall has caught a roll there: it bends up out of its bed, is drawn out, and whirls into the sky, two strands
  * round each other. dx from where it is caught, leans[] from row 2 of the table; grown = so far up it has got, let = so
@@ -83,7 +83,7 @@ extern void AddPrim(void *ot, void *p);
     "  float d1 = (d - wide * 0.52 * sin(a)) / (wide * 0.50), d2 = (d + wide * 0.58 * sin(a)) / (wide * 0.36), d3 = d / (wide * 1.05);\n" \
     "  float strands = (0.85 * exp(-d1 * d1) + 0.65 * exp(-d2 * d2)) * mix(1.0, smoothstep(0.20, 0.70, puff), smoothstep(0.0, 0.35, m));\n" \
     "  float there = smoothstep(grown, grown - 0.25, n) * smoothstep(let - 0.25, let, n) * smoothstep(1.0, 0.62, n) * smoothstep(-thin * 1.4, 0.0, up);\n" \
-    "  return vec2(0.70 + 0.35 * puff + 0.25 * cos(a), clamp(0.50 * exp(-d3 * d3) + 1.1 * strands, 0.0, 1.0) * there);\n" \
+    "  return vec2((0.25 + 0.95 * puff) * (0.95 + 0.55 * clamp(-d / wide, -1.0, 1.0) + 0.30 * cos(a)), clamp(0.42 * exp(-d3 * d3) + strands, 0.0, 1.0) * there);\n" \
     "}\n"
 #define STRIPS(strip) \
     "#version 120\n" \
@@ -93,7 +93,9 @@ extern void AddPrim(void *ot, void *p);
     AIR_NOISE ROLL WHIRL \
     "void main() {\n" \
     "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125)).xy;\n" \
-    "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, y = gl_TexCoord[0].y, cam = gl_TexCoord[0].x - sx, t = uLight.w, sum = 0.0;\n" \
+    "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, y = gl_TexCoord[0].y, cam = gl_TexCoord[0].x - sx, t = uLight.w;\n" \
+    "  vec3 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875)).rgb;\n" \
+    "  vec4 all = vec4(0.0);\n" \
     "  for (int i = 0; i < 3; i++) {\n" \
     "    float s = (STRIP + (float(i) + 0.5) / 3.0) / 4.0;\n"               /* 0 = far, 1 = near */ \
     "    float base = 94.0 + 138.0 * pow(s, 1.32), near = 0.02 + 0.48 * pow(s, 1.5);\n" \
@@ -104,13 +106,13 @@ extern void AddPrim(void *ot, void *p);
     "      vec4 d = texture2D(uFlow, vec2((float(j) + 4.5) / 32.0, 0.375));\n" \
     "      float dx = sx - c.y, w = 12.0 + 19.0 * s, from = (dx - w * 5.0) / (w * 4.0), gap = (dx + w * 1.5) / (w * 3.2);\n" \
     "      caught = d.y * vec2(exp(-from * from), 0.95 * exp(-gap * gap));\n"     /* it feeds on the right side, and leaves a gap on the left */ \
-    "      up_ = whirl(dx, base - y, base * 1.12, w, (3.4 + 5.2 * s), float(j), c.w, t, c.z, d.x);\n" \
+    "      up_ = whirl(dx, base - y, base * 1.12, w, (4.3 + 6.2 * s), float(j), c.w, t, c.z, d.x);\n" \
     "    }\n" \
-    "    vec2 one = roll(sx + cam * near, base - y, 3.4 + 5.2 * s, 150.0 + 260.0 * s, s * 12.0 + 1.0, t, air.x * (5.0 + 30.0 * s), air.y, caught);\n" \
-    "    sum = mix(sum, (0.62 + 0.42 * s) * one.x, one.y);\n"              /* it hides the one behind */ \
-    "    sum = mix(sum, (1.00 + 0.50 * s) * up_.x, up_.y);\n" \
+    "    vec2 one = roll(sx + cam * near, base - y, 4.3 + 6.2 * s, 150.0 + 260.0 * s, s * 12.0 + 1.0, t, air.x * (5.0 + 30.0 * s), air.y, caught);\n" \
+    "    all = mix(all, vec4(shade + uLight.rgb * (1.0 - exp(-1.5 * (0.60 + 0.70 * s) * one.x)), 1.0), one.y * (0.62 + 0.30 * s));\n" \
+    "    all = mix(all, vec4(shade + uLight.rgb * (1.0 - exp(-1.5 * (0.95 + 0.55 * s) * up_.x)), 1.0), up_.y * (0.66 + 0.24 * s));\n" \
     "  }\n" \
-    "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-1.5 * sum)), 1.0);\n" \
+    "  gl_FragColor = all;\n" \
     "}\n"
 
 int lake_on = 1, lake_also, castle_fog;
@@ -153,8 +155,8 @@ static void catch_some(float before, float t, float gone, int camX) {
 
 /* The wind over the lake, four rows. 0: for each 32 pixels how far it has carried what drifts to the left, and how
  * hard a gust is there. 1: the squalls: which roll (-1 = none), where on screen, how far up, a number of its own; then how far
- * up it has let go, and how much of the roll it has. 2: how each leans, from its foot to its top. */
-static SurfaceTable *breeze(unsigned time, int camX) {
+ * up it has let go, and how much of the roll it has. 2: how each leans, from its foot to its top. 3: the colour of a cloud where no light falls on it. */
+static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
     static float cells[2][ACROSS * 4 * 4];
     static SurfaceTable tables[2];
     static unsigned last = ~0u;
@@ -165,6 +167,7 @@ static SurfaceTable *breeze(unsigned time, int camX) {
     now ^= 1;
     row = cells[now];
     memset(row, 0, sizeof cells[now]);
+    for (i = 0; i < 3; i++) row[3 * ACROSS * 4 + i] = lake->deep[i] / 255.0f;
     all = 0.45f * t - air_drift(time);
     if (time < last || time - last > 50) for (i = 0; i < SQUALLS; i++) squalls[i].from = -1000;
     else catch_some(last * 0.02f, t, all, camX);
@@ -210,7 +213,8 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int cam
     SetLightField(p);
     p->soft = 1;
     p->shader = lake->also ? &shaders[lake->thick][strip] : &clouds[strip];
-    p->flow = lake->also ? &air : breeze(time, camX);
+    p->flow = lake->also ? &air : breeze(lake, time, camX);
+    p->covers = !lake->also;
     p->cell = 1024.0f / p->flow->w;          /* so that .z goes over 1024 pixels */
     p->offX = p->offY = -0.5f;
     p->x = camX;

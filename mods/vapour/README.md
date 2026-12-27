@@ -165,7 +165,8 @@ a row for fires start without wind, mist and grains. A panel shows the numbers:
 
 Ynt Eggs lays four see-through strips over its lake, which repeat and drift to the left. `lake_mist` puts three long
 clouds in the place of each, in the same colours (`game/vapour_lake.cc`, `pc/lake.c`): twelve, one behind the other, the
-nearer the longer, the thicker and the faster: rolls, light above and darker below, with a gap to the next. The lake itself is the level's
+nearer the longer, the thicker and the faster: rolls, light above and darker below, with a gap to the next. They are not light that is added, as
+the strips were: each hides what is behind it (`covers` in `surface.h`), so nothing glows where two cross. The lake itself is the level's
 own still picture, a mirror. The columns as high as the screen in parts 2, 3 and 5
 are gone.
 

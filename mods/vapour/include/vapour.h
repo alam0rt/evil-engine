@@ -130,7 +130,8 @@ typedef struct VapourLake {
     short down;                             /* so many pixels lower than in the first part */
     unsigned char r, g, b;
     /* Its water, in the still picture at the back (layer 0): the far shore, the first line that is nothing but
-     * water, the last that is painted; and the colour of the deep. */
+     * water, the last that is painted; and the colour of the deep. For Ynt Eggs: that of
+     * a cloud in the shade, a little darker than the sky. */
     short shore, line, last;
     unsigned char deep[3];
     unsigned char also;                     /* not Ynt Eggs, a setting of its own: its strips stay, and the mist

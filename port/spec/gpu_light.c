@@ -47,7 +47,7 @@ static GLuint small_picture(int w, int h, GLuint *texture) {
     *texture = s->tex;
     if (w == s->w && h == s->h) return s->fbo;
     glBindTexture(GL_TEXTURE_2D, s->tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);     /* to the edge */
@@ -85,6 +85,7 @@ static void light_draw(const OwnPacket *own) {
         pglBindFramebuffer(GL_FRAMEBUFFER, at.fbo);
     }
     blend_for_abe(1, ADDED);
+    if (p->covers) glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     if (texture) {
         glEnable(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, texture);

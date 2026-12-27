@@ -71,6 +71,8 @@ typedef struct LightPacket {
     SurfaceTable *flow;
     float cell, offX, offY;
     float x, y, time, r, g, b;
+    int covers;                         /* 0 = light, which is added. 1 = it hides what is behind it, by its alpha, which its
+                                         * colour has been multiplied with */
     int soft;                           /* 1 = one pixel for one of the game's is enough */
     float level, down;                  /* it goes with the level to the sides and down, also between two steps: 1 = as fast */
 } LightPacket;
