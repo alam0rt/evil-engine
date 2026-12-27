@@ -513,7 +513,7 @@ void stage_set_live(const Stage *s, int startX, int startY) {
 
 void stage_view_free(StageView *v) {
     port_lend_back(v->header); port_lend_back(v->tilemaps); port_lend_back(v->layers); port_lend_back(v->kinds);
-    port_lend_back(v->objects); port_lend_back(v->zones); port_lend_back(v->paths);
+    port_lend_back(v->objects); port_lend_back(v->zones); port_lend_back(v->paths); port_lend_back(v->walls);
     memset(v, 0, sizeof(*v));
 }
 void stage_view(const Stage *s, StageView *view) {
@@ -560,6 +560,7 @@ void stage_view_make(const Stage *s, StageView *view) {
     old.objects = port_lend(sizeof(StageObject) * (size_t)(s->objectCount + 1));
     memcpy(old.objects, s->objects, sizeof(StageObject) * (size_t)s->objectCount);
     if (s->map.on) old.paths = path_list(s, old.objects);
+    if (canal_map(s)) old.walls = canal_walls(s, path_first_line(s), &header->paths);
     header->zones = (U16)s->zoneCount;
     old.zones = port_lend(sizeof(StageZone) * (size_t)(s->zoneCount + 1));
     memcpy(old.zones, s->zones, sizeof(StageZone) * (size_t)s->zoneCount);

@@ -166,15 +166,17 @@ int path_seen(const Stage *s, const StageObject *o, short (*to)[2], int most) {
     return n;
 }
 
+int path_first_line(const Stage *s) { return path_most(s) + s->map.pathCount + 1; }
 void *path_list(const Stage *s, StageObject *things) {
     static short points[STAGE_PATHS][POINTS][2];
     static int counts[STAGE_PATHS];
-    unsigned size = 0, had = (unsigned)path_most(s), n = had + (unsigned)s->map.pathCount, all, at;
+    unsigned size = 0, had = (unsigned)path_most(s), n = had + (unsigned)s->map.pathCount, lines = canal_map(s) ? CANAL_LINES : 0, line = n, all, at;
     const U8 *of = stage_asset(s->mapFile, 503, &size);
     U8 *list;
     unsigned i, old = had ? size - 4 - had * 12 : 0;
     int k;
-    all = 4 + n * 12 + ((old + 3) & ~3u);
+    n += lines;
+    all = 4 + n * 12 + ((old + 3) & ~3u) + lines * 16;
     for (i = 0; i < (unsigned)s->map.pathCount; i++) {
         counts[i] = path_points(&s->map.paths[i], points[i], POINTS);
         all += 8 + (unsigned)counts[i] * 4;
@@ -197,6 +199,13 @@ void *path_list(const Stage *s, StageObject *things) {
         memcpy(list + at + 4, &count, 2);   /* before it: where a platform's beam ends, 0 = it has none */
         memcpy(list + at + 6, points[i], (size_t)count * 4);
         at += 8 + (unsigned)count * 4;
+    }
+    for (i = 0; i < lines; i++, at += 16) {
+        unsigned item[3] = { line + i, 14, at };
+        unsigned short count = 2;
+        memcpy(list + 4 + (line + i) * 12, item, 12);
+        memcpy(list + at + 4, &count, 2);
+        memcpy(list + at + 6, k_canalLines[i], 8);
     }
     for (k = 0; k < s->objectCount; k++) {
         StageObject *o = &things[k];

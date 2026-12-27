@@ -34,7 +34,7 @@ typedef struct StageObject {                /* asset 501 */
 
 typedef struct StageZone { short l, t, r, b; unsigned kind; int arg; } StageZone;     /* asset 502 */
 
-enum { STAGE_PLATFORMS = 600, STAGE_PATHS = 128, PATH_NODES = 24 };
+enum { STAGE_PLATFORMS = 600, STAGE_PATHS = 128, PATH_NODES = 24, STAGE_CANAL = 1250 };
 enum { STAGE_LAYERS = 32, STAGE_OBJECTS = 2000, STAGE_ZONES = 500 };
 
 /* A sprite that a thing of this map needs and its level does not have. */
@@ -70,6 +70,7 @@ typedef struct Stage {
         struct MapPlatform { short x, y, width, got; int look; } platforms[STAGE_PLATFORMS];
         int  pathCount;                     /* what flies or moves goes along them: paths.c */
         struct MapPath { short shape, w, h, speed, nodes, node[PATH_NODES][2]; } paths[STAGE_PATHS];
+        unsigned char canal[STAGE_CANAL];   /* a map seen from above: a bit for each 4 x 4 tiles, 1 = water: canal.c */
     } map;
 } Stage;
 
@@ -92,7 +93,7 @@ int    stage_load(Stage *s, const char *path);          /* applies a file; the n
 int    stage_save(const Stage *s, const Stage *disc, const char *path);
 
 /* What the game gets instead of its own. It stays until the next one is made. */
-typedef struct StageView { void *header, *tilemaps, *layers, *kinds, *objects, *zones, *paths; } StageView;      /* paths: 0 = those of its level */
+typedef struct StageView { void *header, *tilemaps, *layers, *kinds, *objects, *zones, *paths, *walls; } StageView;      /* paths: 0 = those of its level; walls: canal.c */
 void   stage_view(const Stage *s, StageView *view);
 void   stage_view_make(const Stage *s, StageView *view);    /* one that stays until stage_view_free */
 void   stage_view_free(StageView *view);

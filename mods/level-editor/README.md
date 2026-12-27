@@ -46,6 +46,11 @@ every disc that has those tiles. What a disc lacks is left out, and the game say
 | 8 Air | Fog, wind, what falls and clouds: twelve to begin with, and each number to change. The author chose it, so it is there whatever effects the player has on, but not in Klassic. |
 | 9 Make | A map by chance: which stage it is like, how large, open over a pit or closed like a cave, how rough, how many enemies and treats. |
 
+What he does in a map goes with the level it is made of. Made of The Amazing Drivey Finn he swims with Finn, seen from
+above, and tool 6 is **Canals**: draw water and land with a brush, and the banks, corners and the walls down to the
+bottom are made to fit. "The exit" goes into the water too. In such a map only mines and treats work; the check looks
+for a way through the water.
+
 A flyer or a moving platform has a **way**: side to side, up and down, a circle, an eight, a swoop, or a line you draw. Drag the
 white points of a drawn one. The dots are 8 steps apart, so where they are close it is slow.
 
@@ -66,5 +71,6 @@ What `stages/*.txt` has, and first:
     map size 80 60               in tiles
     map air own 0 fog 90 high 44 what is not named is as usual
     map platform 3 8 48 48 6231  x, y, the width that was asked for, the one it got, which look
+    map canal 3 00efff00fff0     seen from above, row 3 of the cells of 4 x 4 tiles: a bit for each, 1 = water, the first is the lowest
     map path 0 96 48 4           shape (0 side to side, 1 up and down, 2 circle, 3 eight, 4 swoop, 5 line, 6 ring), width, height,
                                  half pixels in a step; for 5 and 6 the points. A thing's group is 1001 for the first one

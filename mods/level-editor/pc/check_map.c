@@ -87,16 +87,61 @@ static void say(int how, int x, int y, const char *text) {
     snprintf(s_out[i].text, sizeof(s_out[i].text), "%s", text);
 }
 
-int map_check(const Stage *s, MapIssue *out, int most) {
-    int x = s->header.startX, y = s->header.startY, i, k, exits = 0, near = 0, lost = 0, away = 0, awayX = 0, awayY = 0;
+/* From above there are no floors: all tiles that he can swim to from there. Walls are three deep, so none is behind them. */
+static U8 *swim(const Stage *s, int x, int y) {
+    int w = s->header.width, h = s->header.height, left = 0, i;
+    static const signed char k_to[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+    U8 *been = calloc((size_t)w * (size_t)h, 1);
+    int *todo = malloc(sizeof(int) * (size_t)w * (size_t)h);
+    if (!stage_kind_at(s, x, y)) { been[y * w + x] = 1; todo[left++] = y * w + x; }
+    while (left) {
+        int at = todo[--left];
+        for (i = 0; i < 4; i++) {
+            int nx = at % w + k_to[i][0], ny = at / w + k_to[i][1], k;
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h || been[ny * w + nx]) continue;
+            k = stage_kind_at(s, nx, ny);
+            if (k && k != 0xB5 && k != 0xB7 && k != 0xDD && k != 0xDF) continue;     /* half of a slope is water */
+            been[ny * w + nx] = 1;
+            if (!k) todo[left++] = ny * w + nx;
+        }
+    }
+    free(todo);
+    return been;
+}
+static void check_canal(const Stage *s, int x, int y) {
+    int i, tx, ty, exits = 0, near = 0, dry = 0, right;
+    U8 *been = swim(s, x, y);
+    char text[100];
+    if (stage_kind_at(s, x, y) || !canal_water(s, x / CANAL, y / CANAL)) say(MAP_WRONG, x, y, "THE START IS NOT IN THE WATER");
+    else {
+        for (right = 0; right < 8 && !stage_kind_at(s, x + right, y); right++) { }
+        if (right < 8) say(MAP_ODD, x, y, "HE COMES IN SWIMMING TO THE RIGHT, AND THERE IS NO ROOM");
+    }
+    for (i = 0; i < s->zoneCount; i++) {
+        const StageZone *z = &s->zones[i];
+        if (z->kind) continue;
+        exits++;
+        for (ty = z->t / 16; ty < z->b / 16; ty++) for (tx = z->l / 16; tx < z->r / 16; tx++) {
+            if (tx >= 0 && ty >= 0 && tx < s->header.width && ty < s->header.height) near |= been[ty * s->header.width + tx];
+        }
+    }
+    if (!exits) say(MAP_WRONG, -1, -1, "THERE IS NO EXIT: THE CANALS TOOL HAS ONE");
+    else if (!near) say(MAP_WRONG, s->header.startX, s->header.startY, "NO WATER LEADS FROM THE START TO THE EXIT");
+    for (i = 0; i < s->objectCount; i++) {
+        int ox = s->objects[i].x / 16, oy = s->objects[i].y / 16;
+        if (ox < 0 || oy < 0 || ox >= s->header.width || oy >= s->header.height) { say(MAP_WRONG, -1, -1, "A THING IS OUTSIDE OF THE MAP"); continue; }
+        if (!canal_thing(&s->objects[i])) { say(MAP_WRONG, ox, oy, "THIS THING ONLY WORKS WHERE HE IS ON FOOT"); continue; }
+        if (!been[oy * s->header.width + ox] && s->objects[i].type < 201) { dry++; x = ox; y = oy; }
+    }
+    if (dry) { snprintf(text, sizeof(text), "%d OF THE THINGS CANNOT BE REACHED", dry); say(MAP_ODD, x, y, text); }
+    free(been);
+}
+
+static void check_foot(const Stage *s, int x, int y) {
+    int i, k, exits = 0, near = 0, lost = 0, away = 0, awayX = 0, awayY = 0;
     static short way[300][2];
     char text[100];
     U8 *been;
-    MapLoad load;
-    s_out = out;
-    s_count = 0;
-    s_most = most;
-    if (x < 0 || y < 0 || x >= s->header.width || y >= s->header.height) { say(MAP_WRONG, -1, -1, "THE START IS OUTSIDE OF THE MAP"); return s_count; }
     if (stage_kind_at(s, x, y) == WALL || stage_kind_at(s, x, y - 1) == WALL) say(MAP_WRONG, x, y, "THE START IS INSIDE A WALL");
     if (floor_under(s, x, y) < 0) say(MAP_WRONG, x, y, "THERE IS NO FLOOR BELOW THE START");
     else if (floor_under(s, x, y) - y < 4) say(MAP_ODD, x, y, "THE START IS TOO LOW: HE DROPS IN, 6 TILES ABOVE THE FLOOR ARE BEST");
@@ -131,6 +176,18 @@ int map_check(const Stage *s, MapIssue *out, int most) {
     if (lost) { snprintf(text, sizeof(text), "%d OF THE MONKEYS HAVE NO FLOOR BELOW THEM", lost); say(MAP_ODD, x, y, text); }
     if (away) { snprintf(text, sizeof(text), "%d OF THE THINGS LEAVE THE MAP ON THEIR WAY", away); say(MAP_ODD, awayX, awayY, text); }
     free(been);
+}
+
+int map_check(const Stage *s, MapIssue *out, int most) {
+    int x = s->header.startX, y = s->header.startY;
+    char text[100];
+    MapLoad load;
+    s_out = out;
+    s_count = 0;
+    s_most = most;
+    if (x < 0 || y < 0 || x >= s->header.width || y >= s->header.height) { say(MAP_WRONG, -1, -1, "THE START IS OUTSIDE OF THE MAP"); return s_count; }
+    if (canal_map(s)) check_canal(s, x, y);
+    else check_foot(s, x, y);
     map_load_of(s, &load);
     if (load.things > load.thingsMost) { snprintf(text, sizeof(text), "PC ONLY: %d THINGS, THE ORIGINAL HAS %d AT MOST", load.things, load.thingsMost); say(MAP_PC_ONLY, -1, -1, text); }
     if (load.near > load.nearMost) { snprintf(text, sizeof(text), "PC ONLY: %d THINGS NEAR EACH OTHER, THE ORIGINAL HAS %d AT MOST", load.near, load.nearMost); say(MAP_PC_ONLY, -1, -1, text); }
@@ -143,11 +200,12 @@ int map_check(const Stage *s, MapIssue *out, int most) {
 void map_test(const char *folder) {
     const char *only = getenv("PORT_TEST_ONLY");       /* these levels */
     StageLevel levels[32];
-    int i, k, c, n = stage_levels(levels, 32), made = 0, bad = 0;
+    int i, k, c, n = stage_levels(levels, 32), made = 0, bad = 0, most;
     for (i = 0; i < n; i++) for (k = 1; map_base_can(levels[i].id) && (!only || strstr(only, levels[i].id)) && k <= levels[i].stages; k++) {
         Stage *base = stage_open(i, k);
         Joiner *j = base ? joiner_new(base) : NULL;
-        for (c = 0; c < 2; c++) {
+        most = map_play_of(levels[i].id) == MAP_WATER ? 12 : 2;
+        for (c = 0; c < most; c++) {
             MapRecipe r = { "", 0, 180, 0, 0, 0, 0, 0, 0 };
             char path[1200], why[200] = "";
             MapIssue issues[20];
@@ -155,11 +213,12 @@ void map_test(const char *folder) {
             int count, q, differ = 0;
             strcpy(r.base, levels[i].id);
             r.part = k; r.closed = c; r.height = c ? 60 : 40; r.width = c ? 80 : 180; r.seed = i * 100 + k; r.rough = k % 4; r.enemies = 2; r.treats = 2;
+            if (most > 2) { r.closed = c & 1; r.rough = c % 4; r.width = 60 + c * 37; r.height = 16 + c * c % 7 * 13; r.enemies = c / 3; r.seed = c * 991 + 1; }
             map = map_generate(&r, j);
             if (!map) { port_log("maps: %s %d has no floor to build with", r.base, k); break; }
             made++;
             snprintf(map->map.title, sizeof(map->map.title), "%s %d %s", r.base, k, c ? "FLOORS" : "OPEN");
-            snprintf(path, sizeof(path), "%s/%s-%d-%s.smm", folder, r.base, k, c ? "closed" : "open");
+            snprintf(path, sizeof(path), "%s/%s-%d-%s%s%.0d.smm", folder, r.base, k, c & 1 ? "closed" : "open", c > 1 ? "-" : "", c > 1 ? c : 0);
             if (!map_save(map, path)) { port_log("maps: %s cannot be written", path); bad++; }
             again = map_load(path, why, sizeof(why));
             if (!again) differ = 1;

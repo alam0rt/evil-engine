@@ -121,7 +121,7 @@ def main():
     program = launcher(os.path.abspath(args.port), out)
     checks = {'replays': ['check_replays.py', program, '--kinds', 'plain,mods,wide', '--patience', '10', '--jobs', str(args.jobs)],
               'files': ['check_files.py', program], 'stages': ['check_stages.py', program, os.environ['SKULLMONKEYS_BLB']],
-              'maps': ['check_maps.py', program, '--levels', 'SCIE SNOW', '--broken', '60', '--jobs', str(args.jobs)],
+              'maps': ['check_maps.py', program, '--levels', 'SCIE SNOW FINN', '--broken', '60', '--jobs', str(args.jobs)],
               'random': ['play_random.py', program, '--first', str(args.first), '--runs', str(args.runs), '--patience', '5',
                          '--jobs', str(args.jobs), '--out', f'{out}/random']}
     bad = []

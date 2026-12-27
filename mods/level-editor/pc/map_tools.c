@@ -105,6 +105,7 @@ static void resize(int dw, int dh) {
     h = (int)limit(h, MAP_LOW, MAP_HIGH);
     if (w * h > MAP_CELLS) { note("A map can have %d tiles at most", MAP_CELLS); return; }
     change();
+    if (canal_map(s_now)) { map_size(s_now, w, h, 0, 0); return; }
     map_size(s_now, w, h, 0, h - s_now->header.height);     /* at the top, so that the pit stays below */
 }
 
@@ -117,10 +118,10 @@ void map_panel(int x, int y, int w) {
     word_row(x, y, w, AUTHOR, "Made by", s_now->map.author); y += 25 * U;
     snprintf(buf, sizeof(buf), "%d", s_now->header.width);
     d = number_row(x, y, w, "Width", buf); y += 12 * U;
-    if (d) resize(d * 10, 0);
+    if (d) resize(d * (canal_map(s_now) ? 3 * CANAL : 10), 0);
     snprintf(buf, sizeof(buf), "%d", s_now->header.height);
     d = number_row(x, y, w, "Height", buf); y += 16 * U;
-    if (d) resize(0, d * 2);
+    if (d) resize(0, d * (canal_map(s_now) ? CANAL : 2));
 
     text(x, y, GREY, "A PlayStation's"); y += 9 * U;
     text(x, y, GREY, "limits (the most in"); y += 9 * U;
@@ -324,6 +325,74 @@ void platform_panel(int x, int y, int w) {
     text(x, y, GREY, "%d platforms", s_now->map.platformCount);
 }
 
+/* ---- canals ---------------------------------------------------------------------- */
+
+enum { PUT_WATER, PUT_LAND, PUT_EXIT };
+static int s_put, s_brush = 2, s_painting;                  /* 1 + what it paints with */
+static int paint(int cx, int cy, int water) {
+    int x, y, some = 0, from = -(s_brush - 1) / 2;
+    for (y = cy + from; y < cy + from + s_brush; y++) for (x = cx + from; x < cx + from + s_brush; x++) {
+        int was = canal_water(s_now, x, y);
+        canal_set(s_now, x, y, water);
+        some |= was != canal_water(s_now, x, y);
+    }
+    if (some) canal_lay(s_now, cx + from, cy + from, cx + from + s_brush, cy + from + s_brush);
+    return some;
+}
+void canal_use(int here, int tx, int ty) {
+    static int lastX, lastY;
+    int cx = tx / CANAL, cy = ty / CANAL, from = -(s_brush - 1) / 2, wide = s_put == PUT_EXIT ? 1 : s_brush;
+    double size = CANAL * TILE * s_zoom;
+    int i;
+    if (tx < 0 || ty < 0) here = 0;
+    for (i = 0; i < s_now->zoneCount; i++) if (s_now->zones[i].kind == 0) {
+        const StageZone *z = &s_now->zones[i];
+        box(to_x(z->l), to_y(z->t), (z->r - z->l) * s_zoom, (z->b - z->t) * s_zoom, 0x30FF6040);
+        frame(to_x(z->l), to_y(z->t), (z->r - z->l) * s_zoom, (z->b - z->t) * s_zoom, U, GREEN);
+        text((int)to_x(z->l), (int)to_y(z->t) - 9 * U, GREEN, "EXIT");
+    }
+    if (here && !s_painting && s_put == PUT_EXIT && in.click) {
+        if (!canal_water(s_now, cx, cy)) note("The exit has to be in the water");
+        else { change(); canal_exit(s_now, cx, cy); }
+    } else if (here && !s_painting && (in.click || in.rclick)) {
+        change();
+        s_painting = 1 + (in.rclick ? PUT_LAND : s_put);
+        lastX = cx;
+        lastY = cy;
+    }
+    if (s_painting) {
+        /* The mouse can go farther than a cell between two pictures. */
+        int n = abs(cx - lastX) > abs(cy - lastY) ? abs(cx - lastX) : abs(cy - lastY);
+        for (i = 0; i <= n; i++) paint(lastX + (n ? (cx - lastX) * i / n : 0), lastY + (n ? (cy - lastY) * i / n : 0), s_painting == 1 + PUT_WATER);
+        lastX = cx;
+        lastY = cy;
+        if (!in.left && !in.right) { s_painting = 0; changed_more(); }
+    }
+    if (s_put == PUT_EXIT) from = 0;
+    if (here) frame(to_x((cx + from) * CANAL * TILE), to_y((cy + from) * CANAL * TILE), size * wide, size * wide, U, s_put == PUT_WATER ? 0x60A0FFFF : s_put == PUT_LAND ? YELLOW : GREEN);
+}
+int canal_key(int key) {
+    if (key == SDLK_n) { s_put = (s_put + 1) % 3; return 1; }
+    if (key == SDLK_LEFTBRACKET && s_brush > 1) { s_brush--; return 1; }
+    if (key == SDLK_RIGHTBRACKET && s_brush < 8) { s_brush++; return 1; }
+    return 0;
+}
+void canal_panel(int x, int y, int w) {
+    char buf[16];
+    y = lines(x, y, w, WHITE, "Draw the canals: he swims in them with Finn, seen from above.") + 4 * U;
+    if (button(x, y, w, s_put == PUT_WATER, "Water")) s_put = PUT_WATER;
+    y += 13 * U;
+    if (button(x, y, w, s_put == PUT_LAND, "Land")) s_put = PUT_LAND;
+    y += 13 * U;
+    if (button(x, y, w, s_put == PUT_EXIT, "The exit")) s_put = PUT_EXIT;
+    y += 17 * U;
+    snprintf(buf, sizeof(buf), "%d", s_brush);
+    s_brush = (int)limit(s_brush + number_row(x, y, w, "Brush", buf), 1, 8);
+    y += 16 * U;
+    y = lines(x, y, w, GREY, "The right button draws land. Banks and corners are made by themselves.") + 4 * U;
+    lines(x, y, w, GREY, "He comes in swimming to the right. Leave him room there, and behind the exit.");
+}
+
 /* ---- the air --------------------------------------------------------------------- */
 
 /* A preset says only what is not as in map_air_new(), by the words of the file. */
@@ -432,6 +501,7 @@ static int level_of(const char *id) {
 }
 static Joiner *recipe_joiner(void) {
     static Stage probe;
+    if (map_play_of(s_recipe.base) != MAP_FOOT) return NULL;
     probe.map.on = 1;
     strcpy(probe.map.base, s_recipe.base);
     probe.map.part = s_recipe.part;
@@ -440,9 +510,9 @@ static Joiner *recipe_joiner(void) {
 static int s_empty;
 static void make(void) {
     Joiner *j = recipe_joiner();
-    Stage *m = s_empty || !j ? map_new(s_recipe.base, s_recipe.part, s_recipe.width, s_recipe.height) : map_generate(&s_recipe, j);
+    Stage *m = s_empty || (!j && map_play_of(s_recipe.base) == MAP_FOOT) ? map_new(s_recipe.base, s_recipe.part, s_recipe.width, s_recipe.height) : map_generate(&s_recipe, j);
     if (!m) { note("This part of the level cannot be used"); return; }
-    if (!j) note("This part has no floor that platforms could be made of");
+    if (!j && map_play_of(s_recipe.base) == MAP_FOOT) note("This part has no floor that platforms could be made of");
     if (s_now->map.on && !strcmp(s_now->map.base, s_recipe.base) && s_now->map.part == s_recipe.part) editor_put(m);
     else {
         if (s_now->map.on) { strcpy(m->map.title, s_now->map.title); strcpy(m->map.author, s_now->map.author); }
@@ -461,10 +531,21 @@ static void step_base(int by) {
 
 void make_panel(int x, int y, int w) {
     static const char *const how[4] = { "none", "few", "some", "many" }, *const rough[4] = { "easy", "some", "more", "wild" };
-    const StageLevel *l = &s_levels[level_of(s_recipe.base)];
-    MapRecipe was = s_recipe;
-    int d, half = w / 2 - U, again = 0;
+    static char of[17];
+    const StageLevel *l;
+    MapRecipe was;
+    int d, half = w / 2 - U, again = 0, water;
     char buf[32];
+    if (s_now->map.on && strcmp(of, s_now->map.key)) {          /* it goes on from the map that is open */
+        strcpy(of, s_now->map.key);
+        if (strcmp(s_recipe.base, s_now->map.base)) s_recipe.closed = 0;
+        strcpy(s_recipe.base, s_now->map.base);
+        s_recipe.part = s_now->map.part;
+        s_recipe.width = (int)limit(s_now->header.width, 40, MAP_WIDE);
+        s_recipe.height = (int)limit(s_now->header.height, 26, MAP_HIGH);
+    }
+    l = &s_levels[level_of(s_recipe.base)];
+    was = s_recipe;
     text(x, y, GREY, "Made of"); y += 9 * U;
     if (button(x, y, 10 * U, 0, "<")) step_base(-1);
     if (button(x + w - 10 * U, y, 10 * U, 0, ">")) step_base(1);
@@ -472,8 +553,13 @@ void make_panel(int x, int y, int w) {
     snprintf(buf, sizeof(buf), "%d/%d", s_recipe.part, l->stages);
     d = number_row(x, y, w, "Part", buf); y += 15 * U;
     s_recipe.part = (int)limit(s_recipe.part + d, 1, l->stages);
-    if (button(x, y, half, !s_recipe.closed, "Open") && s_recipe.closed) { s_recipe.closed = 0; s_recipe.height = 40; s_recipe.width = 160; }
-    if (button(x + w / 2, y, half, s_recipe.closed, "Floors") && !s_recipe.closed) { s_recipe.closed = 1; s_recipe.height = 60; s_recipe.width = 80; }
+    water = map_play_of(s_recipe.base) == MAP_WATER;
+    if (water && map_play_of(was.base) != MAP_WATER) { s_recipe.closed = 0; s_recipe.height = 52; s_recipe.width = 200; }
+    if (water) {
+        if (button(x, y, half, !s_recipe.closed, "One way")) s_recipe.closed = 0;
+        if (button(x + w / 2, y, half, s_recipe.closed, "Islands")) s_recipe.closed = 1;
+    } else if (button(x, y, half, !s_recipe.closed, "Open") && s_recipe.closed) { s_recipe.closed = 0; s_recipe.height = 40; s_recipe.width = 160; }
+    if (!water && button(x + w / 2, y, half, s_recipe.closed, "Floors") && !s_recipe.closed) { s_recipe.closed = 1; s_recipe.height = 60; s_recipe.width = 80; }
     y += 15 * U;
     snprintf(buf, sizeof(buf), "%d", s_recipe.width);
     d = number_row(x, y, w, "Width", buf); y += 12 * U;
@@ -482,9 +568,9 @@ void make_panel(int x, int y, int w) {
     d = number_row(x, y, w, "Height", buf); y += 12 * U;
     s_recipe.height = (int)limit(s_recipe.height + d * 2, 26, MAP_HIGH);
     if (s_recipe.width * s_recipe.height > MAP_CELLS) { s_recipe.width = was.width; s_recipe.height = was.height; }
-    d = number_row(x, y, w, "Jumps", rough[s_recipe.rough]); y += 12 * U;
+    d = number_row(x, y, w, water ? "Turns" : "Jumps", rough[s_recipe.rough]); y += 12 * U;
     s_recipe.rough = (int)limit(s_recipe.rough + d, 0, 3);
-    d = number_row(x, y, w, "Monkeys", how[s_recipe.enemies]); y += 12 * U;
+    d = number_row(x, y, w, water ? "Mines" : "Monkeys", how[s_recipe.enemies]); y += 12 * U;
     s_recipe.enemies = (int)limit(s_recipe.enemies + d, 0, 3);
     d = number_row(x, y, w, "Treats", how[s_recipe.treats]); y += 12 * U;
     s_recipe.treats = (int)limit(s_recipe.treats + d, 0, 3);
@@ -494,12 +580,13 @@ void make_panel(int x, int y, int w) {
     if (button(x, y, w, 0, "Another one")) { s_recipe.seed = s_recipe.seed % 99999 + 1; again = 1; }
     y += 13 * U;
     if (button(x, y, w, 0, "Surprise me")) {
-        int n = roll(16);
+        int n = roll(17);
         while (n-- >= 0) step_base(1);
         s_recipe.part = 1 + roll(s_levels[level_of(s_recipe.base)].stages);
         s_recipe.closed = roll(4) == 0;
         s_recipe.width = s_recipe.closed ? 60 + roll(5) * 10 : 120 + roll(16) * 10;
         s_recipe.height = s_recipe.closed ? 50 + roll(5) * 10 : 36 + roll(4) * 4;
+        if (map_play_of(s_recipe.base) == MAP_WATER) { s_recipe.width = 160 + roll(12) * 12; s_recipe.height = 44 + roll(6) * 8; }
         s_recipe.rough = roll(4);
         s_recipe.enemies = 1 + roll(3);
         s_recipe.treats = 1 + roll(3);

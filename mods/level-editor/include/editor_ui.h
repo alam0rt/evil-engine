@@ -64,6 +64,7 @@ int  button_raw(int x, int y, int w, int h, int lit, int hot, const char *label)
 int  number_row(int x, int y, int w, const char *label, const char *value);
 void note(const char *format, ...);
 void change(void);                              /* before every change */
+void changed_more(void);                        /* that one went on, such as a line that is drawn: no undo of its own */
 int  dirty(void);
 void save(void);
 void tiles_on(int added);
@@ -94,6 +95,9 @@ void platform_panel(int x, int y, int w);
 void platform_use(int here, int tx, int ty);    /* the mouse on the map, TOOL_PLATFORMS */
 void platform_drop(void);                       /* nothing is chosen any more */
 int  platform_key(int key);
+void canal_panel(int x, int y, int w);          /* TOOL_PLATFORMS too, in a map seen from above */
+void canal_use(int here, int tx, int ty);
+int  canal_key(int key);
 void map_marks(void);                           /* what is wrong, on the map */
 int  map_typing(void);                          /* a word is being typed: the keys are for it */
 void map_type(const char *text);

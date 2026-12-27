@@ -23,14 +23,15 @@ typedef unsigned U32;
 
 enum { WHOLE = 0x10000, SCREEN_W = 320, SCREEN_H = 240, FORMAT = 1 };
 /* LevelData::Flags: what he can do stays that of the base, but not how a stage begins or ends. */
-enum { FLAGS_KEPT = 0x08 | 0x20 | 0x80 | 0x800 | 0x4000 | 0x8000 };
+enum { FLAGS_KEPT = 0x08 | 0x20 | 0x80 | 0x800 | 0x4000 | 0x8000, FROM_ABOVE = 4 };
 
 int map_base_can(const char *id) {
-    static const char k_can[][5] = { "PHRO", "SCIE", "TMPL", "BOIL", "SNOW", "FOOD", "BRG1", "GLID", "CAVE", "WEED", "EGGS", "CLOU", "CRYS", "CSTL", "MOSS", "EVIL" };
+    static const char k_can[][5] = { "PHRO", "SCIE", "TMPL", "BOIL", "SNOW", "FOOD", "BRG1", "GLID", "CAVE", "WEED", "EGGS", "CLOU", "CRYS", "CSTL", "MOSS", "EVIL", "FINN" };
     unsigned i;
     for (i = 0; i < sizeof(k_can) / sizeof(k_can[0]); i++) if (!strcmp(k_can[i], id)) return 1;
     return 0;
 }
+int map_play_of(const char *base) { return !strcmp(base, "FINN") ? MAP_WATER : MAP_FOOT; }
 static Stage *open_base(const char *id, int part) {
     StageLevel levels[32];
     int i, n = stage_levels(levels, 32);
@@ -58,7 +59,7 @@ static void empty(Stage *s, int width, int height) {
     s->header.height = (short)height;
     s->header.startX = 4;
     s->header.startY = (short)(height / 2);
-    s->header.flags &= FLAGS_KEPT;
+    s->header.flags = (U16)((s->header.flags & FLAGS_KEPT) | (canal_map(s) ? FROM_ABOVE : 0));
     s->header.movingTiles = s->header.paths = s->header.bonusTarget = s->header.secrets = 0;
     s->objectCount = s->zoneCount = s->needCount = 0;
     free(s->kinds);
@@ -137,6 +138,7 @@ int map_size(Stage *s, int width, int height, int dx, int dy) {
     int i, x, y, k;
     Stage *old;
     if (width < MAP_NARROW || height < MAP_LOW || width > MAP_WIDE || height > MAP_HIGH || width * height > MAP_CELLS) return 0;
+    if (canal_map(s)) { dx -= dx % CANAL; dy -= dy % CANAL; }
     old = stage_copy(s);
     s->header.width = (short)width;
     s->header.height = (short)height;
@@ -180,6 +182,13 @@ int map_size(Stage *s, int width, int height, int dx, int dy) {
     y = s->header.startY + dy;
     s->header.startX = (short)(x < 0 ? 0 : x >= width ? width - 1 : x);
     s->header.startY = (short)(y < 0 ? 0 : y >= height ? height - 1 : y);
+    if (canal_map(s)) {
+        memset(s->map.canal, 0, sizeof(s->map.canal));
+        for (y = 0; y < old->header.height / CANAL; y++) for (x = 0; x < old->header.width / CANAL; x++) {
+            if (canal_water(old, x, y)) canal_set(s, x + dx / CANAL, y + dy / CANAL, 1);
+        }
+        canal_lay_all(s);
+    }
     stage_free_copy(old);
     map_parallax(s);
     return 1;
@@ -237,6 +246,18 @@ void map_top(void *file, const Stage *s) {
         const struct MapPlatform *p = &s->map.platforms[i];
         fprintf(f, "map platform %d %d %d %d %d\n", p->x, p->y, p->width, p->got, p->look);
     }
+    /* Seen from above: which cells of 4 x 4 tiles are water, a row in each line, the first in the lowest bit. */
+    for (i = 0; canal_map(s) && i < s->header.height / CANAL; i++) {
+        int x, some = 0, bits = 0, wide = s->header.width / CANAL;
+        for (x = 0; x < wide; x++) some |= canal_water(s, x, i);
+        if (!some) continue;
+        fprintf(f, "map canal %d ", i);
+        for (x = 0; x < wide; x++) {
+            bits |= canal_water(s, x, i) << x % 4;
+            if (x % 4 == 3 || x == wide - 1) { fprintf(f, "%x", bits); bits = 0; }
+        }
+        fputc('\n', f);
+    }
     /* Shape, width, height, half pixels in a step; then what was drawn. A thing's group is 1001 for the first. */
     for (i = 0; i < s->map.pathCount; i++) {
         const MapPath *p = &s->map.paths[i];
@@ -269,9 +290,10 @@ static void clean(char *to, const char *from, size_t size) {
     while (n && to[n - 1] == ' ') n--;
     to[n] = 0;
 }
-static int zone_allowed(const StageZone *z) {
+static int zone_allowed(const Stage *s, StageZone *z) {
     U32 k = z->kind;
     if (z->r <= z->l || z->b <= z->t) return 0;
+    if (canal_map(s) && k == 0) { z->arg = 99; return 1; }                          /* the way out of it */
     if (k == 42) return 1;
     if ((k >= 61 && k <= 65) || (k >= 2 && k <= 7) || (k >= 21 && k <= 40)) return z->arg >= 0 && z->arg < 256;
     return (k == 81 || k == 82 || k == 101 || k == 102 || k == 121 || k == 122) && z->arg >= 0 && z->arg < 256;
@@ -280,6 +302,7 @@ static int thing_allowed(const Stage *s, StageObject *o) {
     const ObjectKind *k = object_kind(o);
     if (!k || o->x < 0 || o->y < 0 || o->x >= s->header.width * 16 || o->y >= s->header.height * 16) return 0;
     if (o->layer != k->layer || o->channel > 63 || o->group < 0 || o->group > 4095) return 0;
+    if (canal_map(s) && !canal_thing(o)) return 0;
     if (o->layer == 1 && o->type >= 141 && o->type <= 145) return 0;                /* a boss ends his own level */
     if (path_kind(o) && o->group > path_most(s) && (o->group < PATH_OWN || o->group >= PATH_OWN + s->map.pathCount)) o->group = 0;
     if (o->layer == 2 && o->type >= 27 && o->type <= 31 && !o->group) return 0;     /* it is the shape itself */
@@ -343,6 +366,7 @@ Stage *map_load(const char *path, char *why, size_t size) {
             s->map.paths[s->map.pathCount++] = p;
             continue;
         }
+        if (!strncmp(line, "map canal ", 10)) { bad += !canal_line(s, line); continue; }
         if (sscanf(line, "map platform %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4]) == 5) {
             if (s->map.platformCount == STAGE_PLATFORMS || v[0] < -300 || v[0] > w || v[1] < -30 || v[1] > h || v[2] < 1 || v[2] > 200 || v[3] < 1 || v[3] > 300) { bad++; continue; }
             s->map.platforms[s->map.platformCount++] = (struct MapPlatform){ (short)v[0], (short)v[1], (short)v[2], (short)v[3], v[4] };
@@ -370,7 +394,7 @@ Stage *map_load(const char *path, char *why, size_t size) {
     s->objectCount = n;
     map_exits(s);
     for (i = n = 0; i < s->zoneCount; i++) {
-        if (!zone_allowed(&s->zones[i])) { gone++; continue; }
+        if (!zone_allowed(s, &s->zones[i])) { gone++; continue; }
         s->zones[n] = s->zones[i];
         s->zoneFrom[n++] = -1;
     }
@@ -454,7 +478,7 @@ void map_use(const Stage *map, const char *path) {
     s_usedSum = content_sum(n);
     #define FROM(file, number) (void *)stage_asset(n->file, number, 0)
     s_data = (OwnData){ s_view.header, s_view.tilemaps, s_view.layers, s_view.kinds, s_view.objects, s_view.zones,
-                        FROM(tileFile, 300), FROM(tileFile, 301), FROM(tileFile, 302), FROM(tileFile, 400), FROM(tileFile, 401), FROM(mapFile, 600), s_view.paths };
+                        FROM(tileFile, 300), FROM(tileFile, 301), FROM(tileFile, 302), FROM(tileFile, 400), FROM(tileFile, 401), FROM(mapFile, 600), s_view.paths, s_view.walls };
     #undef FROM
 }
 int map_air(int level, int stage, EvilAirMap *out) {
