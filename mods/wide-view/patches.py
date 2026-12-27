@@ -53,10 +53,9 @@ PATCHES = [
     ('drawable.cc', 'if (drawX - 0x200 > SCREEN->w) return;', f'if (drawX - 0x200 > SCREEN->w + {DRAWN}) return;', 1),
     ('drawable.cc', 'if (drawX + w + 0x200 < 0) return;', f'if (drawX + w + 0x200 < -{DRAWN}) return;', 1),
     ('screen.cc', 'if (port_more_take(&r->x, &r->y, r->w, h, depth)) return 1;\n    return 0;',
-     'if (port_more_take(&r->x, &r->y, r->w, h, depth)) return 1;\n    port_view_full(0);\n    return 0;', 1),
+     'if (port_more_take(&r->x, &r->y, r->w, h, depth)) return 1;\n    port_view_full();\n    return 0;', 1),
     # Sounds go from left to right over the whole picture, and fade out beyond it.
     ('sound.cc', 'void Volume::Set(s16 volume, s16 at) {\n', 'void Volume::Set(s16 volume, s16 at) {\n    at = port_view_pan(at);\n', 1),
-    ('screen.cc', '        at = heap->runs[at].next;\n    }\n    return 0;', '        at = heap->runs[at].next;\n    }\n    port_view_full(1);\n    return 0;', 1),
     # The counters keep to the sides of the picture; what is in the middle stays there.
     ('hud.cc', 'HudItem::HudItem(s16 px, s16 inY',
      'struct HudSide : Placed { s16 SideX(s16 v) { return v + g_pWorld->camX + (v < 120 ? -g_viewMargin : v > 200'

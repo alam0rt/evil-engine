@@ -15,8 +15,8 @@ void port_view_update(void);        /* once before each frame of the game      *
 /* What the window has room for. The level's size in pixels, or 0 where it has no
  * edge. normalX is the horizontal margin at zoom 0, before pulling back. */
 void port_gpu_view_margin(int levelW, int levelH, int *normalX, int *x, int *y);
-/* The game has run out of texture memory (0) or main memory (1). */
-void port_view_full(int kind);
+/* The game has run out of texture memory. */
+void port_view_full(void);
 
 /* Where a sound at x (0 to 320 is the original's picture) is heard from. */
 int port_view_pan(int x);

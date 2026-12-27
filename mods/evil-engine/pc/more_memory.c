@@ -7,6 +7,7 @@
  * A cell is 8 pixels by 16, as in the original. Rows 960 on are for palettes.
  */
 #include "memory.h"
+#include "port_hal.h"
 #include <string.h>
 
 enum { TOP = 512, COLS = 128, ROWS = 28, PAL_TOP = TOP + ROWS * 16, PAL_ROWS = 1024 - PAL_TOP, PAL_COLS = 64 };
@@ -89,8 +90,8 @@ int port_more_free_palette(int x, int y) {
 /* The game leaves small effects out when little memory is left. Unless a mod asks for more of
  * them that stays as it is, so what was lent does not count. */
 int port_more_has_room(int original, int unitsLeft) {
-    if (evil_more_memory() >= EVIL_MORE_EFFECTS) return original || (unitsLeft >= 0xA00 && s_now < ROWS * COLS / 2);
-    return original && unitsLeft - g_evilLent >= 0xA00;
+    if (evil_more_memory() >= EVIL_MORE_EFFECTS) return original || (unitsLeft - g_heapSpare >= 0xA00 && s_now < ROWS * COLS / 2);
+    return original && unitsLeft - g_evilLent - g_heapSpare >= 0xA00;
 }
 
 void port_more_used(int *now, int *most, int *all) {
