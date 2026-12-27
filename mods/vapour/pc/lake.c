@@ -46,32 +46,69 @@ extern void AddPrim(void *ot, void *p);
  * and darker below, with thicker and thinner places and round ends. It has drifted so far to the left. A gust lets it swing,
  * where the gust is now, but never as far as the next one. */
 #define ROLL \
-    "vec2 roll(float x, float up, float high, float wide, float seed, float t, float gone, float gust) {\n" \
+    "vec2 roll(float x, float up, float high, float wide, float seed, float t, float gone, float gust, vec2 caught) {\n" \
     "  float u = (x + gone) / wide + seed * 7.31;\n" \
     "  if (abs(up) > high * 3.2) return vec2(0.0);\n" \
     "  up -= high * ((0.16 + 0.75 * gust) * sin(x / wide * 5.0 + t * 1.0 + seed) + 0.35 * gust * sin(x / wide * 11.0 + t * 1.8 + seed * 3.0));\n" \
     "  up -= high * 0.7 * (cloud(vec2(u * 1.7, seed)) - 0.5);\n" \
-    "  float there = smoothstep(0.40, 0.72, cloud(vec2(u * 0.95, seed * 9.0)));\n" \
+    "  float there = smoothstep(0.40, 0.72, cloud(vec2(u * 0.95, seed * 9.0)) + 0.40 * caught.x) * (1.0 - caught.y);\n" \
     "  float a = (x + gone) / high, side = up > 0.0 ? 0.0 : 5.0;\n" \
     "  float puffs = 0.60 * cloud(vec2(a * 0.22, seed * 3.0 + side + t * 0.05)) + 0.40 * cloud(vec2(a * 0.62, seed * 5.0 + side - t * 0.07));\n" \
     "  float v = up / (high * sqrt(there) * (0.62 + 0.95 * puffs) + 0.01), edge = 1.0 - smoothstep(0.50, 1.25, abs(v));\n" \
     "  float inside = 0.72 + 0.38 * cloud(vec2(a * 0.30 + v * 0.4, up / high * 1.3 + seed)) + 0.22 * cloud(vec2(a * 0.9, up / high * 2.6 + seed));\n" \
     "  return vec2(inside * (0.56 + 0.62 * clamp(v + 0.1, -0.8, 1.0)), edge * smoothstep(0.0, 0.45, there));\n" \
     "}\n"
+/* A squall has caught a roll there: it bends up out of its bed, is drawn out, and whirls into the sky, two strands
+ * round each other. dx from where it is caught, leans[] from row 2 of the table; grown = so far up it has got, let = so
+ * far up it has let go again. As roll(): how light, and how much it covers. */
+#define WHIRL \
+    "float leans(float slot, float n) {\n" \
+    "  float at = n * 7.0, one = floor(at);\n" \
+    "  return mix(texture2D(uFlow, vec2((slot * 8.0 + one + 0.5) / 32.0, 0.625)).x,\n" \
+    "             texture2D(uFlow, vec2((slot * 8.0 + min(one + 1.0, 7.0) + 0.5) / 32.0, 0.625)).x, at - one);\n" \
+    "}\n" \
+    "vec2 whirl(float dx, float up, float high, float w, float thin, float slot, float seed, float t, float grown, float let) {\n" \
+    "  float n = up / high;\n" \
+    "  if (n > 1.0 || n > grown || up < -thin * 2.0 || abs(dx) > high * 1.1 + w * 5.0) return vec2(0.0);\n" \
+    "  float m = max(n, 0.0), u = max(up, 0.0), foot = 3.6 * exp(-u / (w * 0.8));\n"          /* it comes from the right, all but level */ \
+    "  float mid = high * 0.5 * (leans(slot, clamp(m - 0.08, 0.0, 1.0)) + leans(slot, clamp(m + 0.08, 0.0, 1.0))) + w * foot;\n" \
+    "  mid += w * (1.0 - exp(-u / (w * 1.5))) * ((0.35 + 1.35 * m) * sin(u / w * 0.60 - t * 1.7 + seed) + 1.2 * (cloud(vec2(u / w * 0.5 - t * 0.5, seed)) - 0.5));\n" \
+    "  float steep = foot / 0.8, d = (dx - mid) / sqrt(1.0 + steep * steep);\n" \
+    "  float wide = mix(thin, w * 1.10, smoothstep(0.0, 0.75, m));\n" \
+    "  vec2 p = vec2(d / w * 1.6, (u - t * 20.0) / w * 0.60);\n" \
+    "  vec2 curl = vec2(cloud(p * 0.8 + seed), cloud(p * 0.8 + vec2(seed, 7.7))) - 0.5;\n" \
+    "  d += wide * curl.x * (0.4 + 0.8 * m);\n" \
+    "  float puff = 0.6 * cloud(p * 1.1 + 1.6 * curl) + 0.4 * cloud(p * 2.6 + 1.6 * curl);\n" \
+    "  float a = u / w * 0.85 - t * 2.0 + seed * 1.7;\n" \
+    "  float d1 = (d - wide * 0.52 * sin(a)) / (wide * 0.50), d2 = (d + wide * 0.58 * sin(a)) / (wide * 0.36), d3 = d / (wide * 1.05);\n" \
+    "  float strands = (0.85 * exp(-d1 * d1) + 0.65 * exp(-d2 * d2)) * mix(1.0, smoothstep(0.20, 0.70, puff), smoothstep(0.0, 0.35, m));\n" \
+    "  float there = smoothstep(grown, grown - 0.25, n) * smoothstep(let - 0.25, let, n) * smoothstep(1.0, 0.62, n) * smoothstep(-thin * 1.4, 0.0, up);\n" \
+    "  return vec2(0.70 + 0.35 * puff + 0.25 * cos(a), clamp(0.50 * exp(-d3 * d3) + 1.1 * strands, 0.0, 1.0) * there);\n" \
+    "}\n"
 #define STRIPS(strip) \
     "#version 120\n" \
     "uniform vec4 uLight;\n" \
     "uniform sampler2D uFlow;\n" \
     "const float STRIP = " strip ";\n" \
-    AIR_NOISE ROLL \
+    AIR_NOISE ROLL WHIRL \
     "void main() {\n" \
-    "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.5)).xy;\n" \
+    "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125)).xy;\n" \
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, y = gl_TexCoord[0].y, cam = gl_TexCoord[0].x - sx, t = uLight.w, sum = 0.0;\n" \
     "  for (int i = 0; i < 3; i++) {\n" \
     "    float s = (STRIP + (float(i) + 0.5) / 3.0) / 4.0;\n"               /* 0 = far, 1 = near */ \
     "    float base = 94.0 + 138.0 * pow(s, 1.32), near = 0.02 + 0.48 * pow(s, 1.5);\n" \
-    "    vec2 one = roll(sx + cam * near, base - y, 3.4 + 5.2 * s, 150.0 + 260.0 * s, s * 12.0 + 1.0, t, air.x * (5.0 + 30.0 * s), air.y);\n" \
+    "    vec2 caught = vec2(0.0), up_ = vec2(0.0);\n" \
+    "    for (int j = 0; j < 4; j++) {\n" \
+    "      vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375));\n" \
+    "      if (abs(c.x - STRIP * 3.0 - float(i)) > 0.4) continue;\n" \
+    "      vec4 d = texture2D(uFlow, vec2((float(j) + 4.5) / 32.0, 0.375));\n" \
+    "      float dx = sx - c.y, w = 12.0 + 19.0 * s, from = (dx - w * 5.0) / (w * 4.0), gap = (dx + w * 1.5) / (w * 3.2);\n" \
+    "      caught = d.y * vec2(exp(-from * from), 0.95 * exp(-gap * gap));\n"     /* it feeds on the right side, and leaves a gap on the left */ \
+    "      up_ = whirl(dx, base - y, base * 1.12, w, (3.4 + 5.2 * s), float(j), c.w, t, c.z, d.x);\n" \
+    "    }\n" \
+    "    vec2 one = roll(sx + cam * near, base - y, 3.4 + 5.2 * s, 150.0 + 260.0 * s, s * 12.0 + 1.0, t, air.x * (5.0 + 30.0 * s), air.y, caught);\n" \
     "    sum = mix(sum, (0.62 + 0.42 * s) * one.x, one.y);\n"              /* it hides the one behind */ \
+    "    sum = mix(sum, (1.00 + 0.50 * s) * up_.x, up_.y);\n" \
     "  }\n" \
     "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-1.5 * sum)), 1.0);\n" \
     "}\n"
@@ -89,27 +126,69 @@ static int wanted(int bit, int setting) {
 }
 int vapour_lake_wanted(void) { return wanted(1, lake_on); }
 
-/* The wind over the lake, for each 32 pixels: how far it has carried what drifts to the left, and how hard a gust is there. */
-enum { ACROSS = 32 };
-static SurfaceTable *breeze(unsigned time) {
+/* A squall comes with a gust and catches some of the twelve rolls, each for some seconds, wherever they are then. */
+enum { ACROSS = 32, ROLLS = 12, SQUALLS = 4, LEANS = ACROSS / SQUALLS };
+static struct Squall { int roll, camX; float from, x, gone, seed; } squalls[SQUALLS];
+static const float LASTS = 12.5f;
+
+static float part(float x) { return x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x); }
+static float how_near(int roll) { return (roll + 0.5f) / ROLLS; }
+
+static void catch_some(float before, float t, float gone, int camX) {
+    static const unsigned char many[8] = { 0, 2, 0, 1, 2, 0, 3, 1 };       /* as strong as the gusts in air.c */
+    int turn = (int)(t / 10), i, j, k;
+    for (i = 0; i < many[turn & 7]; i++) {
+        float at = turn * 10 + 1.2f + 1.7f * i;
+        static const float place[3] = { 30, 160, -120 };                /* so that they do not cross */
+        unsigned any = (turn * 7 + i + 1) * 2654435761u;
+        struct Squall *s = 0;
+        if (at <= before || at > t) continue;
+        for (j = 0; j < SQUALLS; j++) if (t - squalls[j].from > LASTS) s = &squalls[j];
+        if (!s) return;
+        k = i & 1 ? 2 + (any >> 24) % 5 : 6 + (any >> 24) % 6;       /* first a large one that is near */
+        for (j = 0; j < SQUALLS; j++) if (t - squalls[j].from <= LASTS && abs(squalls[j].roll - k) < 2) k = (k + 3) % ROLLS, j = -1;
+        *s = (struct Squall){ k, camX, t, place[i] + (any >> 8 & 63), gone, (any & 0xFF) / 20.0f };
+    }
+}
+
+/* The wind over the lake, four rows. 0: for each 32 pixels how far it has carried what drifts to the left, and how
+ * hard a gust is there. 1: the squalls: which roll (-1 = none), where on screen, how far up, a number of its own; then how far
+ * up it has let go, and how much of the roll it has. 2: how each leans, from its foot to its top. */
+static SurfaceTable *breeze(unsigned time, int camX) {
     static float cells[2][ACROSS * 4 * 4];
     static SurfaceTable tables[2];
     static unsigned last = ~0u;
     static int now;
-    int i, n, y;
-    float t = time * 0.02f, all;
+    int i, n;
+    float t = time * 0.02f, all, *row;
     if (time == last) return &tables[now];
-    last = time;
     now ^= 1;
+    row = cells[now];
+    memset(row, 0, sizeof cells[now]);
     all = 0.45f * t - air_drift(time);
+    if (time < last || time - last > 50) for (i = 0; i < SQUALLS; i++) squalls[i].from = -1000;
+    else catch_some(last * 0.02f, t, all, camX);
+    last = time;
     for (i = 0; i < ACROSS; i++) {
-        float x = (i + 0.5f) * 32 - 512 + 160, gone = all, gust = (-air_wind(t, x) - 0.32f) / 0.5f, *c = cells[now] + i * 4;
+        float x = (i + 0.5f) * 32 - 512 + 160, gone = all, gust = (-air_wind(t, x) - 0.32f) / 0.5f;
         for (n = 0; n < 16; n++) gone += (air_wind(t - n * 0.4f, 160) - air_wind(t - n * 0.4f, x)) * 0.4f * (1 - n / 16.0f);
-        c[0] = gone;
-        c[1] = gust < 0 ? 0 : gust > 1 ? 1 : gust * gust * (3 - 2 * gust);
-        for (y = 1; y < 4; y++) memcpy(c + y * ACROSS * 4, c, 4 * sizeof *c);
+        row[i * 4] = gone;
+        row[i * 4 + 1] = part(gust);
     }
-    tables[now] = (SurfaceTable){ .bend = cells[now], .w = ACROSS, .h = 4, .changed = 1 };
+    for (i = 0; i < SQUALLS; i++) {
+        const struct Squall *s = &squalls[i];
+        float age = t - s->from, near = how_near(s->roll), *c = row + (ACROSS + i) * 4;
+        c[0] = -1;
+        if (age > LASTS) continue;
+        c[0] = s->roll;
+        c[1] = s->x + (s->camX - camX) * (0.02f + 0.48f * powf(near, 1.5f)) - (all - s->gone) * (5 + 30 * near);
+        c[2] = 1.25f * part(age / 5.0f);
+        c[3] = s->seed;
+        c[SQUALLS * 4] = age < 7 ? -0.3f : -0.3f + 1.6f * part((age - 7) / 5.5f);
+        c[SQUALLS * 4 + 1] = part(age / 2.0f) * (1 - part((age - 7) / 4.0f));
+        air_leans(t, c[1] + 160, row + (2 * ACROSS + i * LEANS) * 4, 4, LEANS);
+    }
+    tables[now] = (SurfaceTable){ .bend = row, .w = ACROSS, .h = 4, .changed = 1 };
     return &tables[now];
 }
 int vapour_also_wanted(void) { return wanted(4, lake_also); }
@@ -131,7 +210,7 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int cam
     SetLightField(p);
     p->soft = 1;
     p->shader = lake->also ? &shaders[lake->thick][strip] : &clouds[strip];
-    p->flow = lake->also ? &air : breeze(time);
+    p->flow = lake->also ? &air : breeze(time, camX);
     p->cell = 1024.0f / p->flow->w;          /* so that .z goes over 1024 pixels */
     p->offX = p->offY = -0.5f;
     p->x = camX;
@@ -141,96 +220,6 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int cam
     p->r = lake->r / 100.0f;
     p->g = lake->g / 100.0f;
     p->b = lake->b / 100.0f;
-    AddPrim(ot, p);
-}
-
-/* A tendril: mist turns in a whirl on the water, is drawn together, and goes up in two strands that wind
- * round each other. The higher, the wider, the slower to be seen, and the further it leans.
- * gl_TexCoord[0].zw is the place in the picture; uFlow has one in each cell: x, how wide, a number of its own, its foot. */
-static const char k_steam[] =
-    "#version 120\n"
-    "uniform vec4 uLight;\n"
-    "uniform sampler2D uFlow;\n"
-    AIR_NOISE
-    "void main() {\n"
-    "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0 + 160.0, y = (gl_TexCoord[0].w - 0.5) * 1024.0 + 120.0;\n"
-    "  float t = uLight.w, sum = 0.0;\n"
-    "  float blur = texture2D(uFlow, vec2(7.5, 0.5) / 8.0).x;\n"          /* out of focus by so many pixels, as the picture behind */
-    "  for (int i = 0; i < 7; i++) {\n"
-    "    vec4 c = texture2D(uFlow, vec2((float(i) + 0.5) / 8.0, 0.5 / 8.0));\n"
-    "    float w = c.y, dx = sx - c.x, up = c.w - y;\n"
-    "    if (w < 1.0 || abs(dx) > w * 5.0 + 1.05 * (110.0 + 5.0 * w) || up < -w) continue;\n"
-    "    float high = 110.0 + 5.0 * w, n = max(up, 0.0) / high;\n"
-    /* the whirl on the water, seen from the side: flat */
-    "    vec2 flat_ = vec2(dx / (w * 2.6), up / (w * 0.60));\n"
-    "    float r = length(flat_);\n"
-    "    if (r < 1.6) {\n"
-    "      float turn = atan(flat_.y, flat_.x) * 2.0 + 6.5 * sqrt(r) + t * 0.55 + c.z;\n"
-    "      float arm = 0.5 + 0.5 * sin(turn + 2.2 * cloud(flat_ * 2.3 + c.z));\n"
-    "      sum += exp(-2.2 * r * r) * (0.16 + 0.62 * mix(arm * arm, 0.38, min(blur * 0.09, 1.0)));\n"
-    "    }\n"
-    "    if (n < 1.0) {\n"
-    "      float lean = high * pow(n, 1.35) * (0.15 * sin(n * 3.0 - t * 0.17 + c.z) + 0.18 * (cloud(vec2(n * 1.9 - t * 0.10, c.z)) - 0.5));\n"
-    "      float at = n * 7.0, one = floor(at), line = (float(i) + 1.5) / 8.0;\n"
-    "      float bent = mix(texture2D(uFlow, vec2((one + 0.5) / 8.0, line)).x, texture2D(uFlow, vec2((min(one + 1.0, 7.0) + 0.5) / 8.0, line)).x, at - one);\n"
-    "      float blown = clamp(abs(bent) / max(n, 0.15) * 1.3, 0.0, 1.0);\n"
-    "      lean = lean * (1.0 - 0.5 * blown) + high * bent;\n"
-    "      lean += w * smoothstep(0.0, 0.25, n) * (1.0 - 0.45 * blown) * (1.15 * sin(up / w * 0.62 - t * 0.16 + c.z * 3.0) + 1.3 * (cloud(vec2(up / w * 0.45 - t * 0.10, c.z)) - 0.5));\n"
-    "      float x = dx - lean;\n"
-    /* as the smoke of Worm Graveyard: one body, and two strands that wind round each other in it */
-    "      vec2 p = vec2(x / w * 1.7, (up - t * 5.0) / w * 0.75);\n"                               /* slowly up */
-    "      vec2 curl = vec2(cloud(p * 0.8 + c.z), cloud(p * 0.8 + vec2(c.z, 7.7))) - 0.5;\n"
-    "      x += w * curl.x * (0.3 + 0.5 * n);\n"
-    "      float wide = w * (0.35 * exp(-n * 9.0) + 0.38 + (0.36 + 0.40 * blown) * n);\n"
-    "      float puff = 0.6 * cloud(p * 1.1 + 1.6 * curl) + 0.4 * cloud(p * 2.6 + 1.6 * curl);\n"
-    "      float a = up / w * 0.50 + c.z * 1.7 - t * 0.35;\n"
-    "      vec3 sharp = wide * vec3(0.46, 0.32, 1.26), soft = sqrt(sharp * sharp + blur * blur), faint = sharp / soft;\n"
-    "      float d1 = (x - wide * 0.55 * sin(a)) / soft.x, d2 = (x + wide * 0.62 * sin(a)) / soft.y, d3 = x / soft.z;\n"
-    "      float body = faint.z * exp(-d3 * d3), even = blur * 0.045;\n"
-    "      float fades = smoothstep(1.0, 0.35, n) * smoothstep(-0.01, 0.05, n);\n"
-    "      sum += (1.25 + 0.07 * blur) * fades * (0.46 * body + (0.80 * faint.x * exp(-d1 * d1) + 0.60 * faint.y * exp(-d2 * d2)) * smoothstep(0.22 - even, 0.72 + even, puff));\n"
-    "    }\n"
-    "  }\n"
-    "  vec3 colour = vec3(0.50, 0.88, 0.87) * (1.0 - exp(-0.85 * sum));\n"
-    "  gl_FragColor = vec4(uLight.rgb * colour, 1.0);\n"
-    "}\n";
-
-void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, int buffer) {
-    enum { CELLS = 8 };
-    static LightProgram shader = { .fragment = k_steam };
-    static LightPacket packets[2][PLUME_LAYERS];
-    static float cells[2][PLUME_LAYERS][CELLS * CELLS * 4];
-    static SurfaceTable tables[2][PLUME_LAYERS];
-    SurfaceTable *table = &tables[buffer][which];
-    LightPacket *p = &packets[buffer][which];
-    float *c = cells[buffer][which];
-    int x, y;
-    for (y = 0; y < CELLS; y++) for (x = 0; x < CELLS; x++, c += 4) {
-        c[0] = c[1] = c[2] = c[3] = 0;
-        if (!y && x == CELLS - 1) c[0] = steam->wide < 24 ? 6 : steam->wide < 34 ? 2.5f : 0;     /* small = far */
-        if (y || x >= steam->count) continue;
-        c[0] = steam->x[x];
-        c[1] = steam->wide;
-        c[2] = steam->seed[x] / 10.0f;
-        c[3] = steam->foot;
-    }
-    for (y = 0; y < steam->count && y < CELLS - 1; y++)     /* below them one line for each: how it leans */
-        air_leans(time * 0.02f, steam->x[y], &cells[buffer][which][(y + 1) * CELLS * 4], 4, CELLS);
-    table->bend = cells[buffer][which];
-    table->w = table->h = CELLS;
-    table->changed = 1;
-    SetLightField(p);
-    p->soft = 1;
-    p->shader = &shader;
-    p->flow = table;
-    p->cell = 1024.0f / CELLS;
-    p->offX = p->offY = -0.5f;
-    p->x = 0;
-    p->y = 0;
-    p->time = time * 0.02f;
-    p->r = steam->r / 256.0f;
-    p->g = steam->g / 256.0f;
-    p->b = steam->b / 256.0f;
     AddPrim(ot, p);
 }
 

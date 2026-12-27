@@ -165,28 +165,17 @@ void vapour_falls(const VapourFalls *f, int x, int down, unsigned time, void *ot
 void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, int buffer);
 void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int camX, unsigned time, void *ot, int buffer);
 
-/* Tendrils of steam that rise from it, in the place of a layer with columns. */
-enum { PLUMES_MOST = 4, PLUME_LAYERS = 3, STEAMS = 7 };
-typedef struct VapourPlumes {
-    unsigned char level, stage, layer;
-    unsigned char wide;                     /* the larger, the wider and the higher */
-    short foot;                             /* where they stand on the water, on screen */
-    unsigned char r, g, b;                  /* 100 = the blue of part 2             */
-    short x[PLUMES_MOST];                   /* the middle of each, in the layer; 0 = no more */
-} VapourPlumes;
+enum { STEAMS = 7 };
 typedef struct VapourSteam {                /* where they are now                   */
     short x[STEAMS], seed[STEAMS];     /* seed: in tenths */
     int count, wide, foot;
     short r, g, b;                          /* 256 = all of it */
 } VapourSteam;
-extern const VapourPlumes vapour_plumes[];
-extern const int vapour_plumeCount;
-typedef struct VapourWater {                /* where tendrils stand on it, and shine in it */
-    VapourSteam from[PLUME_LAYERS];
+typedef struct VapourWater {                /* where something runs into it, and makes rings */
+    VapourSteam from[1];
     int count;
 } VapourWater;
 void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int camX, unsigned time, void *ot, int buffer);
-void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, int buffer);
 
 /* ---- what pc/ and psx/ have to say ---------------------------------------- */
 int vapour_wanted(void);

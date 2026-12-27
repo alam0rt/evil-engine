@@ -166,12 +166,12 @@ a row for fires start without wind, mist and grains. A panel shows the numbers:
 Ynt Eggs lays four see-through strips over its lake, which repeat and drift to the left. `lake_mist` puts three long
 clouds in the place of each, in the same colours (`game/vapour_lake.cc`, `pc/lake.c`): twelve, one behind the other, the
 nearer the longer, the thicker and the faster: rolls, light above and darker below, with a gap to the next. The lake itself is the level's
-own still picture, a mirror. Where parts 2, 3 and 5 have columns as high as the screen, tendrils of steam rise from whirls
-on the water instead.
+own still picture, a mirror. The columns as high as the screen in parts 2, 3 and 5
+are gone.
 
-There is a breeze to the left. Now and then a gust goes over from the right, and the clouds swing where it is. As each bit
-of a tendril has gone with the wind since it left the water, the gust goes up in it as a bend. Those far away are out of
-focus, as the picture behind them is. `PORT_LAKE` 8 tries the same on the smoke of Worm Graveyard. For tests:
+There is a breeze to the left. Now and then a gust goes over from the right, and the clouds swing where it is. A strong one is a
+squall: it catches one to three of the twelve, which bend up out of their beds and whirl into the sky, let go from below, and
+are gone after 12 seconds. As each bit of them has gone with the wind since it rose, a gust goes up in them as a bend. `PORT_LAKE` 8 tries the same on the smoke of Worm Graveyard. For tests:
 `PORT_LAKE=n`, 1 Ynt Eggs, 4 the levels below, 16 the Castle; add them up.
 
 `deep_places` (off by default) does the like for other levels: the ribbons of smoke in Worm Graveyard, mist between the
