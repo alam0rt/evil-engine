@@ -54,6 +54,8 @@ export UBSAN_OPTIONS="{options}"
 # Leaks are left out: the graphics driver has many.
 export ASAN_OPTIONS="{options}:detect_leaks=0:detect_stack_use_after_return=1"
 export LP_NUM_THREADS=1    # Mesa without a graphics card would take all processors
+# PulseAudio shares more memory than a file may be large here, and that would end the program.
+export SDL_AUDIODRIVER="${{SDL_AUDIODRIVER:-dummy}}"
 {f"export __EGL_VENDOR_LIBRARY_FILENAMES='{mesa}'" if mesa else ''}
 ulimit -c 0
 ulimit -f {20 * 2048}      # dash counts in 512 bytes, bash too if it is sh
