@@ -20,8 +20,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "editor_ui.h"
 #include "font.h"
 #include "host_options.h"
+#include "joiner.h"
+#include "maps.h"
+#include "port_files.h"
 #include "port_hal.h"
 #include "port_runtime.h"
 #include "stage.h"
@@ -31,30 +35,32 @@ typedef unsigned short U16;
 typedef unsigned U32;
 
 enum { TILE = 16, SCREEN_W = 320, SCREEN_H = 240, TILE_BITS = 0xFFF, WHOLE = 0x10000 };
-enum { TOOL_TILES, TOOL_GROUND, TOOL_OBJECTS, TOOL_ZONES, TOOL_START, TOOLS };
 enum { STAMP = 64, UNDO = 80 };
-enum { WHITE = 0xFFFFFFFF, GREY = 0x9A9AA8FF, DARK = 0x16161EF0, LINE = 0x44445AFF, LIT = 0x3C6EC8FF, YELLOW = 0xFFD840FF,
-       RED = 0xE04838FF, GREEN = 0x50D070FF };
 
 /* ---- what is being edited ------------------------------------------------- */
 
-static Stage *s_disc, *s_now;
+Stage *s_disc, *s_now;
+static char s_path[1200];                      /* of the map that s_now is; empty = it has no file yet */
 static Stage *s_undo[UNDO], *s_redo[UNDO];
 static int s_undos, s_redos;
 static unsigned s_rev, s_saved, s_played, s_next_rev = 1;       /* of s_now */
 static unsigned s_undo_rev[UNDO], s_redo_rev[UNDO];
 
 static int s_tool, s_layer, s_hidden, s_show_ground, s_show_objects = 1, s_show_grid;
-static double s_x, s_y, s_zoom = 2;             /* the level at the map's top left corner; pixels for each of its */
+double s_x, s_y, s_zoom = 2;
 static struct { int w, h, kinds; U16 cell[STAMP * STAMP]; U8 kind[STAMP * STAMP]; } s_stamp;
 static int s_with_ground, s_tint, s_kind = 2, s_object = -1, s_zone = -1, s_add = -1;
 static int s_tile_scroll, s_list_scroll;
 static char s_note[160];
 static unsigned s_note_until;
 static int s_leave, s_quit;                     /* 1 = back, 2 = play here, 3 = play from the start */
-static int s_ask, s_ask_level, s_ask_stage;     /* not saved: 1 = another stage, 2 = the program ends */
+static Stage *s_ask_map;
+static char s_ask_path[1200];
+static int s_from_menu;                         /* opened there: it goes back there */
+int editor_maps, editor_window, editor_drawing;
+static int s_ask, s_ask_level, s_ask_stage;     /* not saved: 1 = another stage, 2 = the program ends, 3 = a map, 4 = back to the menu */
 
-static void note(const char *format, ...) {
+void note(const char *format, ...) {
     va_list args;
     va_start(args, format);
     vsnprintf(s_note, sizeof(s_note), format, args);
@@ -67,7 +73,7 @@ static void drop(Stage **list, int *count) {
     while (*count) stage_free_copy(list[--*count]);
 }
 /* Call this before every change. */
-static void change(void) {
+void change(void) {
     if (s_undos == UNDO) {
         stage_free_copy(s_undo[0]);
         memmove(s_undo, s_undo + 1, sizeof(s_undo[0]) * (UNDO - 1));
@@ -93,8 +99,8 @@ static void step_back(int forward) {
 
 /* ---- drawing -------------------------------------------------------------- */
 
-static int U = 2;                               /* pixels for each dot of a letter */
-static int s_w, s_h, s_map_w, s_map_t, s_map_b;
+int U = 2;
+int s_w, s_h, s_map_w, s_map_t, s_map_b;
 static GLuint s_font_tex, s_tiles_tex[2];       /* half mixed, added */
 enum { ATLAS = 1024, ATLAS_ROW = ATLAS / TILE };
 
@@ -104,12 +110,12 @@ static void quad(double x, double y, double w, double h) {
     glVertex2d(x, y); glVertex2d(x + w, y); glVertex2d(x + w, y + h); glVertex2d(x, y + h);
     glEnd();
 }
-static void box(double x, double y, double w, double h, U32 c) {
+void box(double x, double y, double w, double h, U32 c) {
     glDisable(GL_TEXTURE_2D);
     colour(c);
     quad(x, y, w, h);
 }
-static void frame(double x, double y, double w, double h, double thick, U32 c) {
+void frame(double x, double y, double w, double h, double thick, U32 c) {
     box(x, y, w, thick, c);
     box(x, y + h - thick, w, thick, c);
     box(x, y + thick, thick, h - 2 * thick, c);
@@ -129,7 +135,7 @@ static GLuint new_texture(int w, int h, const void *rgba) {
     return tex;
 }
 
-static void text_part(int x, int y, U32 c, const char *text, int most) {
+void text_part(int x, int y, U32 c, const char *text, int most) {
     int i;
     if (!s_font_tex) {
         static U8 px[8][95 * 6 + 6][4];         /* 576 wide */
@@ -154,7 +160,7 @@ static void text_part(int x, int y, U32 c, const char *text, int most) {
     }
     glEnd();
 }
-static void text(int x, int y, U32 c, const char *format, ...) {
+void text(int x, int y, U32 c, const char *format, ...) {
     char buf[200];
     va_list args;
     va_start(args, format);
@@ -260,18 +266,13 @@ static void make_tiles(void) {
 
 /* ---- the mouse ------------------------------------------------------------ */
 
-static struct {
-    int x, y;                                   /* in the window's pixels */
-    int left, right, middle;                    /* held */
-    int click, rclick, up, wheel;               /* since the last picture */
-    int shift, ctrl;
-} in;
+EditorIn in;
 static int s_used;                              /* a panel took the click */
 
-static int over(int x, int y, int w, int h) {
-    return !s_ask && in.x >= x && in.x < x + w && in.y >= y && in.y < y + h;
+int over(int x, int y, int w, int h) {
+    return editor_window == editor_drawing && in.x >= x && in.x < x + w && in.y >= y && in.y < y + h;
 }
-static int button_raw(int x, int y, int w, int h, int lit, int hot, const char *label) {
+int button_raw(int x, int y, int w, int h, int lit, int hot, const char *label) {
     int most = (w - 2 * U) / (6 * U);
     box(x, y, w, h, lit ? LIT : hot ? 0x34344AFF : 0x262634FF);
     text_part(x + 3 * U, y + (h - 7 * U) / 2, WHITE, label, most);
@@ -279,13 +280,13 @@ static int button_raw(int x, int y, int w, int h, int lit, int hot, const char *
     s_used = 1;
     return 1;
 }
-static int button(int x, int y, int w, int lit, const char *label) {
+int button(int x, int y, int w, int lit, const char *label) {
     int h = 11 * U;
     return button_raw(x, y, w, h, lit, over(x, y, w, h), label);
 }
 
 /* A number with - and +; the wheel changes it too. Returns by how much. */
-static int number_row(int x, int y, int w, const char *label, const char *value) {
+int number_row(int x, int y, int w, const char *label, const char *value) {
     int b = 11 * U, by = in.ctrl ? 100 : in.shift ? 10 : 1, d = 0;
     text(x + U, y + 2 * U, GREY, "%s", label);
     text_part(x + 58 * U, y + 2 * U, WHITE, value, (w - 58 * U - 2 * b) / (6 * U));
@@ -335,7 +336,7 @@ static int cell_at(int i, double wx, double wy, int *col, int *row) {
     return *col >= 0 && *row >= 0 && *col < l->r && *row < l->b;
 }
 
-static void tile_quad(int cell, double x, double y, double size) {
+void tile_quad(int cell, double x, double y, double size) {
     int t = cell & TILE_BITS;
     double u = (t % ATLAS_ROW) / (double)ATLAS_ROW, v = (t / ATLAS_ROW) / (double)ATLAS_ROW, d = 1.0 / ATLAS_ROW;
     glTexCoord2d(u, v); glVertex2d(x, y);
@@ -344,7 +345,7 @@ static void tile_quad(int cell, double x, double y, double size) {
     glTexCoord2d(u, v + d); glVertex2d(x, y + size);
 }
 /* A colour of 128 leaves a tile as it is, so everything is drawn doubled. */
-static void tiles_on(int mode) {
+void tiles_on(int mode) {
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, s_tiles_tex[mode]);
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
@@ -353,14 +354,14 @@ static void tiles_on(int mode) {
     glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, 2);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 }
-static void tiles_off(void) {
+void tiles_off(void) {
     glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, 1);
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
-static double to_x(double wx) { return floor((wx - s_x) * s_zoom + 0.5); }
-static double to_y(double wy) { return floor((wy - s_y) * s_zoom + 0.5) + s_map_t; }
+double to_x(double wx) { return floor((wx - s_x) * s_zoom + 0.5); }
+double to_y(double wy) { return floor((wy - s_y) * s_zoom + 0.5) + s_map_t; }
 
 static void draw_layer(int i) {
     const StageLayer *l = &s_now->layers[i];
@@ -632,17 +633,15 @@ static void remove_zone(int i) {
 
 /* ---- opening and saving --------------------------------------------------- */
 
-static int dirty(void) { return s_now && s_rev != s_saved; }
+int dirty(void) { return s_now && s_rev != s_saved; }
 
 static void look_at(double x, double y) {
     s_x = x - s_map_w / s_zoom / 2;
     s_y = y - (s_map_b - s_map_t) / s_zoom / 2;
 }
 
-static int open_stage(int level, int stage) {
-    Stage *disc = stage_open(level, stage);
-    int i, bad, most = -1;
-    if (!disc) { note("This stage cannot be read"); return 0; }
+static void open_as(Stage *disc, Stage *now) {
+    int i, most = -1;
     if (s_now) stage_set_live(NULL, -1, 0);
     drop(s_undo, &s_undos);
     drop(s_redo, &s_redos);
@@ -654,12 +653,11 @@ static int open_stage(int level, int stage) {
     }
     s_picture_count = 0;
     s_disc = disc;
-    s_now = stage_copy(disc);
-    bad = stage_load(s_now, stage_file(disc->id, stage));
-    if (bad > 0) note("%d lines of the stage file were not understood", bad);
+    s_now = now;
     s_rev = s_saved = s_next_rev++;
     s_played = 0;                               /* the game may be somewhere else */
     s_object = s_zone = s_add = -1;
+    platform_drop();
     s_hidden = s_tile_scroll = s_list_scroll = 0;
     memset(&s_stamp, 0, sizeof(s_stamp));
     s_stamp.w = s_stamp.h = 1;
@@ -670,11 +668,72 @@ static int open_stage(int level, int stage) {
     }
     make_tiles();
     look_at(s_now->header.startX * TILE + 8, s_now->header.startY * TILE - 40);
+}
+static int open_stage(int level, int stage) {
+    Stage *disc = stage_open(level, stage), *now;
+    int bad = 0;
+    if (!disc) { note("This stage cannot be read"); return 0; }
+    now = stage_copy(disc);
+    if (!disc->map.on) bad = stage_load(now, stage_file(disc->id, stage));
+    open_as(disc, now);
+    s_path[0] = 0;
+    if (disc->map.on) snprintf(s_path, sizeof(s_path), "%s", map_used_path());
+    if (bad > 0) note("%d lines of the stage file were not understood", bad);
+    if (!disc->map.on && s_tool >= TOOL_MAP) s_tool = TOOL_TILES;
     return 1;
 }
+static void open_map(Stage *map, const char *path) {
+    open_as(map, stage_copy(map));
+    snprintf(s_path, sizeof(s_path), "%s", path);
+    s_tool = TOOL_PLATFORMS;
+}
+void editor_open_map(Stage *map, const char *path) {
+    if (dirty()) {
+        stage_close(s_ask_map);
+        s_ask_map = map;
+        snprintf(s_ask_path, sizeof(s_ask_path), "%s", path);
+        s_ask = 3;
+    } else {
+        open_map(map, path);
+        editor_maps = 0;
+    }
+}
+void editor_put(Stage *made) {
+    Stage *n = stage_copy(made);
+    change();
+    n->tileFile = s_disc->tileFile;
+    n->mapFile = s_disc->mapFile;
+    n->levelFile = s_disc->levelFile;
+    n->map = made->map;
+    strcpy(n->map.title, s_now->map.title);
+    strcpy(n->map.author, s_now->map.author);
+    strcpy(n->map.key, s_now->map.key);
+    stage_free_copy(s_now);
+    s_now = n;
+    s_object = s_zone = -1;
+    platform_drop();
+    stage_close(made);
+}
+unsigned editor_rev(void) { return s_rev; }
+void editor_tool(int tool) { s_tool = tool; s_add = -1; }
+void editor_play(void) { s_leave = 3; }
+void editor_look(int tx, int ty) { look_at(tx * TILE, ty * TILE); }
+void editor_whole(void) {
+    double w = s_map_w / (s_now->header.width * 16.0 + 32), h = (s_map_b - s_map_t) / (s_now->header.height * 16.0 + 32);
+    s_zoom = limit(w < h ? w : h, 0.125, 3);
+    look_at(s_now->header.width * TILE / 2, s_now->header.height * TILE / 2);
+}
 
-static void save(void) {
-    const char *path = stage_path(s_now->id, s_now->stage);
+
+void save(void) {
+    const char *path;
+    if (s_now->map.on) {
+        if (!map_save_own(s_now, s_path, sizeof(s_path))) { note("The map could not be written"); return; }
+        s_saved = s_rev;
+        note("Saved %s", s_path);
+        return;
+    }
+    path = stage_path(s_now->id, s_now->stage);
     if (!path) { note("There is nowhere to save (set PORT_STAGES)"); return; }
     if (!stage_save(s_now, s_disc, path)) { note("Could not write %s", path); return; }
     s_saved = s_rev;
@@ -682,7 +741,13 @@ static void save(void) {
 }
 void port_editor_rescue(void) {
     char path[1300];
-    const char *p = s_now ? stage_path(s_now->id, s_now->stage) : NULL;
+    const char *p = s_now && !s_now->map.on ? stage_path(s_now->id, s_now->stage) : NULL;
+    if (dirty() && s_now->map.on && map_folder()) {
+        path[0] = 0;
+        if (strlen(s_now->map.title) < 32) strcat(s_now->map.title, " UNSAVED");
+        if (map_save_own(s_now, path, sizeof(path))) port_log("editor: changes that were not saved are in %s", path);
+        return;
+    }
     if (!p || !dirty()) return;
     snprintf(path, sizeof(path), "%.*s.unsaved.txt", (int)strlen(p) - 4, p);
     if (stage_save(s_now, s_disc, path)) port_log("editor: changes that were not saved are in %s", path);
@@ -704,25 +769,36 @@ static StageLevel s_levels[32];
 static int s_level_count;
 
 static void draw_bar(void) {
-    static const char *const names[TOOLS] = { "1 Tiles", "2 Ground", "3 Things", "4 Zones", "5 Start" };
+    static const char *const names[TOOLS] = { "1 Tiles", "2 Ground", "3 Things", "4 Zones", "5 Start", "6 Platforms", "7 Map", "8 Make" };
     int x = 2 * U, y = 2 * U, i, level = s_now->level, stages = s_levels[level].stages;
     char buf[64];
     box(0, 0, s_w, s_map_t, DARK);
-    if (button(x, y, 10 * U, 0, "<")) go_to((level + s_level_count - 1) % s_level_count, 1);
-    x += 11 * U;
-    snprintf(buf, sizeof(buf), "%s %s%s", s_now->id, s_now->name, dirty() ? " *" : "");
-    text_part(x + 2 * U, y + 2 * U, YELLOW, buf, 18);
-    x += 112 * U;
-    if (button(x, y, 10 * U, 0, ">")) go_to((level + 1) % s_level_count, 1);
-    x += 13 * U;
-    for (i = 1; i <= stages; i++, x += 11 * U) {
-        snprintf(buf, sizeof(buf), "%d", i);
-        if (button(x, y, 10 * U, i == s_now->stage, buf) && i != s_now->stage) go_to(level, i);
+    if (s_now->map.on) {
+        MapLoad load;
+        snprintf(buf, sizeof(buf), "%s%s", s_now->map.title, dirty() ? " *" : "");
+        text_part(x + 2 * U, y + 2 * U, YELLOW, buf, 42);
+        map_load_of(s_now, &load);
+        if (load.things > load.thingsMost || load.near > load.nearMost || load.tiles > load.tilesMost || load.area > load.areaMost) {
+            if (button(x + 262 * U, y, 47 * U, 0, "PC only")) editor_tool(TOOL_MAP);
+        }
+    } else {
+        if (button(x, y, 10 * U, 0, "<")) go_to((level + s_level_count - 1) % s_level_count, 1);
+        x += 11 * U;
+        snprintf(buf, sizeof(buf), "%s %s%s", s_now->id, s_now->name, dirty() ? " *" : "");
+        text_part(x + 2 * U, y + 2 * U, YELLOW, buf, 18);
+        x += 112 * U;
+        if (button(x, y, 10 * U, 0, ">")) go_to((level + 1) % s_level_count, 1);
+        x += 13 * U;
+        for (i = 1; i <= stages; i++, x += 11 * U) {
+            snprintf(buf, sizeof(buf), "%d", i);
+            if (button(x, y, 10 * U, i == s_now->stage, buf) && i != s_now->stage) go_to(level, i);
+        }
     }
     y += 13 * U;
     x = 2 * U;
     for (i = 0; i < TOOLS; i++) {
         int w = ((int)strlen(names[i]) * 6 + 5) * U;
+        if (i >= TOOL_MAP && !s_now->map.on) break;
         if (button(x, y, w, s_tool == i, names[i])) { s_tool = i; s_add = -1; }
         x += w + U;
     }
@@ -732,6 +808,7 @@ static void draw_bar(void) {
     if (button(x, y, 29 * U, 0, "Redo")) step_back(1);
     x += 30 * U;
     if (button(x, y, 29 * U, dirty(), "Save")) save();
+    if (button(x + 34 * U, y, 29 * U, 0, "Maps")) maps_show(s_path[0] ? s_path : NULL);
     x = s_w - 2 * U;
     if (button(x -= 53 * U, 2 * U, 52 * U, 0, "F5 Here")) s_leave = 2;
     if (button(x -= 59 * U, 2 * U, 58 * U, 0, "F6 Start")) s_leave = 3;
@@ -856,6 +933,35 @@ static int kind_row(int i, int x, int y, int w) {
 }
 
 static int s_offered[400], s_offered_count;
+/* What a map needs first, then who lives in the base's level, then all others. */
+static int offer_place(const ObjectKind *k) {
+    static const unsigned char k_first[] = { 42, 10, 2, 3, 9, 8, 24, 23, 12, 13, 16, 14, 26, 43, 44, 45 };     /* exit, checkpoint, clay, ... */
+    unsigned i;
+    if (!s_now->map.on) return 0;
+    for (i = 0; i < sizeof(k_first); i++) if (k->layer == 2 && k->type == k_first[i]) return (int)i;
+    return k->sprite && stage_sprite(s_disc, k->sprite) ? k->layer == 1 ? 50 : 51 : 52;
+}
+/* Over the nearest floor below, as high as the original has it; for a map only. */
+static int stand_above(const ObjectKind *k) {
+    if (k->layer == 1) return strstr(k->name, "Flying") || strstr(k->name, "Bird") ? -1 : 0;
+    if (k->layer != 2) return -1;
+    switch (k->type) {
+    case 42: case 43: case 44: return 96;
+    case 10: return 16;
+    case 45: return 48;
+    case 3: case 9: case 8: case 24: case 23: case 12: case 13: case 14: case 16: case 26: return 40;
+    }
+    return -1;
+}
+static int on_floor(const ObjectKind *k, int x, int y) {
+    int above = stand_above(k), t;
+    if (!s_now->map.on || above < 0) return y;
+    for (t = y / TILE; t < y / TILE + 12 && t < s_now->header.height; t++) {
+        int kind = t >= 0 ? stage_kind_at(s_now, x / TILE, t) : 0;
+        if (kind == 0x65 || (kind && kind < 0x3C)) return t * TILE - above;
+    }
+    return y;
+}
 static int object_row(int i, int x, int y, int w) {
     const ObjectKind *k = &g_objectKinds[s_offered[i]];
     const Picture *p = picture(k->sprite);
@@ -866,8 +972,12 @@ static int object_row(int i, int x, int y, int w) {
         if (size > U) size = U;
         draw_picture(p, x + 10 * U - p->w * size / 2, y + 9.5 * U - p->h * size / 2, p->w * size, p->h * size, WHITE);
     }
-    text_part(x + 22 * U, y + 2 * U, WHITE, k->name, (w - 22 * U) / (6 * U));
-    if ((int)strlen(k->name) > (w - 22 * U) / (6 * U)) text(x + 22 * U, y + 11 * U, WHITE, "%s", k->name + (w - 22 * U) / (6 * U));
+    {
+        const char *name = k->layer != 2 ? k->name : k->type == 42 ? "Exit" : k->type == 43 ? "Exit (3 Swirly Qs)" : k->type == 44 ? "Exit (1970's)" : k->type == 10 ? "Checkpoint" : k->name;
+        int most = (w - 22 * U) / (6 * U);
+        text_part(x + 22 * U, y + 2 * U, WHITE, name, most);
+        if ((int)strlen(name) > most) text(x + 22 * U, y + 11 * U, WHITE, "%s", name + most);
+    }
     return 0;
 }
 
@@ -924,6 +1034,11 @@ static void objects_panel(int x, int y, int w) {
     for (i = s_offered_count = 0; i < g_objectKindCount && s_offered_count < 400; i++) {
         if (object_offered(&g_objectKinds[i])) s_offered[s_offered_count++] = i;
     }
+    for (i = 1; i < s_offered_count; i++) {
+        int k, one = s_offered[i], place = offer_place(&g_objectKinds[one]);
+        for (k = i; k > 0 && offer_place(&g_objectKinds[s_offered[k - 1]]) > place; k--) s_offered[k] = s_offered[k - 1];
+        s_offered[k] = one;
+    }
     list(x, y, w, s_map_b - y - 2 * U, s_offered_count, 20 * U, object_row);
 }
 
@@ -969,6 +1084,9 @@ static void draw_panel(void) {
     case TOOL_GROUND: list(x, y, w, s_map_b - y - 2 * U, kind_row(-1, 0, 0, 0), 12 * U, kind_row); break;
     case TOOL_OBJECTS: objects_panel(x, y, w); break;
     case TOOL_ZONES: zones_panel(x, y, w); break;
+    case TOOL_PLATFORMS: platform_panel(x, y, w); break;
+    case TOOL_MAP: map_panel(x, y, w); break;
+    case TOOL_MAKE: make_panel(x, y, w); break;
     case TOOL_START:
         text(x, y, WHITE, "Click where the");
         text(x, y + 9 * U, WHITE, "stage starts.");
@@ -983,7 +1101,8 @@ static void draw_ask(void) {
     box(0, 0, s_w, s_h, 0x00000090);
     box(x, y, w, h, 0x202030FF);
     frame(x, y, w, h, U, LINE);
-    text(x + 8 * U, y + 9 * U, WHITE, "%s stage %d has changes.", s_now->id, s_now->stage);
+    if (s_now->map.on) text(x + 8 * U, y + 9 * U, WHITE, "This map has changes.");
+    else text(x + 8 * U, y + 9 * U, WHITE, "%s stage %d has changes.", s_now->id, s_now->stage);
     for (i = 0; i < 3; i++) {
         int bx = x + (8 + 70 * i) * U, by = y + 28 * U, hot = in.x >= bx && in.x < bx + 66 * U && in.y >= by && in.y < by + 13 * U;
         if (!button_raw(bx, by, 66 * U, 13 * U, 0, hot, names[i])) continue;
@@ -992,6 +1111,8 @@ static void draw_ask(void) {
         if (i == 2) { s_ask = 0; return; }
         s_saved = s_rev;
         if (s_ask == 1) open_stage(s_ask_level, s_ask_stage);
+        else if (s_ask == 3) { open_map(s_ask_map, s_ask_path); s_ask_map = NULL; editor_maps = 0; }
+        else if (s_ask == 4) s_leave = 1;
         else s_quit = 1;
         s_ask = 0;
         return;
@@ -1018,16 +1139,16 @@ static void paint_stamp(int col, int row, int startCol, int startRow) {
 static void use_map(void) {
     static int drag, dx, dy, startCol, startRow, pushed, moved, panX, panY, resize;
     double wx = s_x + in.x / s_zoom, wy = s_y + (in.y - s_map_t) / s_zoom;
-    int here = !s_ask && in.x < s_map_w && in.y >= s_map_t && in.y < s_map_b;
+    int here = !editor_window && in.x < s_map_w && in.y >= s_map_t && in.y < s_map_b;
     int tx = (int)floor(wx / TILE), ty = (int)floor(wy / TILE), col, row;
     int space = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_SPACE];
     enum { NONE, PAN, PAINT, PICK, MOVE, KIND };
 
     if (here && in.wheel) {
-        static const double steps[] = { 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8 };
+        static const double steps[] = { 0.125, 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8 };
         int i, n = 0;
-        for (i = 0; i < 9; i++) if (fabs(steps[i] - s_zoom) < fabs(steps[n] - s_zoom)) n = i;
-        s_zoom = steps[(int)limit(n + (in.wheel > 0 ? 1 : -1), 0, 8)];
+        for (i = 0; i < 10; i++) if (fabs(steps[i] - s_zoom) < fabs(steps[n] - s_zoom)) n = i;
+        s_zoom = steps[(int)limit(n + (in.wheel > 0 ? 1 : -1), 0, 9)];
         s_x = wx - in.x / s_zoom;
         s_y = wy - (in.y - s_map_t) / s_zoom;
     }
@@ -1106,6 +1227,7 @@ static void use_map(void) {
             const Picture *p = picture(g_objectKinds[s_add].sprite);
             int x = in.shift ? (int)wx : ((int)wx & ~7), y = in.shift ? (int)wy : ((int)wy | 15);
             if (!here) break;
+            if (!in.shift) y = on_floor(&g_objectKinds[s_add], x, y);
             if (p->w) draw_picture(p, to_x(x + p->x), to_y(y + p->y), p->w * s_zoom, p->h * s_zoom, 0xFFFFFFA0);
             if (in.click) { change(); place_new(&g_objectKinds[s_add], x, y); }
             break;
@@ -1170,6 +1292,7 @@ static void use_map(void) {
         }
         break;
     }
+    if (s_tool == TOOL_PLATFORMS) platform_use(here, tx, ty);
     if (!in.left && drag != PICK) drag = NONE;
 }
 
@@ -1179,7 +1302,11 @@ static void draw_map(void) {
     glEnable(GL_SCISSOR_TEST);
     glScissor(0, s_h - s_map_b, s_map_w, s_map_b - s_map_t);
     box(0, s_map_t, s_map_w, s_map_b - s_map_t, 0x0A0A10FF);
-    box(to_x(0), to_y(0), w * s_zoom, h * s_zoom,
+    /* A map's far layers are drawn where the game's picture would be. */
+    if (s_now->map.on) box(to_x(0), to_y(0), w * s_zoom, h * s_zoom, 0x20222EFF);
+    i = s_now->map.on;
+    box(to_x(i ? limit(s_x + s_map_w / s_zoom / 2 - SCREEN_W / 2, 0, w - SCREEN_W) : 0), to_y(i ? limit(s_y + (s_map_b - s_map_t) / s_zoom / 2 - SCREEN_H / 2, 0, h - SCREEN_H) : 0),
+        (i ? SCREEN_W : w) * s_zoom, (i ? SCREEN_H : h) * s_zoom,
         (U32)s_now->header.back[0] << 24 | (U32)s_now->header.back[1] << 16 | (U32)s_now->header.back[2] << 8 | 255);
     for (i = 0; i < s_now->layerCount; i++) {
         for (j = i; j > 0 && s_now->layers[order[j - 1]].z > s_now->layers[i].z; j--) order[j] = order[j - 1];
@@ -1203,6 +1330,7 @@ static void draw_map(void) {
         frame(x, y, TILE * s_zoom, TILE * s_zoom, U, GREEN);
         text((int)x, (int)y - 9 * U, GREEN, "START");
     }
+    map_marks();
     frame(to_x(0) - 1, to_y(0) - 1, w * s_zoom + 2, h * s_zoom + 2, 1, GREY);
     use_map();
     glDisable(GL_SCISSOR_TEST);
@@ -1214,9 +1342,12 @@ static void draw_foot(void) {
     static const char *const help[TOOLS] = {
         "Left paints, right (drag) picks up. G ground, H things, L lines",
         "Left paints, right picks up",
-        "Click to choose, drag to move (Ctrl: grid). Del, Ctrl+D",
+        "Click to choose, drag to move (Ctrl: grid). Shift: not on the floor",
         "Drag to move, the yellow corner for the size (Shift: no grid)",
         "Click where the stage starts",
+        "Drag to draw one. Click one: drag it, or its ends; Del, N another look. Right: rubber",
+        "The map: its name and size, and what is wrong with it. F shows all of it",
+        "Each change makes the whole map anew. Undo brings the last one back",
     };
     box(0, s_map_b, s_map_w, s_h - s_map_b, DARK);
     if ((int)(s_note_until - SDL_GetTicks()) > 0) {
@@ -1238,6 +1369,15 @@ static void key_down(SDL_Keycode key, int mod) {
         if (key == SDLK_ESCAPE) s_ask = 0;
         return;
     }
+    if (map_type_key(key)) return;
+    if (editor_maps) {
+        if (key == SDLK_ESCAPE) {
+            editor_maps = 0;
+            if (s_from_menu && !s_now->map.on) s_leave = 1;     /* there was nothing else to do here */
+        }
+        return;
+    }
+    if (!ctrl && s_tool == TOOL_PLATFORMS && platform_key(key)) return;
     if (ctrl) {
         switch (key) {
         case SDLK_z: step_back(shift); break;
@@ -1259,7 +1399,11 @@ static void key_down(SDL_Keycode key, int mod) {
         return;
     }
     switch (key) {
-    case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: case SDLK_5: s_tool = key - SDLK_1; s_add = -1; break;
+    case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: case SDLK_5: case SDLK_6: case SDLK_7: case SDLK_8:
+        if (key - SDLK_1 < TOOL_MAP || s_now->map.on) editor_tool(key - SDLK_1);
+        break;
+    case SDLK_f: editor_whole(); break;
+    case SDLK_m: maps_show(s_path[0] ? s_path : NULL); break;
     case SDLK_g: s_show_ground = !s_show_ground; break;
     case SDLK_h: s_show_objects = !s_show_objects; break;
     case SDLK_l: s_show_grid = !s_show_grid; break;
@@ -1275,9 +1419,10 @@ static void key_down(SDL_Keycode key, int mod) {
         break;
     case SDLK_ESCAPE:
         if (s_add >= 0) s_add = -1;
+        else if (s_from_menu && dirty()) s_ask = 4;
         else s_leave = 1;
         break;
-    case SDLK_F8: s_leave = 1; break;
+    case SDLK_F8: if (s_from_menu && dirty()) s_ask = 4; else s_leave = 1; break;
     case SDLK_F5: s_leave = 2; break;
     case SDLK_F6: s_leave = 3; break;
     case SDLK_F11: port_window_toggle_fullscreen(); SDL_ShowCursor(SDL_ENABLE); break;
@@ -1285,7 +1430,7 @@ static void key_down(SDL_Keycode key, int mod) {
 }
 
 /* Test input: a line a picture. "move X Y", "down B", "up B" (1 left, 3 right),
- * "wheel N", "key NAME [ctrl]", "shot FILE", "wait". At the end it goes on as
+ * "wheel N", "key NAME [ctrl]", "type WORDS", "drop FILE", "shot FILE", "wait". At the end it goes on as
  * with F8; "quit" ends the program. */
 static FILE *s_script;
 static char s_shot[300];
@@ -1313,6 +1458,10 @@ static void read_script(void) {
         s_script_wheel = a;
     } else if (sscanf(line, "key %299s", word) == 1) {
         key_down(SDL_GetKeyFromName(word), strstr(line, " ctrl") ? KMOD_CTRL : 0);
+    } else if (sscanf(line, "type %299[^\n]", word) == 1) {
+        map_type(word);
+    } else if (sscanf(line, "drop %299s", word) == 1) {
+        maps_dropped(word);
     } else if (sscanf(line, "shot %299s", word) == 1) {
         strcpy(s_shot, word);
     } else if (strncmp(line, "quit", 4) == 0) {
@@ -1347,6 +1496,11 @@ static void read_events(void) {
         switch (e.type) {
         case SDL_QUIT: if (dirty()) s_ask = 2; else s_quit = 1; break;
         case SDL_KEYDOWN: key_down(e.key.keysym.sym, e.key.keysym.mod); break;
+        case SDL_TEXTINPUT: map_type(e.text.text); break;
+        case SDL_DROPFILE:
+            maps_dropped(e.drop.file);
+            SDL_free(e.drop.file);
+            break;
         case SDL_MOUSEMOTION:
             if (s_script) break;
             in.x = ww ? e.motion.x * s_w / ww : e.motion.x;
@@ -1374,7 +1528,7 @@ static void scroll_keys(void) {
     unsigned now = SDL_GetTicks();
     double by = (now - last > 100 ? 16 : now - last) * (key[SDL_SCANCODE_LSHIFT] ? 1.8 : 0.7) / s_zoom;
     last = now;
-    if (in.ctrl || s_ask) return;
+    if (in.ctrl || editor_window || map_typing()) return;
     if (key[SDL_SCANCODE_LEFT] || key[SDL_SCANCODE_A]) s_x -= by;
     if (key[SDL_SCANCODE_RIGHT] || key[SDL_SCANCODE_D]) s_x += by;
     if (key[SDL_SCANCODE_UP] || key[SDL_SCANCODE_W]) s_y -= by;
@@ -1414,6 +1568,15 @@ static void shrink_window(void) {
     if (s_old_w && !(SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED))) SDL_SetWindowSize(window, s_old_w, s_old_h);
 }
 
+/* From the menu: maps only. path: one that was dropped on the window, or 0. */
+void port_editor_maps(const char *path) {
+    s_from_menu = 1;
+    if (path) maps_dropped(path);
+    else maps_show(s_path[0] ? s_path : NULL);
+    port_editor_run();
+    s_from_menu = 0;
+}
+
 void port_editor_run(void) {
     char id[8];
     int stage, x, y, i, level = -1, cursor = SDL_ShowCursor(SDL_QUERY);
@@ -1433,7 +1596,7 @@ void port_editor_run(void) {
     port_spu_set_paused(1);
     SDL_ShowCursor(SDL_ENABLE);
     if (script) s_script = fopen(script, "r");
-    if (!s_now || s_disc->level != level || s_disc->stage != stage) {
+    if (!s_now || (!(s_from_menu || s_now->map.on) && (s_disc->level != level || s_disc->stage != stage))) {
         if (dirty()) {                          /* the game went on to another stage */
             port_editor_rescue();
             note("The changes to %s-%d are in its .unsaved.txt", s_now->id, s_now->stage);
@@ -1446,7 +1609,7 @@ void port_editor_run(void) {
         }
         s_played = s_rev;
     }
-    if (x >= 0) look_at(x, y);
+    if (x >= 0 && !s_from_menu && s_disc->level == level) look_at(x, y);
     s_leave = s_quit = s_ask = 0;
     memset(&in, 0, sizeof(in));
     port_gpu_direct_end();
@@ -1460,10 +1623,14 @@ void port_editor_run(void) {
         s_used = 0;
         /* The panels take their clicks before the map does. */
         if (in.click && (in.x >= s_map_w || in.y < s_map_t || in.y >= s_map_b)) s_used = 1;
+        editor_window = s_ask ? WINDOW_ASK : editor_maps ? WINDOW_MAPS : WINDOW_NONE;
+        if (editor_window) s_used = 1;
+        editor_drawing = WINDOW_NONE;
         draw_map();
         draw_panel();
         draw_bar();
         draw_foot();
+        if (editor_maps) maps_window();
         if (s_ask) draw_ask();
         if (s_shot[0]) take_shot();
         port_gpu_direct_end();
@@ -1477,14 +1644,22 @@ void port_editor_run(void) {
         return;
     }
     port_spu_set_paused(port_pad_paused());
-    if (s_leave == 1 && s_played == s_rev) return;      /* nothing changed: the game goes on */
+    if (s_leave == 1 && (s_from_menu || s_played == s_rev || (s_now->map.on && strcmp(id, "MAPS") != 0))) return;     /* the game goes on */
     x = y = -1;
     if (s_leave == 2) {                         /* at the mouse, or in the middle of the map */
         int here = in.x < s_map_w && in.y >= s_map_t && in.y < s_map_b;
         x = (int)limit((s_x + (here ? in.x : s_map_w / 2) / s_zoom) / TILE, 0, s_now->header.width - 1);
         y = (int)limit((s_y + (here ? in.y - s_map_t : (s_map_b - s_map_t) / 2) / s_zoom) / TILE, 0, s_now->header.height - 1);
     }
-    stage_set_live(s_now, x, y);
     s_played = s_rev;
+    if (s_now->map.on) {
+        map_exits(s_now);                       /* stage_set_live gives the game this one */
+        map_use(s_now, s_path);
+        if (s_leave == 2) stage_set_live(s_now, x, y);
+        else stage_set_live(NULL, -1, 0);
+        port_map_start();
+        return;
+    }
+    stage_set_live(s_now, x, y);
     port_editor_start(s_levels[s_disc->level].number, s_disc->stage);
 }

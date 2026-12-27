@@ -31,6 +31,12 @@ void joiner_free(Joiner *j);
 int  joiner_make(Joiner *j, int width, int look, Platform *out);
 /* Its floor begins at that tile. Into a stage made of the same tiles. */
 void joiner_put(const Joiner *j, const Platform *p, struct Stage *to, int x, int y);
+/* Takes away what it has put there and what is still as it was. gone: a byte for each tile of the stage, 1 = it was. */
+void joiner_take(const Joiner *j, const Platform *p, struct Stage *from, int x, int y, unsigned char *gone);
+/* As joiner_put, but only there. */
+void joiner_put_back(const Joiner *j, const Platform *p, struct Stage *to, int x, int y, const unsigned char *gone);
+/* Each of its tiles, in the order in which they are drawn; x, y: from the first tile of its floor. */
+void joiner_each(const Joiner *j, const Platform *p, void (*got)(void *with, int layer, int x, int y, int cell), void *with);
 /* For tests: platforms of several widths for each stage of the disc, as pictures and numbers. */
 void joiner_test(const char *folder);
 

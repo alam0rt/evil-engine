@@ -33,6 +33,7 @@ typedef struct StageObject {                /* asset 501 */
 
 typedef struct StageZone { short l, t, r, b; unsigned kind; int arg; } StageZone;     /* asset 502 */
 
+enum { STAGE_PLATFORMS = 600 };
 enum { STAGE_LAYERS = 32, STAGE_OBJECTS = 2000, STAGE_ZONES = 500 };
 
 /* A sprite that a thing of this map needs and its level does not have. */
@@ -63,6 +64,8 @@ typedef struct Stage {
         int  part;
         signed char layerOf[STAGE_LAYERS];  /* which layer of its base each is */
         unsigned char ground[STAGE_LAYERS]; /* 1 = it began empty */
+        int  platformCount;                 /* made with joiner.h, so that they can be moved: platforms.c */
+        struct MapPlatform { short x, y, width, got; int look; } platforms[STAGE_PLATFORMS];
     } map;
 } Stage;
 
@@ -71,6 +74,7 @@ int  stage_levels(StageLevel *to, int most);
 
 Stage *stage_open(int level, int stage);    /* as on the disc; NULL if it cannot be read */
 Stage *stage_copy(const Stage *s);          /* shares the files, so close the original last */
+Stage *stage_whole(const Stage *s);         /* with files of its own */
 void   stage_free_copy(Stage *s);
 void   stage_close(Stage *s);
 int    stage_kind_at(const Stage *s, int x, int y);

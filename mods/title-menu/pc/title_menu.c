@@ -251,8 +251,8 @@ const EvilMod evil_title_menu = {
 
 enum Page { MAIN, NEW, LOAD, LEVELS, CUSTOM, HALL, SETTINGS_PAGE, FILES_PAGE, RELEASE_PAGE, CHECK_PAGE, EXTRA_PAGE, PAGES };
 enum ReleaseRow { RELEASE_ID, RELEASE_KNOWN, SOURCE_HASH, BLB_HASH, USE_BASE, VERIFY_FILES, OPEN_RECEIPT, RELEASE_BACK };
-enum MainRow { RESUME, EXTRA, CONTINUE, NEW_GAME, LOAD_GAME, CUSTOM_GAME, HALL_OF_RECORDS, OPTIONS, MAIN_MENU, QUIT, MAIN_ROWS };
-static const char *const k_main[MAIN_ROWS] = { "RESUME", "", "CONTINUE", "NEW GAME", "LOAD GAME", "CUSTOM GAME", "HALL OF RECORDS", "OPTIONS", "MAIN MENU", "QUIT GAME" };
+enum MainRow { RESUME, EXTRA, CONTINUE, NEW_GAME, LOAD_GAME, CUSTOM_GAME, MAP_MAKER, HALL_OF_RECORDS, OPTIONS, MAIN_MENU, QUIT, MAIN_ROWS };
+static const char *const k_main[MAIN_ROWS] = { "RESUME", "", "CONTINUE", "NEW GAME", "LOAD GAME", "CUSTOM GAME", "MAP MAKER", "HALL OF RECORDS", "OPTIONS", "MAIN MENU", "QUIT GAME" };
 
 static int s_playing, s_level, s_stage;     /* paused in a level: which             */
 static int s_sure;                          /* leaving it was chosen once           */
@@ -367,6 +367,9 @@ int (*g_titleHall)(int i, TitleHall *row);
 int (*g_titleReplay)(const TitleHall *row, int play);
 int (*g_titleCheck)(int i, TitleCheck *row);
 const TitleExtra *g_titleExtra;
+void (*g_titleMaps)(void);
+int g_titleMapLevel = -1;
+const char *g_titleMapName = "";
 void (*g_titleResults)(const TitlePage *p);
 
 /* ---- the Hall of Records ---- */
@@ -407,6 +410,7 @@ static int rows(int page) {
 static int in_playthrough(void) { return s_playing && evil_play_kind() != EVIL_PLAY_CUSTOM && evil_play_kind() != EVIL_PLAY_OWN; }
 static int can_choose(int page, int row) {
     if (page == MAIN && row == CUSTOM_GAME && in_playthrough()) return 0;     /* its settings are not the player's now */
+    if (page == MAIN && row == MAP_MAKER) return g_titleMaps && !s_playing;
     if (page == MAIN && row == HALL_OF_RECORDS && (s_playing || !g_titleHall)) return 0;
     if (page == NEW && row >= NEW_BOXES && row < new_klassic()) return can_tick(row - NEW_BOXES);
     if (page == CUSTOM) return row == START_MAP || row >= s_settingRows - 2 || s_settings[row].setting;
@@ -547,6 +551,7 @@ void (*g_titleNote)(int level, int part, char *out, unsigned size);
 
 static void part_text(char *out, size_t size, int level, int stage) {
     const TitleLevel *l = &g_titleLevels[level_index(level)];
+    if (level == g_titleMapLevel) { snprintf(out, size, "%s", g_titleMapName); return; }
     if (l->number != level) return;
     if (l->bonus && stage == l->parts) snprintf(out, size, "%s, BONUS", l->name);
     else if (l->parts > 1) snprintf(out, size, "%s, PART %d", l->name, stage);
@@ -577,6 +582,8 @@ static void help_text(char *out, size_t size) {
         snprintf(out, size, "RESKULLPTED OR KLASSIC");
     } else if (s_page == MAIN && row == CUSTOM_GAME) {
         snprintf(out, size, "ANY LEVEL, WITH THE MODS YOU LIKE");
+    } else if (s_page == MAIN && row == MAP_MAKER) {
+        snprintf(out, size, "MAKE A MAP, OR PLAY ONE THAT A FRIEND SENT YOU");
     } else if (s_page == MAIN && row == HALL_OF_RECORDS) {
         snprintf(out, size, "BEST TIMES, AND HOW THEY WERE PLAYED");
     } else if (s_page == NEW) {
@@ -783,6 +790,7 @@ static void choose(void) {
                 if (g_titleLevels[s_row[LEVELS]].number == s_level) s_part = s_stage;
             }
             break;
+        case MAP_MAKER: g_titleMaps(); break;
         case HALL_OF_RECORDS: go(HALL); break;
         case OPTIONS: go(SETTINGS_PAGE); break;
         case MAIN_MENU: leave(TITLE_MAIN_MENU); break;
@@ -991,7 +999,13 @@ static int hold(unsigned pressed) {
     if (!(pressed & (CROSS | START))) return 1;
     port_title_sound(1);
     s_ended = 1;
-    if (s_after == CHANGE_MAP) {
+    if (s_after == CHANGE_MAP && s_endLevel == g_titleMapLevel && g_titleMaps) {
+        s_playing = 0;
+        go(MAIN);
+        s_row[MAIN] = MAP_MAKER;
+        port_title_after(0, 0, 0);
+        g_titleMaps();
+    } else if (s_after == CHANGE_MAP) {
         s_playing = 0;
         s_page = CUSTOM;                    /* so that the part stays */
         go(LEVELS);

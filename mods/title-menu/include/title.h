@@ -109,6 +109,11 @@ typedef struct TitleHall {
 } TitleHall;
 /* The run of that row can be shown: 1 = there is one; play: and starts it. */
 extern int (*g_titleReplay)(const TitleHall *row, int play);
+/* The level editor's maps: opens the window with all of them, when this step is over. And their number as a level:
+ * when one is finished, "change map" goes there. */
+extern void (*g_titleMaps)(void);
+extern int g_titleMapLevel;
+extern const char *g_titleMapName;             /* of the one that is played, in capitals */
 /* A page of another mod in the menu of a paused level, with a row on its first page. */
 typedef struct TitleExtra {
     const char *name, *help;                /* of that row */

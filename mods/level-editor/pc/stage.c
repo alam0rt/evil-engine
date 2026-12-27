@@ -644,8 +644,7 @@ static int find_for_game(const char *id, int stage, StageView *view) {
         map = *map_used();
         all_needs(&map);
         take_needs(&map, map.map.title);
-        s_sum = (unsigned)strtoul(map.map.key, 0, 16);
-        if (!s_sum) s_sum = 1;
+        s_sum = map_used_sum();
         stage_view(&map, view);
         return 1;
     }

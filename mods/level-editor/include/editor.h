@@ -7,6 +7,9 @@ extern "C" {
 
 /* editor.c: runs until the player goes back to the game or closes the window. */
 void port_editor_run(void);
+void port_editor_maps(const char *path);
+/* game/editor_game.cc: the map of map_use, as a custom game */
+void port_map_start(void);
 /* Keeps changes that were not saved when the program ends. */
 void port_editor_rescue(void);
 

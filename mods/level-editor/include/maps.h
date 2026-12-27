@@ -31,11 +31,29 @@ void map_parallax(struct Stage *map);       /* each far layer as fast as it can 
 int  map_save(const struct Stage *map, const char *path);
 /* 0 = it cannot be read, and `why` says so; else `why` says what was left out, or is empty. */
 struct Stage *map_load(const char *path, char *why, size_t size);
+void map_exits(struct Stage *map);          /* they lead out of it */
 void map_top(void *file, const struct Stage *map);          /* for stage_save */
 
+/* ---- the maps that the player has ---- */
+typedef struct MapEntry { char path[1200], title[41], author[41], key[17], base[5]; int part, width, height; } MapEntry;
+int  map_peek(const char *path, MapEntry *out);             /* the first lines of the file; 0 = it is not a map */
+int  map_list(MapEntry *out, int most);
+int  map_save_own(const struct Stage *map, char *path, size_t size);    /* path: where it was read from, or empty: named by its title */
+/* A file from someone else: read, looked at and written again, so that only what is known is kept. 0 = no, and why. */
+int  map_import(const char *from, char *path, size_t size, char *why, size_t whySize);
+
 /* The one that is played as MAP_LEVEL. It keeps a copy. */
-void map_use(const struct Stage *map);
+void map_use(const struct Stage *map, const char *path);
+const char *map_used_path(void);
 const struct Stage *map_used(void);
+unsigned map_used_sum(void);                /* of all that is in it: best times are for one map as it is */
+
+/* ---- platforms.c: what is made of tiles that join up, and stays one thing ------- */
+struct Joiner *platform_joiner(const struct Stage *s);      /* for its base; kept until another is asked for. 0 = no floor */
+/* Its floor begins at that tile; one that touches others on the same line becomes one with them. Its number, or -1. */
+int  platform_add(struct Stage *s, struct Joiner *j, int x, int y, int width, int look);
+void platform_remove(struct Stage *s, struct Joiner *j, int i);     /* the last one gets its number */
+int  platform_at(const struct Stage *s, int x, int y);      /* -1 = none */
 
 /* ---- generate.c: a map out of nothing ---------------------------------------- */
 typedef struct MapRecipe {

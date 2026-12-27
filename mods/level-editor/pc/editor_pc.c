@@ -1,6 +1,7 @@
 /* editor_pc.c  --  when the editor starts. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <SDL2/SDL.h>
 
@@ -12,8 +13,19 @@
 #include "port_hal.h"
 #include "port_runtime.h"
 #include "stage.h"
+#include "title.h"
 
-static int s_wanted;
+static int s_wanted;                        /* 1 = the editor, 2 = its maps */
+static char s_dropped[1200];
+static void maps_wanted(void) { s_wanted = 2; }
+__attribute__((constructor)) static void to_menu(void) { g_titleMaps = maps_wanted; g_titleMapLevel = MAP_LEVEL; }
+static int drop(const char *path) {
+    size_t n = strlen(path);
+    if (n < 5 || n >= sizeof(s_dropped) || strcmp(path + n - 4, ".smm")) return 0;
+    strcpy(s_dropped, path);
+    s_wanted = 2;
+    return 1;
+}
 
 static int key(int sym) {
     if (sym != SDLK_F8) return 0;
@@ -47,9 +59,12 @@ static void loop(void) {
         if (getenv("PORT_EDIT")) at = (unsigned)strtoul(getenv("PORT_EDIT"), 0, 10);
     }
     if (s_wanted || (at && port_bios_vblank_count() >= at)) {
+        int maps = s_wanted == 2;
         s_wanted = 0;
         at = 0;
-        port_editor_run();
+        if (maps) port_editor_maps(s_dropped[0] ? s_dropped : 0);
+        else port_editor_run();
+        s_dropped[0] = 0;
         if (port_pad_quit_requested()) return;
         port_pad_poll();
     }
@@ -69,9 +84,9 @@ static void loop(void) {
         Stage *map = map_load(getenv("PORT_MAP"), why, sizeof(why));
         port_log("map: %s", map ? "read" : why);
         if (!map) { port_pad_request_quit(); return; }
-        map_use(map);
+        map_use(map, getenv("PORT_MAP"));
         stage_close(map);
-        port_editor_start(MAP_LEVEL, 1);
+        port_map_start();
     }
     if (getenv("PORT_PLATFORMS") && port_bios_vblank_count() >= 60) {
         joiner_test(getenv("PORT_PLATFORMS"));
@@ -112,4 +127,4 @@ static const EvilLayer k_own = { "map", EVIL_FROM_MAP, own_place, own_asset };
 static const EvilLayer k_edited = { "stage file", EVIL_FROM_EDITOR, edited_place, edited_asset, edited_sprite };
 static const EvilLayer *const k_layers[] = { &k_own, &k_edited, 0 };
 
-const EvilMod evil_level_editor = { .layers = k_layers, .name = "level-editor", .key = key, .loop = loop, .quit = port_editor_rescue, .rule = rule };
+const EvilMod evil_level_editor = { .layers = k_layers, .name = "level-editor", .key = key, .loop = loop, .quit = port_editor_rescue, .rule = rule, .drop = drop };

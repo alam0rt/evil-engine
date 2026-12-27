@@ -302,25 +302,63 @@ int joiner_make(Joiner *j, int width, int look, Platform *out) {
     return bestW;
 }
 
-void joiner_put(const Joiner *j, const Platform *p, Stage *to, int x, int y) {
+/* A map leaves out some layers of its base. */
+static int layer_in(const Stage *s, int layer) {
+    int i;
+    if (!s->map.on) return layer;
+    for (i = 0; i < s->layerCount; i++) if (s->map.layerOf[i] == layer) return i;
+    return -1;
+}
+static U16 *cell_in(Stage *s, int layer, int x, int y) {
+    int n = layer_in(s, layer);
+    const StageLayer *l = n < 0 ? NULL : &s->layers[n];
+    if (!l || x < l->l || y < l->t || x >= l->l + l->r || y >= l->t + l->b) return NULL;
+    return &s->cells[n][(y - l->t) * l->r + x - l->l];
+}
+static int in_stage(const Stage *s, int x, int y) { return x >= 0 && y >= 0 && x < s->header.width && y < s->header.height; }
+
+void joiner_take(const Joiner *j, const Platform *p, Stage *from, int x, int y, U8 *gone) {
+    int i, k, r;
+    for (i = 0; i < p->count; i++) for (r = 0; r < JOIN_ROWS; r++) {
+        const Strip *s = &j->strips[p->strip[i]];
+        int cx = x - p->before + i, cy = y - JOIN_UP + r;
+        if (!in_stage(from, cx, cy)) continue;
+        for (k = 0; k < j->layers; k++) {
+            U16 *cell = s->cell[k][r] ? cell_in(from, j->layer[k], cx, cy) : NULL;
+            if (cell && *cell == s->cell[k][r]) { *cell = 0; gone[cy * from->header.width + cx] = 1; }
+        }
+        if (s->kind[r] && stage_kind_at(from, cx, cy) == s->kind[r]) { stage_set_kind(from, cx, cy, 0); gone[cy * from->header.width + cx] = 1; }
+    }
+}
+static void put(const Joiner *j, const Platform *p, Stage *to, int x, int y, const U8 *only) {
     int i, k, r;
     for (i = 0; i < p->count; i++) {
         const Strip *s = &j->strips[p->strip[i]];
         int cx = x - p->before + i;
         for (r = 0; r < JOIN_ROWS; r++) {
             int cy = y - JOIN_UP + r, deep = r > JOIN_UP + 1;
+            int kind;
+            if (!in_stage(to, cx, cy)) continue;
+            kind = stage_kind_at(to, cx, cy);
             /* What hangs down goes behind what is there already. */
-            if (deep && stage_kind_at(to, cx, cy)) break;
+            if (deep && kind && !(only && kind == s->kind[r])) break;
+            if (only && !only[cy * to->header.width + cx]) continue;
             for (k = 0; k < j->layers; k++) {
-                StageLayer *l = &to->layers[j->layer[k]];
-                int lx = cx - l->l, ly = cy - l->t;
-                U16 *cell;
-                if (!s->cell[k][r] || lx < 0 || ly < 0 || lx >= l->r || ly >= l->b) continue;
-                cell = &to->cells[j->layer[k]][ly * l->r + lx];
-                if (!deep || !*cell) *cell = s->cell[k][r];
+                U16 *cell = s->cell[k][r] ? cell_in(to, j->layer[k], cx, cy) : NULL;
+                if (cell && (!deep || !*cell)) *cell = s->cell[k][r];
             }
-            if (s->kind[r] && cx >= 0 && cy >= 0 && cx < to->header.width && cy < to->header.height) stage_set_kind(to, cx, cy, s->kind[r]);
+            if (s->kind[r]) stage_set_kind(to, cx, cy, s->kind[r]);
         }
+    }
+}
+void joiner_put(const Joiner *j, const Platform *p, Stage *to, int x, int y) { put(j, p, to, x, y, NULL); }
+void joiner_put_back(const Joiner *j, const Platform *p, Stage *to, int x, int y, const U8 *gone) { put(j, p, to, x, y, gone); }
+
+void joiner_each(const Joiner *j, const Platform *p, void (*got)(void *, int, int, int, int), void *with) {
+    int i, k, r;
+    for (k = 0; k < j->layers; k++) for (i = 0; i < p->count; i++) for (r = 0; r < JOIN_ROWS; r++) {
+        int cell = j->strips[p->strip[i]].cell[k][r];
+        if (cell) got(with, j->layer[k], i - p->before, r - JOIN_UP, cell);
     }
 }
 

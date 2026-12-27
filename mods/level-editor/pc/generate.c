@@ -80,13 +80,14 @@ static int floor_near(const Stage *s, int x0, int x1, int y0, int y1) {
     return 0;
 }
 static int platform(Maker *m, int width, int x, int row, Platform *p) {
-    int tries, most = width + 6;
+    int tries, most = width + 6, look = 0;
     for (tries = 0; tries < 6; tries++) {
-        joiner_make(m->j, width, m->r->seed * 31 + m->look++, p);
+        look = (m->r->seed * 31 + m->look++) & 0xFFFFFF;
+        joiner_make(m->j, width, look, p);
         if (p->width <= most || width < 5) break;
         width--;
     }
-    joiner_put(m->j, p, m->s, x, row);
+    platform_add(m->s, m->j, x, row, width, look);
     return p->width;
 }
 
@@ -189,6 +190,7 @@ static Stage *make_one(const MapRecipe *r, Joiner *j) {
     stage_close(base);
     if (r->closed) make_closed(&m);
     else make_open(&m);
+    map_exits(m.s);
     return m.s;
 }
 

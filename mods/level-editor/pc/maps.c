@@ -14,6 +14,7 @@
 #include "port_files.h"
 #include "port_runtime.h"
 #include "stage.h"
+#include "title.h"
 
 typedef unsigned char U8;
 typedef unsigned short U16;
@@ -168,6 +169,10 @@ int map_size(Stage *s, int width, int height, int dx, int dy) {
         z->l = (short)(z->l + dx * 16); z->r = (short)(z->r + dx * 16);
         z->t = (short)(z->t + dy * 16); z->b = (short)(z->b + dy * 16);
     }
+    for (i = 0; i < s->map.platformCount; i++) {
+        s->map.platforms[i].x = (short)(s->map.platforms[i].x + dx);
+        s->map.platforms[i].y = (short)(s->map.platforms[i].y + dy);
+    }
     x = s->header.startX + dx;
     y = s->header.startY + dy;
     s->header.startX = (short)(x < 0 ? 0 : x >= width ? width - 1 : x);
@@ -190,6 +195,11 @@ void map_top(void *file, const Stage *s) {
     for (i = 0; i < s->layerCount; i++) {
         const StageLayer *l = &s->layers[i];
         fprintf(f, "map layer %d from %d : %d %d %d %d %d\n", i, s->map.layerOf[i], l->z, l->scrollX, l->scrollY, l->speedX, l->speedY);
+    }
+    /* Only for the editor, the tiles are below: where its floor begins, how wide it was asked for and is, which of many. */
+    for (i = 0; i < s->map.platformCount; i++) {
+        const struct MapPlatform *p = &s->map.platforms[i];
+        fprintf(f, "map platform %d %d %d %d %d\n", p->x, p->y, p->width, p->got, p->look);
     }
 }
 int map_save(const Stage *map, const char *path) {
@@ -228,6 +238,12 @@ static int thing_allowed(const Stage *s, StageObject *o) {
     return o->l < o->r && o->t < o->b && o->r - o->l <= 8000 && o->b - o->t <= 8000;
 }
 
+/* An exit's group is where it leads: out of the map, whatever a file says. */
+void map_exits(Stage *s) {
+    int i;
+    for (i = 0; i < s->objectCount; i++) if ((s->objects[i].layer & 15) == 2 && s->objects[i].type >= 42 && s->objects[i].type <= 44) s->objects[i].group = 99;
+}
+
 Stage *map_load(const char *path, char *why, size_t size) {
     static char line[8192];
     char base[8] = "", key[32] = "", title[41] = "", author[41] = "";
@@ -263,6 +279,11 @@ Stage *map_load(const char *path, char *why, size_t size) {
     rewind(f);
     while (fgets(line, sizeof(line), f)) {
         StageLayer *l;
+        if (sscanf(line, "map platform %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4]) == 5) {
+            if (s->map.platformCount == STAGE_PLATFORMS || v[0] < -300 || v[0] > w || v[1] < -30 || v[1] > h || v[2] < 1 || v[2] > 200 || v[3] < 1 || v[3] > 300) { bad++; continue; }
+            s->map.platforms[s->map.platformCount++] = (struct MapPlatform){ (short)v[0], (short)v[1], (short)v[2], (short)v[3], v[4] };
+            continue;
+        }
         if (sscanf(line, "map layer %d from %d : %d %d %d %d %d", &a, &b, &v[0], &v[1], &v[2], &v[3], &v[4]) != 7) continue;
         if (a < 0 || a >= s->layerCount || s->map.layerOf[a] != b) { bad++; continue; }
         l = &s->layers[a];
@@ -283,6 +304,7 @@ Stage *map_load(const char *path, char *why, size_t size) {
         s->from[n++] = -1;
     }
     s->objectCount = n;
+    map_exits(s);
     for (i = n = 0; i < s->zoneCount; i++) {
         if (!zone_allowed(&s->zones[i])) { gone++; continue; }
         s->zones[n] = s->zones[i];
@@ -299,6 +321,7 @@ Stage *map_load(const char *path, char *why, size_t size) {
 /* ---- for the game ------------------------------------------------------------ */
 
 static Stage *s_used;
+static unsigned s_usedSum;
 static StageView s_view;
 static OwnData s_data;
 
@@ -315,7 +338,7 @@ static U8 *file_copy(const U8 *from) {
     memcpy(to, from, end);
     return to;
 }
-static Stage *whole_copy(const Stage *map) {
+Stage *stage_whole(const Stage *map) {
     Stage *s = stage_copy(map);
     int i;
     s->tileFile = file_copy(map->tileFile);
@@ -326,30 +349,51 @@ static Stage *whole_copy(const Stage *map) {
     return s;
 }
 
+static unsigned content_sum(const Stage *s) {
+    unsigned c = crc32_more(0, (const U8 *)&s->header, sizeof(s->header));
+    int i;
+    for (i = 0; i < s->layerCount; i++) c = crc32_more(c, (const U8 *)s->cells[i], cells_of(&s->layers[i]) * 2);
+    for (i = 0; i < s->header.width * s->header.height; i++) {
+        U8 k = (U8)stage_kind_at(s, i % s->header.width, i / s->header.width);
+        c = crc32_more(c, &k, 1);
+    }
+    c = crc32_more(c, (const U8 *)s->objects, sizeof(s->objects[0]) * (size_t)s->objectCount);
+    c = crc32_more(c, (const U8 *)s->zones, sizeof(s->zones[0]) * (size_t)s->zoneCount);
+    return c ? c : 1;
+}
 static const OwnData *map_data(void) { return s_used ? &s_data : NULL; }
-static Stage *map_open(void) { return s_used ? whole_copy(s_used) : NULL; }
+static Stage *map_open(void) { return s_used ? stage_whole(s_used) : NULL; }
 static OwnStage s_own = { MAP_LEVEL, 2, "MAPS", "Own map", 2, 1, map_data, map_open, NULL };
 __attribute__((constructor)) static void known(void) { own_stage_add(&s_own); }
 
-void map_use(const Stage *map) {
-    Stage *n = whole_copy(map);
+static char s_usedPath[1200], s_name[41];
+const char *map_used_path(void) { return s_usedPath; }
+void map_use(const Stage *map, const char *path) {
+    Stage *n = stage_whole(map);
     StageLevel levels[32];
     int i, count = stage_levels(levels, 32);
     stage_close(s_used);
     stage_view_free(&s_view);
     s_used = n;
+    if (path != s_usedPath) snprintf(s_usedPath, sizeof(s_usedPath), "%s", path);
     n->level = slot();
+    map_exits(n);
     for (i = 0; i < count; i++) if (!strcmp(levels[i].id, map->map.base)) {
         s_own.host = s_own.songLevel = (U8)levels[i].number;
         s_own.songStage = (U8)map->map.part;
     }
     stage_view_make(n, &s_view);
+    for (i = 0; map->map.title[i]; i++) s_name[i] = map->map.title[i] >= 'a' && map->map.title[i] <= 'z' ? (char)(map->map.title[i] - 32) : map->map.title[i];
+    s_name[i] = 0;
+    g_titleMapName = s_name;
+    s_usedSum = content_sum(n);
     #define FROM(file, number) (void *)stage_asset(n->file, number, 0)
     s_data = (OwnData){ s_view.header, s_view.tilemaps, s_view.layers, s_view.kinds, s_view.objects, s_view.zones,
                         FROM(tileFile, 300), FROM(tileFile, 301), FROM(tileFile, 302), FROM(tileFile, 400), FROM(tileFile, 401), FROM(mapFile, 600) };
     #undef FROM
 }
 const Stage *map_used(void) { return s_used; }
+unsigned map_used_sum(void) { return s_usedSum; }
 
 const char *map_folder(void) {
     static char dir[1100];
@@ -358,4 +402,91 @@ const char *map_folder(void) {
     if (host_options_scripted() || evil_checking()) return NULL;
     snprintf(dir, sizeof(dir), "%smaps/", host_options_dir());
     return dir;
+}
+
+/* ---- the player's own ---------------------------------------------------------- */
+
+int map_peek(const char *path, MapEntry *e) {
+    static char line[8192];
+    int format = 0, i;
+    FILE *f = fopen(path, "r");
+    memset(e, 0, sizeof(*e));
+    if (!f) return 0;
+    snprintf(e->path, sizeof(e->path), "%s", path);
+    for (i = 0; i < 40 && fgets(line, sizeof(line), f); i++) {
+        if (!strncmp(line, "map title ", 10)) clean(e->title, line + 10, sizeof(e->title));
+        if (!strncmp(line, "map author ", 11)) clean(e->author, line + 11, sizeof(e->author));
+        sscanf(line, "map format %d", &format);
+        sscanf(line, "map key %16[0-9a-f]", e->key);
+        sscanf(line, "map base %4s %d", e->base, &e->part);
+        sscanf(line, "map size %d %d", &e->width, &e->height);
+    }
+    fclose(f);
+    if (!e->title[0]) strcpy(e->title, "MAP");
+    return format > 0;
+}
+static int is_map(const char *name) {
+    size_t n = strlen(name);
+    return n > 4 && name[0] != '.' && !strcmp(name + n - 4, ".smm");
+}
+static int by_title(const void *a, const void *b) { return strcmp(((const MapEntry *)a)->title, ((const MapEntry *)b)->title); }
+int map_list(MapEntry *out, int most) {
+    const char *dir = map_folder(), *name;
+    Folder *d = dir ? folder_open(dir) : NULL;
+    char path[1200];
+    int n = 0;
+    while (d && n < most && (name = folder_next(d))) {
+        if (!is_map(name) || (size_t)snprintf(path, sizeof(path), "%s%s", dir, name) >= sizeof(path)) continue;
+        n += map_peek(path, &out[n]);
+    }
+    folder_close(d);
+    qsort(out, (size_t)n, sizeof(*out), by_title);
+    return n;
+}
+
+/* A name that no other map has: its title in small letters, and a number if it needs one. */
+static int free_name(const Stage *map, char *path, size_t size) {
+    const char *dir = map_folder(), *t;
+    char name[48];
+    int n = 0, i;
+    if (!dir) return 0;
+    for (t = map->map.title; *t; t++) {
+        char c = *t >= 'A' && *t <= 'Z' ? (char)(*t + 32) : *t;
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) name[n++] = c;
+        else if (n && name[n - 1] != '-') name[n++] = '-';
+    }
+    while (n && name[n - 1] == '-') n--;
+    name[n] = 0;
+    if (!n) strcpy(name, "map");
+    for (i = 1; i < 1000; i++) {
+        if ((size_t)(i == 1 ? snprintf(path, size, "%s%s.smm", dir, name) : snprintf(path, size, "%s%s-%d.smm", dir, name, i)) >= size) return 0;
+        if (file_look(path, 0) == FILE_NONE) return 1;
+    }
+    return 0;
+}
+int map_save_own(const Stage *map, char *path, size_t size) {
+    char at[1200];
+    if (path[0]) return map_save(map, path);
+    if (!free_name(map, at, sizeof(at)) || strlen(at) >= size || !map_save(map, at)) return 0;
+    strcpy(path, at);
+    return 1;
+}
+
+int map_import(const char *from, char *path, size_t size, char *why, size_t whySize) {
+    const char *dir = map_folder();
+    Stage *map;
+    int ok;
+    if (!dir) { snprintf(why, whySize, "there is no folder for maps"); return 0; }
+    if (!strncmp(from, dir, strlen(dir))) {             /* it is there already */
+        snprintf(path, size, "%s", from);
+        why[0] = 0;
+        return 1;
+    }
+    map = map_load(from, why, whySize);
+    if (!map) return 0;
+    path[0] = 0;
+    ok = map_save_own(map, path, size);
+    if (!ok) snprintf(why, whySize, "could not be written to %s", dir);
+    stage_close(map);
+    return ok;
 }
