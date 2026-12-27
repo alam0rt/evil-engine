@@ -189,7 +189,7 @@ static void write_sums(const VapourField *f, const Mist *mist) {
     step = f->time;
     for (i = 0; i < size; i++) air = (air ^ b[i]) * 16777619u;
     for (i = 0; grains_at(i, &x, &y); i++) loose = ((loose ^ (unsigned)x) * 16777619u ^ (unsigned)y) * 16777619u;
-    fprintf(to, "%u %08x %08x %d\n", step, air, loose, f->count);
+    fprintf(to, "%u %08x %08x %d %d\n", step, air, loose, f->count, f->fireCount);
     fflush(to);
 }
 

@@ -31,7 +31,7 @@ static void apply(void) {
     row.b = light ? 66 : 0;
 }
 
-/* PORT_VAPOUR_TRY="angle=0,wind=24,gust=200,every=90,sway=30,swirl=20,kind=1,grains=2000,light=1,view=0,panel=1" */
+/* PORT_VAPOUR_TRY="angle=0,wind=24,gust=200,every=90,sway=30,swirl=20,kind=1,grains=2000,light=1,fires=1,view=0,panel=1" */
 static void from_text(const char *text) {
     static const struct { const char *name; int *at; } k_plain[] = {
         { "angle", &angle }, { "wind", &strength }, { "light", &light }, { "view", &view }, { "panel", &shown } };
@@ -43,6 +43,7 @@ static void from_text(const char *text) {
     while (text && sscanf(text, "%15[a-z]=%d%n", name, &value, &used) == 2) {
         for (i = 0; i < (int)(sizeof k_plain / sizeof *k_plain); i++) if (!strcmp(name, k_plain[i].name)) *k_plain[i].at = value;
         for (i = 0; i < (int)(sizeof k_row / sizeof *k_row); i++) if (!strcmp(name, k_row[i].name)) *k_row[i].at = (short)value;
+        if (!strcmp(name, "fires")) row.fires = value != 0;
         if (!strcmp(name, "kind")) row.grains = (unsigned char)limit(value, 0, GRAIN_KINDS - 1);
         text += used;
         if (*text == ',') text++;

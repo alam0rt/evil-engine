@@ -1,4 +1,5 @@
 /* gpu_light.c -- light that is laid over the picture, and grains (surface.h). */
+#include <math.h>
 #include "gpu_parts.h"
 #include "view.h"
 
@@ -99,9 +100,13 @@ static void haze_draw(const OwnPacket *own) {
     LightProgram *s = p->shader;
     GpuPlace at = gpu_place();
     int fullW = VIEW_W + 2 * at.marginX, fullH = VIEW_H + 2 * at.marginY, i;
-    int l = p->l < -at.marginX ? -at.marginX : p->l, r = p->r > VIEW_W + at.marginX ? VIEW_W + at.marginX : p->r;
-    int t = p->t < -at.marginY ? -at.marginY : p->t, b = p->b > VIEW_H + at.marginY ? VIEW_H + at.marginY : p->b;
+    /* Between two steps the level has gone on by so much, and it with the level. */
+    int l = p->l + (int)floorf(at.moveX), r = p->r + (int)ceilf(at.moveX), t = p->t + (int)floorf(at.moveY), b = p->b + (int)ceilf(at.moveY);
     unsigned program;
+    if (l < -at.marginX) l = -at.marginX;
+    if (t < -at.marginY) t = -at.marginY;
+    if (r > VIEW_W + at.marginX) r = VIEW_W + at.marginX;
+    if (b > VIEW_H + at.marginY) b = VIEW_H + at.marginY;
     if (l >= r || t >= b || !at.haveShader || !pglUniform4f || !pglActiveTexture) return;
     if (!s->tried) {
         s->tried = 1;
@@ -137,14 +142,14 @@ static void haze_draw(const OwnPacket *own) {
     pglUniform1i(pglGetUniformLocation(program, "uScene"), 0);
     pglUniform1i(pglGetUniformLocation(program, "uFumes"), 1);
     pglUniform4f(pglGetUniformLocation(program, "uShown"), (float)at.marginX, (float)at.marginY, (float)fullW, (float)fullH);
-    pglUniform4f(pglGetUniformLocation(program, "uFrom"), p->x, p->y, p->time, 0);
+    pglUniform4f(pglGetUniformLocation(program, "uFrom"), p->x - at.moveX, p->y - at.moveY, p->time, 0);
     pglUniform4f(pglGetUniformLocation(program, "uTint"), (float)p->fumes->w, (float)p->fumes->h, p->cell, 0);
     blend_for_abe(0, 0);
     glColor4f(1, 1, 1, 1);
     glBegin(GL_TRIANGLE_STRIP);
     for (i = 0; i < 4; i++) {
         int x = (i & 1) ? r : l, y = (i & 2) ? b : t;
-        float u = (x - VIEW_W / 2) / p->cell, v = (y - VIEW_H / 2) / p->cell;
+        float u = (x - at.moveX - VIEW_W / 2) / p->cell, v = (y - at.moveY - VIEW_H / 2) / p->cell;
         glTexCoord4f(x, y, 0.5f + (u + 0.5f + p->offX) / p->fumes->w, 0.5f + (v + 0.5f + p->offY) / p->fumes->h);
         glVertex2i(x, y);
     }

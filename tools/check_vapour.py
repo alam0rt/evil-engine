@@ -5,8 +5,9 @@
 
 Turns it on in levels of different kinds, in both styles, and without any light: each picture has to be the same as
 without it. With light each has to be another one, or it was not there. Grains have to be there, and
-the same each time, what is only shown (HUD, phantoms, a ghost) must not move the air, and the game itself has to be the same in every byte with and without all this. And in Soar Head, which hides its strips of clouds,
-the pictures without light have to differ, or this check would not notice. SKULLMONKEYS_BLB names the game's data.
+the same each time, what is only shown (HUD, phantoms, a ghost) must not move the air, and the game
+itself has to be the same in every byte with and without all this, also where something burns. And in Soar Head,
+which hides its strips of clouds, the pictures without light have to differ, or this check would not notice. SKULLMONKEYS_BLB names the game's data.
 """
 import argparse
 import os
@@ -21,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOAR = (18, 1)
 PLACES = [(2, 1), (3, 1), (6, 1), (7, 1), (13, 1), (17, 1), (18, 2), SOAR]
 WORLD = [(2, 1), (6, 1), (13, 1), SOAR]
+BURNS = [(6, 4), (9, 1), (18, 2), (20, 2)]       # fires are near for some of the way: vents, hot shots, bowls, burning skulls
 STEPS, EVERY = 400, 100
 INPUT = '60-160:2000,100-115:40,200-330:2000,230-250:40,300-310:40'
 
@@ -34,7 +36,7 @@ def play(port, out, place, name, view, **settings):
     env.update(HOME=to, XDG_DATA_HOME=to, SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', PORT_FAST='1', PORT_CONFIG=f'{to}/settings.ini',
                PORT_LEVEL=str(place[0]), PORT_STAGE=str(place[1]), PORT_AUTOINPUT=INPUT, PORT_MAX_FRAMES=str(STEPS),
                PORT_CAPTURE=f'{to}/%04ld.ppm', PORT_CAPTURE_EVERY=str(EVERY), PORT_VIEW=str(view), PORT_VAPOUR_EVERYWHERE='1',
-               PORT_VAPOUR_TRY=f'panel=0,light={0 if "dark" in name else 1},kind=1,wind=28,grains=' + ('2000' if 'grains' in name else '0'))
+               PORT_VAPOUR_TRY=f'panel=0,fires=0,light={0 if "dark" in name else 1},kind=1,wind=28,grains=' + ('2000' if 'grains' in name else '0'))
     env.update(settings)
     with open(f'{to}/log', 'w') as f:
         code = subprocess.run(['timeout', '100', port], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=f).returncode
@@ -145,7 +147,8 @@ def same_game(port, out, place):
         env.update(HOME=out, XDG_DATA_HOME=out, SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', PORT_FAST='1', PORT_CONFIG=f'{out}/none.ini',
                    PORT_LEVEL=str(place[0]), PORT_STAGE=str(place[1]), PORT_AUTOINPUT=INPUT + ',400-900:2000,450-470:40,600-620:40',
                    PORT_MAX_FRAMES='1000', PORT_TRACE_FIFO=f'{out}/{number}', PORT_TRACE_REGION='full', PORT_TRACE_RAW='1',
-                   PORT_VAPOUR=number, PORT_VAPOUR_EVERYWHERE='1', PORT_VAPOUR_TRY='panel=0,wind=40,swirl=40')
+                   PORT_VAPOUR=number, PORT_VAPOUR_EVERYWHERE='1', PORT_VAPOUR_TRY='panel=0,wind=40,swirl=40',
+                   PORT_VAPOUR_SUMS=f'{out}/sums{number}')
         logs.append(open(f'{out}/log{number}', 'w'))
         runs.append(subprocess.Popen(['timeout', '200', port], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=logs[-1], stderr=logs[-1],
                                      preexec_fn=check_phantoms.fixed_places))
@@ -164,6 +167,11 @@ def same_game(port, out, place):
         r.wait()
     for log in logs:
         log.close()
+    if place in BURNS and not bad:
+        with open(f'{out}/sums1') as f:
+            burnt = sum(line.split()[4] != '0' for line in f)
+        if burnt < 50:
+            bad = f'something burnt in only {burnt} steps'
     return place, bad
 
 
@@ -182,7 +190,7 @@ def main():
         for place, bad in pool.map(lambda p: world_only(args.port, tempfile.mkdtemp(dir=tmp), p), [] if args.only_game else WORLD):
             print(f'level {place[0]}, stage {place[1]}, what is only shown: ' + ('; '.join(bad) or 'ok'), flush=True)
             failed |= bool(bad)
-        for place, bad in pool.map(lambda p: same_game(args.port, tempfile.mkdtemp(dir=tmp), p), PLACES):
+        for place, bad in pool.map(lambda p: same_game(args.port, tempfile.mkdtemp(dir=tmp), p), sorted({*PLACES, *BURNS})):
             print(f'level {place[0]}, stage {place[1]}, the game itself: {bad or "ok"}', flush=True)
             failed |= bool(bad)
     sys.exit(failed)

@@ -16,3 +16,9 @@ extern "C" const VapourFire vapour_fires[] = {
     { SPR_OBJECT_SPARKS, 0, 5, 45, 9, 1, 100 },         /* from the glowing monkeys of the Shrines */
 };
 extern "C" const int vapour_fireCount = sizeof(vapour_fires) / sizeof(vapour_fires[0]);
+
+/* 226 is FX_AMBIENT_TORCH: the burning bowls of Soar Head, the only painted flames in the game. */
+extern "C" const VapourTorch vapour_torches[] = {
+    { 226, -8, -38, 32, 52, 90, 8, 1, 45 },
+};
+extern "C" const int vapour_torchCount = sizeof(vapour_torches) / sizeof(vapour_torches[0]);

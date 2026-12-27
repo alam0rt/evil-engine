@@ -65,7 +65,7 @@ static void rises(void) {
     FlowStep s = steady(&vent);
     FlowFire warm = { 38, 50.3f, 46, 58, 0.2f, 0.25f, 0, 0 };        /* no smoke from it, as the warning puff */
     int n, gone;
-    float dx, dy;
+    float dx, dy, all = 0;
     room(0);
     for (n = 0; n < 60; n++) {
         flow_step(&s);
@@ -78,9 +78,13 @@ static void rises(void) {
     gone = until_gone(1000);
     printf("fire: the smoke is gone after %d steps\n", gone);
     CHECK(gone > 100 && gone < 200);
-    for (n = 0; n < 500; n++) flow_step(&(FlowStep){ .curl = 0.25f, .keep = 0.98f, .passes = 8, .hold = 0.98f });
-    speed(46 * CELL, 36 * CELL, &dx, &dy);
-    CHECK(fabsf(dy) < 0.05f);                           /* and the air has come to rest */
+    /* The eddies are kept alive, so the air never stands quite still, but it only creeps. In the game nothing is
+     * worked out any more by now, see nothing() in mist.c. */
+    s = steady(0);
+    for (n = 0; n < 500; n++) flow_step(&s);
+    CHECK(until_gone(1) == 0);
+    for (n = 0; n < WIDE * HIGH; n++) all += hypotf(flow_cells()[n * 4], flow_cells()[n * 4 + 1]) * CELL;
+    CHECK(all / (WIDE * HIGH) < 0.3f);
 
     room(0);
     s = steady(&warm);
