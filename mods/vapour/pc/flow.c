@@ -18,7 +18,8 @@ static float curls[CELLS], squeeze[CELLS], source[CELLS], pressures[2][CELLS];
 static float cells[FLOW_MAX_W * FLOW_MAX_H * 4];
 /* Only while something burns, or is still warm. */
 static float heat[CELLS], soot[CELLS], fumes[FLOW_MAX_W * FLOW_MAX_H * 4];
-static int hot, hotBox[4];
+static int hot, hotBox[4];               /* where there is enough of it to be seen */
+static int warm[4];                     /* outside of this box there is none at all: left, top, right, bottom */
 static int origin[CELLS];                /* where the air of a cell was: the cell, */
 static float fromU[CELLS], fromV[CELLS];        /* and how far to the next          */
 /* 1 or 0: is there no wall in the cell; and between it and the next one to the right, and below. */
@@ -102,6 +103,10 @@ void flow_move(int right, int down) {
     shift(smoke, right, down, 0);
     shift(pressure, right, down, 0);
     if (!hot) return;
+    warm[0] = warm[0] > right ? warm[0] - right : 0;
+    warm[1] = warm[1] > down ? warm[1] - down : 0;
+    warm[2] = warm[2] - right < W ? warm[2] - right : W;
+    warm[3] = warm[3] - down < H ? warm[3] - down : H;
     shift(heat, right, down, 0);
     shift(soot, right, down, 0);
 }
@@ -203,19 +208,46 @@ static void advect(const FlowStep *s) {
     }
 }
 
-/* The air carries its heat and soot along, and loses them. */
-static void carry(float *p, float keep, float less) {
-    static float next[CELLS];
-    int x, y;
-    memset(next, 0, sizeof next);
-    for (y = 2; y < H - 2; y++) for (x = 2; x < W - 2; x++) {
+static void warmer(int l, int t, int r, int b) {
+    if (l < warm[0]) warm[0] = l;
+    if (t < warm[1]) warm[1] = t;
+    if (r > warm[2]) warm[2] = r;
+    if (b > warm[3]) warm[3] = b;
+}
+
+/* The air carries its heat and soot along, and loses them: only in the warm box, and as far around
+ * it as air can have come in one step. */
+static void carry(const FlowStep *s) {
+    static float nextHeat[CELLS], nextSoot[CELLS];
+    enum { FAR = 2 * REACH + 1 };
+    int x, y, l = warm[0] - FAR, t = warm[1] - FAR, r = warm[2] + FAR, b = warm[3] + FAR;
+    if (l < 2) l = 2;
+    if (t < 2) t = 2;
+    if (r > W - 2) r = W - 2;
+    if (b > H - 2) b = H - 2;
+    memset(nextHeat, 0, sizeof nextHeat);
+    memset(nextSoot, 0, sizeof nextSoot);
+    warm[0] = W;
+    warm[1] = H;
+    warm[2] = warm[3] = 0;
+    for (y = t; y < b; y++) for (x = l; x < r; x++) {
         int i = at(x, y), from = origin[i];
+        float u, v, h, d;
         if (from < 0 || solid[i]) continue;
-        next[i] = near[i] ? between_walls(p, from, fromU[i], fromV[i]) : between(p + from, fromU[i], fromV[i]);
-        next[i] = next[i] * keep - less;             /* and it ends */
-        if (next[i] < 0) next[i] = 0;
+        if (!(heat[from] + heat[from + 1] + heat[from + ROW] + heat[from + ROW + 1]
+              + soot[from] + soot[from + 1] + soot[from + ROW] + soot[from + ROW + 1] > 0)) continue;
+        u = fromU[i];
+        v = fromV[i];
+        h = near[i] ? between_walls(heat, from, u, v) : between(heat + from, u, v);
+        d = near[i] ? between_walls(soot, from, u, v) : between(soot + from, u, v);
+        h = h * s->cool - 0.0015f;              /* and it ends */
+        d -= s->thin;
+        if (h > 0) nextHeat[i] = h;
+        if (d > 0) nextSoot[i] = d;
+        if (h > 0 || d > 0) warmer(x, y, x + 1, y + 1);
     }
-    memcpy(p, next, sizeof next);
+    memcpy(heat, nextHeat, sizeof heat);
+    memcpy(soot, nextSoot, sizeof soot);
 }
 
 #define THICK 0.46f                     /* no thicker, however long it burns: so it is gone a while after */
@@ -223,8 +255,10 @@ static void carry(float *p, float keep, float less) {
 static void burn(const FlowFire *f) {
     int x, y, l = f->l > 0 ? (int)f->l : 0, t = f->t > 0 ? (int)f->t : 0;
     float wide = f->r - f->l, high = f->b - f->t;
-    if (wide <= 0 || high <= 0) return;
-    for (y = t; y < H && y < f->b; y++) for (x = l; x < W && x < f->r; x++) {
+    int right = f->r < W ? (int)ceilf(f->r) : W, bottom = f->b < H ? (int)ceilf(f->b) : H;
+    if (wide <= 0 || high <= 0 || right <= l || bottom <= t) return;
+    warmer(l, t, right, bottom);
+    for (y = t; y < bottom; y++) for (x = l; x < right; x++) {
         int i = at(x, y);
         float a = 2 * (x + 0.5f - f->l) / wide - 1, down = (y + 0.5f - f->t) / high, w = 1 - a * a;
         if (w <= 0 || down <= 0 || solid[i]) continue;
@@ -237,28 +271,40 @@ static void burn(const FlowFire *f) {
 
 static void fires(const FlowStep *s) {
     int i, x, y;
-    if (hot) {
-        carry(heat, s->cool, 0.0015f);
-        carry(soot, 1, s->thin);
+    if (hot) carry(s);
+    else {                              /* what is left of the last one is too little to be seen */
+        memset(heat, 0, sizeof heat);
+        memset(soot, 0, sizeof soot);
+        warm[0] = W;
+        warm[1] = H;
+        warm[2] = warm[3] = 0;
     }
     for (i = 0; i < s->fireCount; i++) burn(&s->fires[i]);
     hotBox[0] = W;
     hotBox[1] = H;
     hotBox[2] = hotBox[3] = 0;
-    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
-        float *out = fumes + (y * W + x) * 4;
-        i = at(x, y);
-        nextY[i] -= heat[i] * s->lift;
-        if (soot[i] > 0) {              /* a plume mixes with the still air: once it is cool it hangs there */
-            float slow = 1 - s->hang * fminf(soot[i] * 5, 1) * (1 - fminf(heat[i] * heat[i] * 1.3f, 1));
-            nextX[i] *= slow;
-            nextY[i] *= slow;
+    memset(fumes, 0, sizeof fumes);
+    for (y = warm[1]; y < warm[3]; y++) {
+        const float *h = heat + at(0, y), *d = soot + at(0, y);
+        float *u = nextX + at(0, y), *v = nextY + at(0, y), *out = fumes + y * W * 4;
+        int l = warm[0], r = warm[2];
+        for (x = l; x < r; x++) {       /* a plume mixes with the still air: once it is cool it hangs there */
+            float thick = d[x] * 5, hotter = h[x] * h[x] * 1.3f, slow;
+            thick = thick < 1 ? thick : 1;
+            hotter = hotter < 1 ? hotter : 1;
+            slow = 1 - s->hang * thick * (1 - hotter);
+            u[x] *= slow;
+            v[x] = (v[x] - h[x] * s->lift) * slow;
         }
-        out[0] = heat[i];
-        out[1] = soot[i];
-        if (heat[i] + soot[i] < 0.01f) continue;
-        if (x < hotBox[0]) hotBox[0] = x;
-        if (x >= hotBox[2]) hotBox[2] = x + 1;
+        for (x = l; x < r; x++) {
+            out[x * 4] = h[x];
+            out[x * 4 + 1] = d[x];
+        }
+        while (l < r && h[l] + d[l] < 0.01f) l++;
+        while (l < r && h[r - 1] + d[r - 1] < 0.01f) r--;
+        if (l >= r) continue;
+        if (l < hotBox[0]) hotBox[0] = l;
+        if (r > hotBox[2]) hotBox[2] = r;
         if (y < hotBox[1]) hotBox[1] = y;
         hotBox[3] = y + 1;
     }

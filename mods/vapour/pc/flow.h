@@ -34,6 +34,10 @@ typedef struct FlowFire {
     float part;                         /* of its height, from the top              */
 } FlowFire;
 
+/* How long smoke is to be seen once nothing burns: it loses that much in each step, of which there are 50 in a second,
+ * and has THICK in flow.c at most. This is about 2.5 seconds; twice the number is half the time. */
+#define SMOKE_GOES 0.0026f
+
 typedef struct FlowStep {
     float shiftX, shiftY;               /* how far the grid has moved over the air  */
     float curl;                         /* how much of the small eddies comes back  */
