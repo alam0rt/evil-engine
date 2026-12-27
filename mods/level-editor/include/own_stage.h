@@ -19,7 +19,7 @@ struct Stage;
 /* What a stage on the disc consists of, for LevelData. */
 typedef struct OwnData {
     void *header, *tilemaps, *layers, *kinds, *objects, *zones;
-    void *pixels, *tilePalettes, *tileFlags, *palettes, *paletteMotion, *sprites, *paths;
+    void *pixels, *tilePalettes, *tileFlags, *palettes, *paletteMotion, *sprites, *paths, *walls;
 } OwnData;
 
 typedef struct OwnStage {

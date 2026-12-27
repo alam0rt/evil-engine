@@ -231,10 +231,10 @@ static Stage *make_one(const MapRecipe *r, Joiner *j) {
 Stage *map_generate(const MapRecipe *want, Joiner *j) {
     MapRecipe r = *want;
     Stage *best = NULL;
-    int tries, k, worst = 1000;
+    int tries, k, worst = 1000, water = map_play_of(want->base) == MAP_WATER;
     for (tries = 0; tries < 8 && worst; tries++, r.seed += 7919) {
         MapIssue issues[20];
-        Stage *map = make_one(&r, j);
+        Stage *map = water ? canal_generate(&r) : make_one(&r, j);
         int count = map ? map_check(map, issues, 20) : 0, bad = 0;
         if (!map) return NULL;
         for (k = 0; k < count; k++) bad += issues[k].how == MAP_WRONG ? 10 : issues[k].how;

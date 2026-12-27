@@ -24,7 +24,10 @@ enum {
     MAP_THINGS = 1200, MAP_BYTES = 8 << 20
 };
 
-int  map_base_can(const char *id);          /* can this level be a base? Not where he swims, flies or fights a boss */
+int  map_base_can(const char *id);          /* can this level be a base? Not where he flies or fights a boss */
+/* What he does in it goes with its base. MAP_WATER: he swims with Finn, seen from above (the level FINN). */
+enum { MAP_FOOT, MAP_WATER };
+int  map_play_of(const char *base);
 struct Stage *map_new(const char *base, int part, int width, int height);       /* empty; 0 = no such stage */
 struct Stage *map_blank(const struct Stage *map);   /* the same without what was put into it */
 int  map_size(struct Stage *map, int width, int height, int dx, int dy);        /* what is there moves by dx, dy */
@@ -55,6 +58,7 @@ void path_tidy(struct Stage *s);                                /* each has its 
 int  path_most(const struct Stage *s);                          /* how many its level has */
 void *path_list(const struct Stage *s, struct StageObject *things);     /* for the game; the things' groups are changed to fit */
 int  thing_wait(const struct StageObject *o);                   /* its group says when it begins: the least that is too late, in steps; or 0 */
+int  path_first_line(const struct Stage *s);                    /* behind the map's own ones */
 void map_exits(struct Stage *map);          /* they lead out of it */
 void map_top(void *file, const struct Stage *map);          /* for stage_save */
 
@@ -88,6 +92,25 @@ typedef struct MapRecipe {
 } MapRecipe;
 struct Joiner;
 struct Stage *map_generate(const MapRecipe *r, struct Joiner *j);   /* j: of the base; 0 = it has no floor that can be used */
+
+/* ---- canal.c: maps with MAP_WATER ---------------------------------------------
+ * Drawn on a grid of cells of 4 x 4 tiles: each is water or land, and its tiles, slopes and
+ * walls follow from those beside it. The outermost ones are always land. */
+enum { CANAL = 4 };
+int  canal_map(const struct Stage *s);
+int  canal_water(const struct Stage *s, int cx, int cy);
+void canal_set(struct Stage *s, int cx, int cy, int water);     /* only says so: canal_lay makes it */
+void canal_lay(struct Stage *s, int x0, int y0, int x1, int y1);    /* after a change in these cells */
+void canal_lay_all(struct Stage *s);
+void canal_exit(struct Stage *s, int cx, int cy);           /* there, and nowhere else */
+int  canal_line(struct Stage *s, const char *line);         /* "map canal 3 0fe0"; 0 = no */
+int  canal_thing(const struct StageObject *o);              /* can it be in the water? */
+/* The walls that go down to the bottom, for asset 504: strips between lines, which are the last CANAL_LINES lists of
+ * path_list(). `first` is the number of the first of them. */
+enum { CANAL_LINES = 16 };
+extern const short k_canalLines[CANAL_LINES][2][2];
+void *canal_walls(const struct Stage *s, int first, unsigned short *count);
+struct Stage *canal_generate(const MapRecipe *r);
 
 /* ---- check_map.c: can it be played? ------------------------------------------ */
 enum { MAP_WRONG = 2, MAP_ODD = 1, MAP_PC_ONLY = 0 };   /* not legal; worth a look; too much for a PlayStation */
