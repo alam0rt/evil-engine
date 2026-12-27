@@ -5,7 +5,7 @@
  * the worst. A step is due every 20 ms, and a monitor of 144 Hz wants a picture every 6.9. tools/check_budget.py
  * holds them against what each part is allowed.
  *
- *     BUDGET(BUDGET_AIR);      the rest of this block belongs to that part, and to no other
+ *     BUDGET(BUDGET_FLUID);    the rest of this block belongs to that part, and to no other
  * ========================================================================== */
 #ifndef PORT_BUDGET_H
 #define PORT_BUDGET_H
