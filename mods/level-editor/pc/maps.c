@@ -330,7 +330,7 @@ int map_zone_ok(const Stage *s, StageZone *z) {
     U32 k = z->kind;
     if (z->r <= z->l || z->b <= z->t) return 0;
     if (canal_map(s) && k == 0) { z->arg = 99; return 1; }                          /* the way out of it */
-    if (k == 42) return 1;
+    if (k == 42 || k == 43 || k == 44 || k == 46 || (k >= 50 && k < 60)) return 1;     /* a slide, where bombers drop, dark, red, "a secret area!" */
     if ((k >= 61 && k <= 65) || (k >= 2 && k <= 7) || (k >= 21 && k <= 40)) return z->arg >= 0 && z->arg < 256;
     return (k == 81 || k == 82 || k == 101 || k == 102 || k == 121 || k == 122) && z->arg >= 0 && z->arg < 256;
 }

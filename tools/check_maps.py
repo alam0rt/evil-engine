@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 ODD = ['-1', '0', '1', '255', '1000', '1001', '1128', '4095', '4096', '32767', '-32768', '65535', '65536', '99999999', '-2147483648',
        '4294967295', '99999999999999999999', 'x', '%s%n', '']
 WHOLE = ['map canal 3 ffffffffffff', 'map canal 99999 0', 'map canal -1 ffffffffffffffffffff', 'map canal', 'map base FINN 1', 'add zone : 0 5 -99 -99 32000 32000',
-         'map path 99 9999 -5 0', 'map path 6 1 1 1 ' + '9999,-9999 ' * 60, 'map path 5 0 0 1', 'map path', 'map platform 0 0 99999 9 1',
+         'map path 99 9999 -5 0', 'map path 6 1 1 1 ' + '9999,-9999 ' * 60, 'map path 5 0 0 1', 'map path', 'map look CSTL 1', 'map look FINN 1', 'map look XXXX 1', 'map look SNOW 99', 'map look SCIE -1', 'map look', 'map platform 0 0 99999 9 1',
          'map size 99999 99999', 'map size 1 1', 'map size 0 0', 'map base XXXX 1', 'map base SCIE 99', 'map base ../../etc 1', 'map format 9',
          'map air own 1 fog 99999 fogsize 0 count 99999999 every 0', 'add : 141 1  300 100  0  200 0 400 200  0 0 0 0',
          'add : 23 1  300 100  5000  200 0 400 200  0 0 0 0', 'add : 23 1  300 100  77  200 0 400 200  0 0 0 0',

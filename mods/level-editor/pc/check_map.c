@@ -204,33 +204,39 @@ void map_test(const char *folder) {
     for (i = 0; i < n; i++) for (k = 1; map_base_can(levels[i].id) && (!only || strstr(only, levels[i].id)) && k <= levels[i].stages; k++) {
         Stage *base = stage_open(i, k);
         Joiner *j = base ? joiner_new(base) : NULL;
-        most = map_play_of(levels[i].id) == MAP_WATER ? 12 : 2;
+        most = map_play_of(levels[i].id) == MAP_WATER ? 12 : 3;       /* the third: as it is, in the look of another level */
         for (c = 0; c < most; c++) {
             MapRecipe r = { "", 0, 180, 0, 0, 0, 0, 0, 0 };
             char path[1200], why[200] = "";
             MapIssue issues[20];
             Stage *map, *again;
-            int count, q, differ = 0;
+            int count, q, differ = 0, look = c == 2 && most == 3;
             strcpy(r.base, levels[i].id);
             r.part = k; r.closed = c; r.height = c ? 60 : 40; r.width = c ? 80 : 180; r.seed = i * 100 + k; r.rough = k % 4; r.enemies = 2; r.treats = 2;
-            if (most > 2) { r.closed = c & 1; r.rough = c % 4; r.width = 60 + c * 37; r.height = 16 + c * c % 7 * 13; r.enemies = c / 3; r.seed = c * 991 + 1; }
-            map = map_generate(&r, j);
-            if (!map) { port_log("maps: %s %d has no floor to build with", r.base, k); break; }
+            if (most > 3) { r.closed = c & 1; r.rough = c % 4; r.width = 60 + c * 37; r.height = 16 + c * c % 7 * 13; r.enemies = c / 3; r.seed = c * 991 + 1; }
+            if (look) {
+                for (q = 1; map_play_of(levels[(i + k + q) % n].id) != MAP_FOOT || !map_base_can(levels[(i + k + q) % n].id); q++) { }
+                map = map_from_stage(r.base, k, levels[(i + k + q) % n].id, 1);
+            } else map = map_generate(&r, j);
+            if (!map) { port_log("maps: %s %d has no floor to build with", r.base, k); if (look) bad++; continue; }
             made++;
-            snprintf(map->map.title, sizeof(map->map.title), "%s %d %s", r.base, k, c ? "FLOORS" : "OPEN");
-            snprintf(path, sizeof(path), "%s/%s-%d-%s%s%.0d.smm", folder, r.base, k, c & 1 ? "closed" : "open", c > 1 ? "-" : "", c > 1 ? c : 0);
+            snprintf(map->map.title, sizeof(map->map.title), "%s %d %s", r.base, k, look ? "LOOK" : c ? "FLOORS" : "OPEN");
+            snprintf(path, sizeof(path), "%s/%s-%d-%s%s%.0d.smm", folder, r.base, k, look ? "look" : c & 1 ? "closed" : "open", c > 1 ? "-" : "", c > 1 ? c : 0);
             if (!map_save(map, path)) { port_log("maps: %s cannot be written", path); bad++; }
             again = map_load(path, why, sizeof(why));
             if (!again) differ = 1;
             else {
                 for (q = 0; q < map->layerCount; q++) differ |= memcmp(map->cells[q], again->cells[q], (size_t)(map->layers[q].r * map->layers[q].b * 2)) != 0;
-                for (q = 0; q < r.width * r.height; q++) differ |= stage_kind_at(map, q % r.width, q / r.width) != stage_kind_at(again, q % r.width, q / r.width);
+                for (q = 0; q < map->header.width * map->header.height; q++) {
+                    int x = q % map->header.width, y = q / map->header.width, kind = stage_kind_at(again, x, y);
+                    differ |= stage_kind_at(map, x, y) != kind || (look && base && stage_kind_at(base, x, y) != kind);
+                }
                 differ |= memcmp(&map->header, &again->header, sizeof(map->header)) != 0 || memcmp(map->layers, again->layers, sizeof(map->layers[0]) * (size_t)map->layerCount) != 0;
                 differ |= map->objectCount != again->objectCount || memcmp(map->objects, again->objects, sizeof(map->objects[0]) * (size_t)map->objectCount) != 0;
                 differ |= map->map.pathCount != again->map.pathCount || memcmp(map->map.paths, again->map.paths, sizeof(map->map.paths[0]) * (size_t)map->map.pathCount) != 0;
                 differ |= strcmp(map->map.key, again->map.key) || strcmp(map->map.title, again->map.title);
             }
-            count = again ? map_check(again, issues, 20) : 0;
+            count = again && !look ? map_check(again, issues, 20) : 0;
             for (q = 0; q < count; q++) if (issues[q].how) port_log("maps: %s: %s", path + strlen(folder) + 1, issues[q].text);
             if (differ || why[0]) port_log("maps: %s: read again it differs. %s", path + strlen(folder) + 1, why);
             bad += differ || why[0] || (count && issues[0].how);

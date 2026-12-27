@@ -50,6 +50,7 @@ static unsigned s_undo_rev[UNDO], s_redo_rev[UNDO];
 static int s_tool, s_layer, s_hidden, s_show_ground, s_show_objects = 1, s_show_grid;
 double s_x, s_y, s_zoom = 2;
 static struct { int w, h, kinds; U16 cell[STAMP * STAMP]; U8 kind[STAMP * STAMP]; } s_stamp;
+static int s_piece = -1, s_show_pieces, s_piece_scroll;     /* the set piece in hand */
 static int s_with_ground, s_tint, s_kind = 2, s_object = -1, s_zone = -1, s_add = -1;
 static int s_tile_scroll, s_list_scroll;
 static char s_note[160];
@@ -939,6 +940,57 @@ static void list(int x, int y, int w, int h, int count, int height, int (*row)(i
     }
 }
 
+static void draw_piece(const Piece *p, double x, double y, double size) {
+    int done, i, cx, cy, best;
+    /* The one that is farthest away first. */
+    for (done = 0; done < p->layers; done++) {
+        for (best = -1, i = 0; i < s_now->layerCount; i++) {
+            int rank = 0, k, m, at = -1;
+            for (k = 0; k < p->layers; k++) if (piece_layer(s_now, p->layer[k]) == i) at = k;
+            if (at < 0) continue;
+            for (k = 0; k < p->layers; k++) {
+                m = piece_layer(s_now, p->layer[k]);
+                rank += m >= 0 && m != i && (s_now->layers[m].z < s_now->layers[i].z || (s_now->layers[m].z == s_now->layers[i].z && m < i));
+            }
+            if (rank == done) best = at;
+        }
+        if (best < 0) continue;
+        i = piece_layer(s_now, p->layer[best]);
+        tiles_on(s_now->layers[i].kind == 1);
+        glBegin(GL_QUADS);
+        for (cy = 0; cy < p->h; cy++) for (cx = 0; cx < p->w; cx++) {
+            int cell = p->cells[best][cy * p->w + cx];
+            const U8 *t = s_now->layers[i].colours[cell >> 12];
+            if (!(cell & TILE_BITS)) continue;
+            glColor3ub(t[0], t[1], t[2]);
+            tile_quad(cell, x + cx * size, y + cy * size, size);
+        }
+        glEnd();
+        tiles_off();
+    }
+}
+/* Two beside each other; behind them a grey, as many are black. */
+static void pieces_panel(int x, int y, int w) {
+    int count, i, half = w / 2 - U, high = 34 * U, rows, h;
+    const Piece *all = pieces_of(s_now, &count);
+    if (!count) { lines(x, y, w, GREY, "This part has none that stand alone."); return; }
+    y = lines(x, y, w, GREY, "Click one, then the map. The right button puts it back.") + 2 * U;
+    h = s_map_b - y - 2 * U;
+    rows = h / high;
+    if (over(x, y, w, h) && in.wheel) { s_piece_scroll -= in.wheel; in.wheel = 0; }
+    s_piece_scroll = (int)limit(s_piece_scroll, 0, (count + 1) / 2 - rows);
+    for (i = s_piece_scroll * 2; i < count && i < (s_piece_scroll + rows) * 2; i++) {
+        const Piece *p = &all[i];
+        int px = x + (i & 1) * (half + 2 * U), py = y + (i / 2 - s_piece_scroll) * high;
+        double size = (half - 4.0 * U) / p->w, other = (high - 6.0 * U) / p->h;
+        if (other < size) size = other;
+        if (size > TILE * U / 2.0) size = TILE * U / 2.0;
+        box(px, py, half, high - 2 * U, 0x68707CFF);
+        draw_piece(p, px + (half - p->w * size) / 2, py + (high - 2 * U - p->h * size) / 2, size);
+        if (i == s_piece || over(px, py, half, high - 2 * U)) frame(px, py, half, high - 2 * U, U, i == s_piece ? YELLOW : WHITE);
+        if (over(px, py, half, high - 2 * U) && in.click) { s_piece = i == s_piece ? -1 : i; s_used = 1; }
+    }
+}
 static void tiles_panel(int x, int y, int w) {
     StageLayer *l;
     int i, each = 16 * U / 2 + U / 2, across, rows, total, r, c, h, n;
@@ -965,7 +1017,13 @@ static void tiles_panel(int x, int y, int w) {
         y += 12 * U;
     }
     l = &s_now->layers[s_layer];
+    if (s_now->map.on && !canal_map(s_now)) {
+        if (button(x, y, 45 * U, !s_show_pieces, "Tiles")) { s_show_pieces = 0; s_piece = -1; }
+        if (button(x + 47 * U, y, 51 * U, s_show_pieces, "Set pieces")) s_show_pieces = 1;
+        y += 13 * U;
+    } else { s_show_pieces = 0; s_piece = -1; }
     if (button(x, y, 54 * U, s_with_ground, "With ground")) s_with_ground = !s_with_ground;
+    if (s_show_pieces) { pieces_panel(x, y + 13 * U, w); return; }
     if (button(x + 56 * U, y, 42 * U, s_stamp.w == 1 && s_stamp.h == 1 && !s_stamp.cell[0], "Erase")) {
         s_stamp.w = s_stamp.h = 1;
         s_stamp.cell[0] = 0;
@@ -1418,6 +1476,18 @@ static void use_map(void) {
     switch (s_tool) {
     case TOOL_TILES: {
         const StageLayer *l = &s_now->layers[s_layer];
+        int count = 0;
+        const Piece *all = s_piece >= 0 ? pieces_of(s_now, &count) : NULL;
+        if (s_piece >= count) s_piece = -1;
+        if (s_piece >= 0) {                     /* its middle is at the mouse, its foot below it */
+            const Piece *p = &all[s_piece];
+            int px = tx - p->w / 2, py = ty - (p->how == PIECE_STANDS ? p->foot : p->how == PIECE_INSIDE ? p->h / 2 : p->h - 1);
+            if (!here) break;
+            if (in.rclick) { s_piece = -1; break; }
+            draw_piece(p, to_x(px * TILE), to_y(py * TILE), TILE * s_zoom);
+            if (in.click) { change(); piece_put(s_now, p, px, py, s_with_ground); }
+            break;
+        }
         double sx, sy;
         layer_shift(s_layer, &sx, &sy);
         cell_at(s_layer, wx, wy, &col, &row);

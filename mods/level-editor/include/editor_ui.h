@@ -55,6 +55,7 @@ void box(double x, double y, double w, double h, unsigned c);
 void frame(double x, double y, double w, double h, double thick, unsigned c);
 void text(int x, int y, unsigned c, const char *format, ...);
 void text_part(int x, int y, unsigned c, const char *text, int most);
+int  lines(int x, int y, int w, unsigned c, const char *said);      /* a paragraph; where it ends: map_tools.c */
 void pen(double x, double y, double size, unsigned c, const char *t);       /* the title menu's letters */
 int  pen_width(const char *t);
 void ui_picture(unsigned id, int x, int y, int size);

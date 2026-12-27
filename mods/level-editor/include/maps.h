@@ -94,6 +94,9 @@ typedef struct MapRecipe {
     int  part, width, height, seed;
     int  closed;                            /* 0 = platforms over a pit; 1 = floors above each other, no pit */
     int  rough, enemies, treats;            /* 0 to 3 */
+    int  stage;                             /* 1 = no map by chance: this part itself, as `look`. That and lookPart are only for this */
+    char look[5];
+    int  lookPart;
 } MapRecipe;
 struct Joiner;
 struct Stage *map_generate(const MapRecipe *r, struct Joiner *j);   /* j: of the base; 0 = it has no floor that can be used */
@@ -116,6 +119,21 @@ enum { CANAL_LINES = 16 };
 extern const short k_canalLines[CANAL_LINES][2][2];
 void *canal_walls(const struct Stage *s, int first, unsigned short *count);
 struct Stage *canal_generate(const MapRecipe *r);
+
+/* ---- pieces.c: towers, windows, statues of the level that a map has its tiles from -------- */
+enum { PIECE_STANDS, PIECE_INSIDE, PIECE_BUILDING, PIECE_LAYERS = 8 };
+typedef struct Piece {
+    int how, x, y, w, h;                    /* x, y: where the disc has it */
+    int foot;                               /* so many rows are above the floor it stands on */
+    int layers, layer[PIECE_LAYERS];        /* of the disc */
+    unsigned short *cells[PIECE_LAYERS];
+    unsigned char *kinds;                   /* what a building is to stand on */
+} Piece;
+const Piece *pieces_of(const struct Stage *map, int *count);
+int  piece_window(int cell);                /* does that tile belong to a window? After pieces_of */
+int  piece_layer(const struct Stage *map, int layer);       /* which of the map's is that layer of the disc? -1 = none */
+void piece_put(struct Stage *map, const Piece *p, int x, int y, int ground);
+void pieces_strew(struct Stage *map, int fill, int fillLayer);      /* some where they fit; what is played stays */
 
 /* ---- look.c: a stage of the disc in the look of another level ------------------
  * Its ground, things and zones are kept as they are. Only what is drawn is made anew, along the ground. */
