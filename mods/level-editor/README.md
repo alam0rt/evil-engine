@@ -29,5 +29,42 @@ Files from before this have no such lines and load as they always did; `PORT_RES
  Changes that were not saved when the
 program ended are in `PHRO-1.unsaved.txt`.
 
-It cannot draw new tiles, make a stage bigger or change paths. A new thing that follows a path
+In a stage of the disc it cannot draw new tiles, make the stage bigger or change paths; a map of your own has its own size and paths. A new thing that follows a path
 or belongs to a switch copies its number from one already in the stage.
+
+## Maps of your own
+
+"Maps" in the editor lists yours, starts a new one and opens one that somebody sent you; a file dropped on the window
+does that too. A map is one `.smm` file in `maps/` beside the settings: text, with none of the game's art in it. It says
+which stage of the disc its tiles and backdrops are from and names each tile by a check sum, so it is the same map on
+every disc that has those tiles. What a disc lacks is left out, and the game says how much.
+
+| | |
+|---|---|
+| 6 Platforms | Drag to draw one: it begins, goes on and ends with the right pieces. Two on one line that touch become one. Drag it, or one of its ends; N gives it another look; a right-drag rubs out. |
+| 7 Map | Name, author, size, colour behind, and what the check found: click on a line to go there. |
+| 8 Air | Fog, wind, what falls and clouds: twelve to begin with, and each number to change. The author chose it, so it is there whatever effects the player has on, but not in Klassic. |
+| 9 Make | A map by chance: which stage it is like, how large, open over a pit or closed like a cave, how rough, how many enemies and treats. |
+
+A flyer or a moving platform has a **way**: side to side, up and down, a circle, an eight, a swoop, or a line you draw. Drag the
+white points of a drawn one. The dots are 8 steps apart, so where they are close it is slow.
+
+The check looks for a start, a floor under it, an exit he can get to, things in walls or outside, and ways that leave the
+map. More than the original PlayStation could hold is only a warning; the port has room.
+
+A file from somebody else can hold anything, so all of it is read as if it was wrong: numbers out of range, unknown
+things, bosses, paths that are not there and lines without sense are left out. `tools/check_maps.py` damages maps in
+many ways and plays them, also with the sanitizers.
+
+### The file
+
+What `stages/*.txt` has, and first:
+
+    map format 1
+    map title SCIE 1 FLOORS
+    map base SCIE 1              its tiles, backdrops, sprites and music
+    map size 80 60               in tiles
+    map air own 0 fog 90 high 44 what is not named is as usual
+    map platform 3 8 48 48 6231  x, y, the width that was asked for, the one it got, which look
+    map path 0 96 48 4           shape (0 side to side, 1 up and down, 2 circle, 3 eight, 4 swoop, 5 line, 6 ring), width, height,
+                                 half pixels in a step; for 5 and 6 the points. A thing's group is 1001 for the first one

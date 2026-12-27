@@ -99,7 +99,7 @@ static int floor_near(const Stage *s, int x0, int x1, int y0, int y1) {
     for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) if (stage_kind_at(s, x, y)) return 1;
     return 0;
 }
-static int platform(Maker *m, int width, int x, int row, Platform *p) {
+static int platform(Maker *m, int width, int x, int row, Platform *p) {        /* x -1 = only how wide it gets */
     int tries, most = width + 6, look = 0;
     for (tries = 0; tries < 6; tries++) {
         look = (m->r->seed * 31 + m->look++) & 0xFFFFFF;
@@ -107,7 +107,7 @@ static int platform(Maker *m, int width, int x, int row, Platform *p) {
         if (p->width <= most || width < 5) break;
         width--;
     }
-    platform_add(m->s, m->j, x, row, width, look);
+    if (x >= 0) platform_add(m->s, m->j, x, row, width, look);
     return p->width;
 }
 
@@ -174,14 +174,25 @@ static void make_closed(Maker *m) {
     if (floors > 24) floors = 24;
     for (n = 0; n < floors; n++) {
         int row = 8 + n * each, right = n & 1, bottom = n == floors - 1;       /* the way on is at the left on odd ones */
-        int from = 3 + (right && !bottom ? 6 : 0), to = r->width - 3 - (!right && !bottom ? 6 : 0), begun = from;
+        int from = 3 + (right && !bottom ? 6 : 0), to = r->width - 3 - (!right && !bottom ? 6 : 0), begun, pass, aside = 0, look = m->look, end = 0, at[64], wide[64], pieces = 0;
+        U32 seed = s_seed;
         Platform p;
-        for (x = from; x < to; ) {
-            int room = to - x, want = room > 60 ? 40 + roll(20) : room, w = platform(m, want, x, row, &p);
-            if (x > from && w >= 6 && roll(4) < r->enemies) enemy(m, x, row, w);
-            x += w + (p.cut ? 0 : 1);       /* pieces that end stand a step apart */
-            if (to - x < 5) break;
+        /* Where he comes down there has to be floor up to the wall, and pieces seldom fill all of it: so first only
+         * how long they get, then the same ones as far to that side as they go. */
+        for (pass = 0; pass < 2; pass++) {
+            m->look = look;
+            s_seed = seed;
+            for (x = from; x < to; ) {
+                int room = to - x, want = room > 60 ? 40 + roll(20) : room, w = platform(m, want, pass ? x + aside : -1, row, &p);
+                if (pass && x > from && w >= 6 && pieces < 64) { at[pieces] = x + aside; wide[pieces++] = w; }
+                end = x + w;
+                x = end + (p.cut ? 0 : 1);  /* pieces that end stand a step apart */
+                if (to - x < 5) break;
+            }
+            if (!pass) aside = right ? r->width - 1 - end : n ? 1 - from : 0;
         }
+        for (i = 0; i < pieces; i++) if (roll(4) < r->enemies) enemy(m, at[i], row, wide[i]);
+        begun = from + aside;
         for (i = begun + 8; i < to - 8; i += 14 + roll(12)) {
             if (roll(4) < r->enemies) enemy(m, i, row, 12);
             if (roll(4) < r->treats) clay(m, i, row, 6, roll(3) * 16);
