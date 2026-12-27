@@ -63,9 +63,10 @@ void SetOwn(OwnPacket *p, void (*draw)(const OwnPacket *p));
  * Keep the program for the lifetime of the renderer. */
 typedef struct LightProgram {
     const char *fragment;
-    unsigned program;
-    int tried;
+    unsigned program;                   /* the renderer's: 0 at first, and if it cannot be used */
+    int tried, places[7];
 } LightProgram;
+typedef struct SheetBox { int l, t, r, b; } SheetBox;
 typedef struct LightPacket {
     OwnPacket own;
     LightProgram *shader;
@@ -79,6 +80,7 @@ typedef struct LightPacket {
                                          * colour has been multiplied with */
     int soft;                           /* 1 = one pixel for one of the game's is enough */
     float level, down;                  /* it goes with the level to the sides and down, also between two steps: 1 = as fast */
+    SheetBox only;                      /* on screen: there is nothing outside of that, which saves time. All 0 = it can be everywhere */
 } LightPacket;
 void SetLightField(LightPacket *p);
 

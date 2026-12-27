@@ -189,14 +189,10 @@ static float bed(int n, int strip) { return (n + 0.5f + 0.34f * sinf(n * 2.4f + 
 
 int lake_on = 1, lake_also, castle_fog, fire_light, light_strength = 100, depth_haze = 1, far_birds;
 
-/* PORT_LAKE: 1 = clouds and steam in Ynt Eggs, 4 = the other levels, 16 = fog in the Castle, for tests; they are off there otherwise. */
+/* The numbers are those of PORT_LAKE, for tests. */
 static int wanted(int bit, int setting) {
-    static int forced = -2;
-    if (forced == -2) {
-        const char *env = getenv("PORT_LAKE");
-        forced = env ? atoi(env) : -1;
-    }
-    return !evil_classic() && (forced >= 0 ? (forced & bit) != 0 : !evil_test_plain() && setting);
+    static EvilForced lake = { "PORT_LAKE" };
+    return evil_wanted(&lake, bit, setting);
 }
 int vapour_lake_wanted(void) { return wanted(1, lake_on); }
 
@@ -298,6 +294,38 @@ int vapour_haze_wanted(void) { return wanted(64, depth_haze); }
 int vapour_lamps_wanted(void) { return wanted(32, fire_light); }
 int vapour_gusts_wanted(void) { return wanted(8, 0); }
 
+/* A roll, a bank of mist lies in a few lines of the picture, and with a large window it takes long to go over all the others.
+ * From the numbers at the top of main() in SHADER and STRIPS. */
+static void rows(LightPacket *p, const VapourLake *lake, int strip) {
+    float first = 9999, last = -9999;
+    int i, woods = lake->also == ALSO_WOODS;
+    p->only = (SheetBox){ 0, 0, 0, 0 };
+    if (lake->also == ALSO_SKY || lake->also == ALSO_HAZE) return;
+    for (i = 0; i < SQUALLS && p->covers; i++) {            /* one is on its way into the sky, or was a step ago */
+        int at = (ACROSS + i) * 4;
+        if (p->flow->bend[at] >= 0 && (int)p->flow->bend[at] / 3 == strip) return;
+        if (p->before && p->before->bend[at] >= 0 && (int)p->before->bend[at] / 3 == strip) return;
+    }
+    for (i = 0; i < 3; i++) {
+        float s = (strip + (i + 0.5f) / 3) / 4, base, up, below;
+        if (p->covers) {
+            base = woods ? -(72.0f - 24 * i) * (0.7f + 0.6f * s) : 94 + 138 * powf(s, 1.32f);
+            up = below = (4.3f + 6.2f * s) * 3.2f;
+        } else {
+            base = 162 + 66 * s;
+            up = 12 + 40 * s + lake->thick * (22 + 26 * s);
+            below = up * 0.4f;
+        }
+        first = fminf(first, base - up);
+        last = fmaxf(last, base + below);
+    }
+    if (woods) {                                            /* and what lies on the ground */
+        first = fminf(first, -(60 + 70 * (strip + 0.5f) / 4) * 2.05f * 1.18f);
+        last = 9999;
+    }
+    p->only = (SheetBox){ -9999, (int)floorf(first - p->y) - 1, 9999, (int)ceilf(last - p->y) + 1 };
+}
+
 void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int side, int camX, unsigned time, void *ot, int buffer) {
     static LightProgram shaders[2][LAKE_STRIPS] = {
         { { .fragment = SHADER("0.0", "0.0") }, { .fragment = SHADER("1.0", "0.0") },
@@ -316,29 +344,21 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
         { .fragment = HAZE("0.0", "0.50") }, { .fragment = HAZE("1.0", "0.34") }, { .fragment = HAZE("2.0", "0.20") }, { .fragment = HAZE("3.0", "0.10") } };
     int woods = lake->also >= ALSO_WOODS, covers = woods || !lake->also;
     static LightPacket packets[2][LAKE_STRIPS];
-    static float still[4 * 4 * 4];
-    static SurfaceTable air = { .bend = still, .w = 4, .h = 4 };
     LightPacket *p = &packets[buffer][strip];
-    SetLightField(p);
-    p->soft = 1;
+    LightProgram *shader = lake->also == ALSO_HAZE ? &haze[strip] : lake->also == ALSO_SKY ? lake->sky && strip == 3 ? &thin : &sky[strip] : covers ? &clouds[woods][strip] : &shaders[lake->thick][strip];
     nears[strip] = side / 65536.0f;
     tops[strip] = -down;
-    p->shader = lake->also == ALSO_HAZE ? &haze[strip] : lake->also == ALSO_SKY ? lake->sky && strip == 3 ? &thin : &sky[strip] : covers ? &clouds[woods][strip] : &shaders[lake->thick][strip];
-    p->flow = covers ? breeze(lake, time, camX) : &air;
+    air_sheet(p, shader, covers ? breeze(lake, time, camX) : 0, woods ? camX * nears[strip] : camX, -lake->down - down, time);
     p->covers = covers;
-    p->cell = 1024.0f / p->flow->w;          /* so that .z goes over 1024 pixels */
-    p->offX = p->offY = -0.5f;
-    p->x = woods ? camX * nears[strip] : camX;
     p->level = woods ? nears[strip] : 0;
-    p->y = -lake->down - down;
     p->down = sinks / 65536.0f;
-    p->time = time * 0.02f;
     p->pace = air_pace(time, buffer);
     p->before = covers && p->pace > 0 ? was.before : 0;
     p->paceX = p->before && !woods ? was.went : 0;
     p->r = lake->r / 100.0f;
     p->g = lake->g / 100.0f;
     p->b = lake->b / 100.0f;
+    rows(p, lake, strip);
     AddPrim(ot, p);
 }
 
@@ -376,7 +396,7 @@ static const char k_water[] =
     "  vec2 chop = p * vec2(0.045, 0.21) + vec2(t * 0.05, -t * 0.22);\n"      /* short crests, none like another */
     "  slope.y += (0.35 + 0.65 * rough) * (cloud(chop) + 0.6 * cloud(chop * vec2(2.1, 1.9) + 5.0) - 0.8) * smoothstep(1.0, 4.0, 11.0 / fine);\n"
     "  float shine = 0.0;\n"
-    "  for (int i = 0; i < 16; i++) {\n"
+    "  for (int i = 0; i < 16 && float(i) + 0.5 < deep.a; i++) {\n"
     "    vec4 c = cell(i);\n"
     "    if (c.y < 1.0) continue;\n"
     "    vec2 from = p - place(c.x, c.w, nearness(c.w));\n"                     /* rings from its whirl */
@@ -435,22 +455,12 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int
         c[19][2] = air_drift(time);
     }
     for (i = 0; i < 3; i++) c[17][i] = lake->deep[i] / 255.0f;
+    c[17][3] = n;
     table->bend = cells[buffer];
     table->w = CELLS;
     table->h = 1;
     table->changed = 1;
-    SetHaze(p);
-    p->shader = &shader;
-    p->fumes = table;
-    p->l = -4096;
-    p->r = 4096;
-    p->t = lake->line + down;
-    if (p->t < -200) p->t = -200;
-    p->seen = lake->also == ALSO_WATER ? 1 : lake->line + down - 4;
-    p->b = 4096;
-    p->cell = 1;
-    p->x = camX;
-    p->time = time * 0.02f;
+    air_glass(p, &shader, table, lake->line + down, lake->also == ALSO_WATER ? 1 : lake->line + down - 4, camX, 0, time);
     AddPrim(ot, p);
 }
 
@@ -493,23 +503,9 @@ void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, i
     static LightProgram shaders[3] = {
         { .fragment = WISPS("7.0", "250.0", "210.0") }, { .fragment = WISPS("15.0", "340.0", "330.0") }, { .fragment = WISPS("52.0", "900.0", "760.0") } };
     static LightPacket packets[2][3];
-    static float still[4 * 4 * 4];
-    static SurfaceTable air = { .bend = still, .w = 4, .h = 4 };
-    int i, gusts = vapour_gusts_wanted();
+    static AirEven air;
     LightPacket *p = &packets[buffer][w->size];
-    if (still[0] != gusts) {
-        for (i = 0; i < 4 * 4 * 4; i++) still[i] = gusts;
-        air.changed = 1;
-    }
-    SetLightField(p);
-    p->soft = 1;
-    p->shader = &shaders[w->size];
-    p->flow = &air;
-    p->cell = 1024.0f / air.w;
-    p->offX = p->offY = -0.5f;
-    p->x = x;
-    p->y = y;
-    p->time = time * 0.02f;
+    air_sheet(p, &shaders[w->size], air_even(&air, vapour_gusts_wanted(), 0, 0), x, y, time);
     p->r = w->r / 255.0f;
     p->g = w->g / 255.0f;
     p->b = w->b / 255.0f;
@@ -540,31 +536,9 @@ static const char k_falls[] =
 void vapour_falls(const VapourFalls *f, int x, int down, unsigned time, void *ot, int buffer) {
     static LightProgram shader = { .fragment = k_falls };
     static HazePacket packets[2];
-    static float cells[2][4 * 4 * 4];
-    static SurfaceTable tables[2];
+    static AirEven light;
     HazePacket *p = &packets[buffer];
-    SurfaceTable *table = &tables[buffer];
-    int i;
-    for (i = 0; i < 4 * 4 * 4; i += 4) {
-        cells[buffer][i] = f->r / 255.0f;
-        cells[buffer][i + 1] = f->g / 255.0f;
-        cells[buffer][i + 2] = f->b / 255.0f;
-    }
-    table->bend = cells[buffer];
-    table->w = table->h = 4;
-    table->changed = 1;
-    SetHaze(p);
-    p->shader = &shader;
-    p->fumes = table;
-    p->l = -4096;
-    p->r = 4096;
-    p->t = f->top + down;
-    p->b = 4096;
-    p->seen = p->t - 4;
-    p->cell = 256;
-    p->x = x;
-    p->y = -down;
-    p->time = time * 0.02f;
+    air_glass(p, &shader, air_even(&light, f->r / 255.0f, f->g / 255.0f, f->b / 255.0f), f->top + down, f->top + down - 4, x, -down, time);
     AddPrim(ot, p);
 }
 

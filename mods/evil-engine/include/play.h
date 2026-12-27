@@ -57,6 +57,10 @@ void evil_check(int (*keep)(const PortSetting *s));
 int  evil_checking(void);
 /* A test drives the port, so mods are off unless it asks for them. */
 int  evil_test_plain(void);
+/* Is a feature on? Never in Klassic. A test names its features in a variable, a bit for each (0 = none); without
+ * it they are off in tests, and else as `setting` says. `static EvilForced f = { "PORT_WATER" };` */
+typedef struct EvilForced { const char *name; int asked, bits; } EvilForced;
+int  evil_wanted(EvilForced *f, int bit, int setting);
 unsigned evil_settings_sum(void);                       /* another one when one has changed */
 
 #ifdef __cplusplus

@@ -65,3 +65,42 @@ float air_pace(unsigned time, int buffer) {
     at[buffer & 1] = time;
     return time - at[(buffer & 1) ^ 1] == 1 ? 0.02f : 0;
 }
+
+SurfaceTable *air_even(AirEven *e, float a, float b, float c) {
+    float *to = e->cells;
+    int i;
+    if (!e->table.bend || to[0] != a || to[1] != b || to[2] != c) {
+        for (i = 0; i < 4 * 4; i++, to += 4) to[0] = a, to[1] = b, to[2] = c, to[3] = 0;
+        e->table = (SurfaceTable){ .bend = e->cells, .w = 4, .h = 4, .changed = 1, .texture = e->table.texture };
+    }
+    return &e->table;
+}
+void air_sheet(LightPacket *p, LightProgram *shader, SurfaceTable *flow, float x, float y, unsigned time) {
+    static AirEven still;
+    SetLightField(p);
+    p->soft = 1;
+    p->shader = shader;
+    p->flow = flow ? flow : air_even(&still, 0, 0, 0);
+    p->cell = 1024.0f / p->flow->w;
+    p->offX = p->offY = -0.5f;
+    p->x = x;
+    p->y = y;
+    p->time = time * 0.02f;
+}
+void air_glass(HazePacket *p, LightProgram *shader, SurfaceTable *table, int top, int seen, float x, float y, unsigned time) {
+    SetHaze(p);
+    p->shader = shader;
+    p->fumes = table;
+    p->l = -4096;
+    p->r = p->b = 4096;
+    p->t = top < -200 ? -200 : top;
+    p->seen = seen;
+    p->cell = 1;
+    p->x = x;
+    p->y = y;
+    p->time = time * 0.02f;
+}
+void air_body(const VapourBody *b, float *wide, float *high) {
+    *wide = b->w * (b->h * 5 > b->w * 6 ? 0.30f : 0.48f);
+    *high = b->h * 0.48f;
+}

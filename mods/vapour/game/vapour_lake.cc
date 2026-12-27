@@ -6,6 +6,11 @@
 extern "C" void StoreImage(VramRect *r, void *p);
 
 #define COUNT(list) (sizeof(list) / sizeof(list[0]))
+/* The row of a table that is for this part of this level, or 0. */
+#define FIND(row, list) do { \
+    row = 0; \
+    for (int i = 0; i < (int)COUNT(list); i++) if (list[i].level == levelNow && list[i].stage == stageNow) row = &list[i]; \
+} while (0)
 
 /* Ynt Eggs: four strips of 16 lines, which drift to the left, the nearer the faster. The layers it hides besides have columns
  * as high as the screen, which stand still. */
@@ -150,23 +155,17 @@ extern "C" void lake_stage(int level, int stage) {
     deepCount = ribbonCount = pourCount = 0;
     levelNow = level;
     stageNow = stage;
-    lake = 0;
     still = fallsGrid = 0;
-    falls = 0;
-    birds = 0;
     birdGrid = 0;
-    for (int i = 0; i < (int)COUNT(birdsAt); i++) if (birdsAt[i].level == level && birdsAt[i].stage == stage) birds = &birdsAt[i];
-    woods = 0;
-    snow = 0;
     vapour_no_flakes();
-    for (int i = 0; i < (int)COUNT(snowAt); i++) if (snowAt[i].level == level && snowAt[i].stage == stage) snow = &snowAt[i];
     liftCount = 0;
-    for (int i = 0; i < (int)COUNT(woodsAt); i++) if (woodsAt[i].level == level && woodsAt[i].stage == stage) woods = &woodsAt[i];
-    for (int i = 0; i < (int)COUNT(fallsAt); i++) if (fallsAt[i].level == level && fallsAt[i].stage == stage) falls = &fallsAt[i];
     for (int i = 0; i < LAKE_STRIPS; i++) strips[i] = 0;
     for (int i = 0; i < 16; i++) hiddenGrids[i] = woodGrids[i] = 0;
-    for (int i = 0; i < vapour_lakeCount; i++)
-        if (vapour_lakes[i].level == level && vapour_lakes[i].stage == stage) lake = &vapour_lakes[i];
+    FIND(birds, birdsAt);
+    FIND(snow, snowAt);
+    FIND(woods, woodsAt);
+    FIND(falls, fallsAt);
+    FIND(lake, vapour_lakes);
     if (!lake) FindHaze();
 }
 /* Layers get their speed when a part begins: whether they go with the camera is settled there. */

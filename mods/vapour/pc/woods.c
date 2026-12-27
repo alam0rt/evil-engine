@@ -10,16 +10,8 @@
 extern void AddPrim(void *ot, void *p);
 
 static void send(LightPacket *p, LightProgram *shader, SurfaceTable *flow, float x, float y, unsigned time, void *ot, int buffer) {
-    SetLightField(p);
-    p->soft = 1;
+    air_sheet(p, shader, flow, x, y, time);
     p->covers = 1;
-    p->shader = shader;
-    p->flow = flow;
-    p->cell = 1024.0f / flow->w;
-    p->offX = p->offY = -0.5f;
-    p->x = x;
-    p->y = y;
-    p->time = time * 0.02f;
     p->pace = air_pace(time, buffer);
     AddPrim(ot, p);
 }
@@ -62,8 +54,7 @@ static const char k_lifts[] =
 void vapour_lifts(const VapourWoods *w, const VapourField *air, const short *x, int count, int camX, int camY, unsigned time, void *ot, int buffer) {
     static LightProgram shader = { .fragment = k_lifts };
     static LightPacket packets[2];
-    static float still[4 * 4 * 4];
-    static SurfaceTable calm = { .bend = still, .w = 4, .h = 4 };
+    static AirEven calm;
     LightPacket *p = &packets[buffer];
     const Mist *mist = air && air->liftCount ? mist_now(air) : 0;
     float seen[MAX_LIFTS] = { -10000, -10000, -10000 };
@@ -71,17 +62,19 @@ void vapour_lifts(const VapourWoods *w, const VapourField *air, const short *x, 
     (void)w;
     for (i = 0; i < count && n < MAX_LIFTS; i++) if (x[i] - camX > -200 && x[i] - camX < 520) seen[n++] = x[i];
     if (!n) return;
-    if (!mist && !still[1]) {           /* the air goes up everywhere: nothing bends them */
-        for (i = 1; i < 4 * 4 * 4; i += 4) still[i] = -0.4f;
-        calm.changed = 1;
-    }
-    send(p, &shader, mist ? (SurfaceTable *)&mist->table : &calm, camX, camY, time, ot, buffer);
+    /* If nobody is in it, the air goes up everywhere, and nothing bends them. */
+    send(p, &shader, mist ? (SurfaceTable *)&mist->table : air_even(&calm, 0, -0.4f, 0), camX, camY, time, ot, buffer);
     if (mist) {
         p->cell = mist->cell;
         p->offX = mist->offX;
         p->offY = mist->offY;
     }
     p->level = p->down = 1;
+    p->only = (SheetBox){ 9999, -9999, -9999, 9999 };
+    for (i = 0; i < n; i++) {
+        p->only.l = (int)fminf(p->only.l, seen[i] - camX - 140);
+        p->only.r = (int)fmaxf(p->only.r, seen[i] - camX + 140);
+    }
     p->r = seen[0];
     p->g = seen[1];
     p->b = seen[2];
@@ -149,9 +142,10 @@ static void follow(float *cells, float slant, const VapourBody *bodies, int coun
             cells[i * 4 + 1] = !ground_blocked(X(fine) + 6, fine + 4 + camY) && !ground_blocked(X(fine) + 10, fine + 8 + camY);
             break;
         }
-        for (k = 0; k < count; k++) {           /* a sprite is as round as its picture allows; who stands upright is slimmer */
+        for (k = 0; k < count; k++) {
             const VapourBody *b = &bodies[k];
-            float wide = b->w * (b->h * 5 > b->w * 6 ? 0.30f : 0.48f), high = b->h * 0.48f, cx = b->x + b->w * 0.5f, cy = b->y + b->h * 0.5f;
+            float wide, high, cx = b->x + b->w * 0.5f, cy = b->y + b->h * 0.5f;
+            air_body(b, &wide, &high);
             float at = (q - slant * (cy - 120) + 160 - cx) / wide, lean = slant * high / wide;     /* now it is a circle: x = at - lean * v */
             float under = 1 + lean * lean - at * at, v;
             if (under <= 0) continue;

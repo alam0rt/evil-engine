@@ -911,47 +911,51 @@ static void mesh_draw(const MeshPacket *p, int raw, int abe) {
 /* What has been drawn so far, upside down and bent (surface.h). */
 static GLuint surface_program(void);
 
+void texture_edges(void) {
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);         /* to the edge */
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+}
+void bind_scene(int x0, int y0, int x1, int y1) {
+    static GLuint scene;
+    static int w, h;
+    if (!scene) glGenTextures(1, &scene);
+    glBindTexture(GL_TEXTURE_2D, scene);
+    if (w != s_draw_w || h != s_draw_h) {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, w = s_draw_w, h = s_draw_h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+        texture_edges();
+    }
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > w) x1 = w;
+    if (y1 > h) y1 = h;
+    if (x0 >= x1 || y0 >= y1) return;
+    glReadBuffer(s_have_fbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, s_draw_x + x0, s_draw_y + y0, x1 - x0, y1 - y0);
+}
 void bind_field(SurfaceTable *t) {
     int fresh = !t->texture;
     if (fresh) glGenTextures(1, &t->texture);
     glBindTexture(GL_TEXTURE_2D, t->texture);
     if (fresh || t->changed) {
         glTexImage2D(GL_TEXTURE_2D, 0, t->exact ? 0x8814 : 0x881A, t->w, t->h, 0, GL_RGBA, GL_FLOAT, t->bend);  /* RGBA32F, RGBA16F */
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+        texture_edges();
         t->changed = 0;
     }
 }
 
 static void surface_draw(SurfacePacket *p) {
-    static GLuint s_scene;
-    static int s_scene_w, s_scene_h;
     static GLuint prog;
     static int tried;
     SurfaceTable *t = p->table;
     float x0 = p->x, y0 = p->y, x1 = x0 + p->w, y1 = y0 + p->h;
-    int fresh = 0;
     if (!tried) {
         tried = 1;
         if (s_have_shader && pglUniform4f && pglActiveTexture) prog = surface_program();
     }
     if (!prog || !t || !t->bend || s_draw_w <= 0 || s_draw_h <= 0) return;
-    if (!s_scene) { glGenTextures(1, &s_scene); fresh = 1; }
-    glBindTexture(GL_TEXTURE_2D, s_scene);
-    if (fresh || s_scene_w != s_draw_w || s_scene_h != s_draw_h) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, s_draw_w, s_draw_h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);     /* to the edge */
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
-        s_scene_w = s_draw_w;
-        s_scene_h = s_draw_h;
-    }
-    glReadBuffer(s_have_fbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
-    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, s_draw_x, s_draw_y, s_draw_w, s_draw_h);
-
+    bind_scene(0, 0, s_draw_w, s_draw_h);
     pglActiveTexture(0x84C1);                               /* the second one */
     bind_field(t);
     pglActiveTexture(0x84C0);
@@ -989,28 +993,16 @@ static GLuint net_program(void);
 
 /* A net of water (surface.h). */
 static void net_draw(const NetPacket *p) {
-    static GLuint scene, map, prog;
-    static int sceneW, sceneH, number, tried;
+    static GLuint map, prog;
+    static int number, tried;
     const NetPoint *at = p->points;
     if (!tried) {
         tried = 1;
         if (s_have_shader && pglUniform4f && pglActiveTexture) prog = net_program();
-        glGenTextures(1, &scene);
         glGenTextures(1, &map);
     }
     if (!prog || p->count < 3 || !p->map || s_draw_w <= 0 || s_draw_h <= 0) return;
-    glBindTexture(GL_TEXTURE_2D, scene);
-    if (sceneW != s_draw_w || sceneH != s_draw_h) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, s_draw_w, s_draw_h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);     /* to the edge */
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
-        sceneW = s_draw_w;
-        sceneH = s_draw_h;
-    }
-    glReadBuffer(s_have_fbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
-    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, s_draw_x, s_draw_y, s_draw_w, s_draw_h);
+    bind_scene(0, 0, s_draw_w, s_draw_h);
     pglActiveTexture(0x84C1);
     glBindTexture(GL_TEXTURE_2D, map);
     if (number != p->mapNumber) {
@@ -1018,10 +1010,7 @@ static void net_draw(const NetPacket *p) {
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, p->mapW, p->mapH, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE, p->map);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+        texture_edges();
     }
     pglActiveTexture(0x84C0);
     pglUseProgram(prog);

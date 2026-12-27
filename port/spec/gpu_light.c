@@ -40,12 +40,25 @@ static SurfaceTable *on_its_way(const LightPacket *p) {
     return &mixed;
 }
 
+/* What a shader of a packet can ask for. */
+enum { FLOW, LIGHT, SCENE, FUMES, SHOWN, FROM, TINT, ASKS };
+static int program_use(LightProgram *s) {
+    static const char *names[ASKS] = { "uFlow", "uLight", "uScene", "uFumes", "uShown", "uFrom", "uTint" };
+    int i;
+    if (!s->tried) {
+        s->tried = 1;
+        s->program = field_program(s->fragment);
+        for (i = 0; s->program && i < ASKS; i++) s->places[i] = pglGetUniformLocation(s->program, names[i]);
+    }
+    if (s->program) pglUseProgram(s->program);
+    return s->program != 0;
+}
+
 static void shine(const GpuPlace *at, const LightPacket *p) {
-    unsigned program = p->shader->program;
     bind_field(on_its_way(p));
-    pglUseProgram(program);
-    pglUniform1i(pglGetUniformLocation(program, "uFlow"), 0);
-    pglUniform4f(pglGetUniformLocation(program, "uLight"), p->r, p->g, p->b, p->time - gpu_back() * p->pace);
+    program_use(p->shader);
+    pglUniform1i(p->shader->places[FLOW], 0);
+    pglUniform4f(p->shader->places[LIGHT], p->r, p->g, p->b, p->time - gpu_back() * p->pace);
     sheet(at, p);
     pglUseProgram(0);
 }
@@ -65,10 +78,7 @@ static GLuint small_picture(int w, int h, GLuint *texture) {
     if (w == s->w && h == s->h) return s->fbo;
     glBindTexture(GL_TEXTURE_2D, s->tex);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);     /* to the edge */
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+    texture_edges();
     pglFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s->tex, 0);
     s->bad = pglCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE;
     s->w = w;
@@ -76,85 +86,75 @@ static GLuint small_picture(int w, int h, GLuint *texture) {
     return s->bad ? 0 : s->fbo;
 }
 
+/* 0 = nothing of it is in the picture. */
+static int box_cut(SheetBox *c, const GpuPlace *at) {
+    if (c->l < -at->marginX) c->l = -at->marginX;
+    if (c->t < -at->marginY) c->t = -at->marginY;
+    if (c->r > VIEW_W + at->marginX) c->r = VIEW_W + at->marginX;
+    if (c->b > VIEW_H + at->marginY) c->b = VIEW_H + at->marginY;
+    return c->l < c->r && c->t < c->b;
+}
+/* Only what is in there is drawn: x to y + h is where the whole picture is now, and `more` so many game pixels around. */
+static void box_only(const SheetBox *c, const GpuPlace *at, int x, int y, int w, int h, int more) {
+    int fullW = VIEW_W + 2 * at->marginX, fullH = VIEW_H + 2 * at->marginY;
+    int x0 = (c->l - more + at->marginX) * w / fullW, x1 = ((c->r + more + at->marginX) * w + fullW - 1) / fullW;
+    int y0 = (VIEW_H + at->marginY - c->b - more) * h / fullH, y1 = ((VIEW_H + at->marginY - c->t + more) * h + fullH - 1) / fullH;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > w) x1 = w;
+    if (y1 > h) y1 = h;
+    glScissor(x + x0, y + y0, x1 - x0, y1 - y0);
+}
+
 static void light_draw(const OwnPacket *own) {
     const LightPacket *p = (const LightPacket *)own;
-    LightProgram *s = p->shader;
     GpuPlace at = gpu_place();
     int per = p->soft ? 1 : PER_PIXEL, w = per * (VIEW_W + 2 * at.marginX), h = per * (VIEW_H + 2 * at.marginY);
+    float moveX = at.moveX * p->level, moveY = at.moveY * p->down;
+    SheetBox c = { p->only.l + (int)floorf(moveX), p->only.t + (int)floorf(moveY), p->only.r + (int)ceilf(moveX), p->only.b + (int)ceilf(moveY) };
     GLuint texture = 0;
     if (!at.haveShader || !pglUniform4f) return;
-    if (!s->tried) {
-        s->tried = 1;
-        s->program = field_program(s->fragment);
-    }
-    if (!s->program) return;
+    if (!(p->only.l | p->only.t | p->only.r | p->only.b)) c = (SheetBox){ -9999, -9999, 9999, 9999 };
+    if (!box_cut(&c, &at) || !program_use(p->shader)) return;
     if (at.haveFbo && at.w > w) {
         GLuint small = small_picture(w, h, &texture);
         if (small) {
             glViewport(0, 0, w, h);
-            glDisable(GL_SCISSOR_TEST);
+            box_only(&c, &at, 0, 0, w, h, 2);               /* it is smoothed over its edge */
             glDisable(GL_BLEND);
             shine(&at, p);
             glEnable(GL_BLEND);
-            glEnable(GL_SCISSOR_TEST);
             glViewport(at.x, at.y, at.w, at.h);
         } else texture = 0;
         pglBindFramebuffer(GL_FRAMEBUFFER, at.fbo);
     }
+    box_only(&c, &at, at.x, at.y, at.w, at.h, 0);
     blend_for_abe(1, ADDED);
     if (p->covers) glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     if (texture) {
+        pglUseProgram(0);
         glEnable(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, texture);
         glColor4f(1, 1, 1, 1);
         sheet(&at, NULL);
     } else shine(&at, p);
     blend_for_abe(0, 0);
+    glScissor(at.x, at.y, at.w, at.h);
 }
 
 static void haze_draw(const OwnPacket *own) {
-    static GLuint scene;
-    static int haveW, haveH;
     const HazePacket *p = (const HazePacket *)own;
     LightProgram *s = p->shader;
     GpuPlace at = gpu_place();
     int fullW = VIEW_W + 2 * at.marginX, fullH = VIEW_H + 2 * at.marginY, i;
     /* Between two steps the level has gone on by so much, and it with the level. */
-    int l = p->l + (int)floorf(at.moveX), r = p->r + (int)ceilf(at.moveX), t = p->t + (int)floorf(at.moveY), b = p->b + (int)ceilf(at.moveY);
-    unsigned program;
+    SheetBox c = { p->l + (int)floorf(at.moveX), p->t + (int)floorf(at.moveY), p->r + (int)ceilf(at.moveX), p->b + (int)ceilf(at.moveY) };
     GLuint small = 0;
-    if (l < -at.marginX) l = -at.marginX;
-    if (t < -at.marginY) t = -at.marginY;
-    if (r > VIEW_W + at.marginX) r = VIEW_W + at.marginX;
-    if (b > VIEW_H + at.marginY) b = VIEW_H + at.marginY;
-    if (l >= r || t >= b || !at.haveShader || !pglUniform4f || !pglActiveTexture) return;
-    if (!s->tried) {
-        s->tried = 1;
-        s->program = field_program(s->fragment);
-    }
-    program = s->program;
-    if (!program) return;
-    if (!scene) glGenTextures(1, &scene);
-    glBindTexture(GL_TEXTURE_2D, scene);
-    if (haveW != at.w || haveH != at.h) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, at.w, at.h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);     /* to the edge */
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
-        haveW = at.w;
-        haveH = at.h;
-    }
+    if (!at.haveShader || !pglUniform4f || !pglActiveTexture || !box_cut(&c, &at) || !program_use(s)) return;
     {   /* That part, and what may be bent into it. */
-        int x0 = (l + at.marginX - HAZE_REACH) * at.w / fullW, x1 = (r + at.marginX + HAZE_REACH) * at.w / fullW;
-        int from = p->seen && p->seen < t ? p->seen : t;
-        int y0 = (VIEW_H + at.marginY - b - HAZE_REACH) * at.h / fullH, y1 = (VIEW_H + at.marginY - from + HAZE_REACH) * at.h / fullH;
-        if (x0 < 0) x0 = 0;
-        if (y0 < 0) y0 = 0;
-        if (x1 > at.w) x1 = at.w;
-        if (y1 > at.h) y1 = at.h;
-        glReadBuffer(at.haveFbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
-        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, at.x + x0, at.y + y0, x1 - x0, y1 - y0);
+        int from = p->seen && p->seen < c.t ? p->seen : c.t;
+        bind_scene((c.l + at.marginX - HAZE_REACH) * at.w / fullW, (VIEW_H + at.marginY - c.b - HAZE_REACH) * at.h / fullH,
+                   (c.r + at.marginX + HAZE_REACH) * at.w / fullW, (VIEW_H + at.marginY - from + HAZE_REACH) * at.h / fullH);
     }
     if (p->seen && at.haveFbo && at.w > PER_PIXEL * fullW) {
         if (small_picture(PER_PIXEL * fullW, PER_PIXEL * fullH, &small)) {
@@ -164,22 +164,21 @@ static void haze_draw(const OwnPacket *own) {
             small = 0;
             pglBindFramebuffer(GL_FRAMEBUFFER, at.fbo);
         }
-        glBindTexture(GL_TEXTURE_2D, scene);
+        bind_scene(0, 0, 0, 0);
     }
     pglActiveTexture(0x84C1);                               /* the second one */
     bind_field(p->fumes);
     pglActiveTexture(0x84C0);
-    pglUseProgram(program);
-    pglUniform1i(pglGetUniformLocation(program, "uScene"), 0);
-    pglUniform1i(pglGetUniformLocation(program, "uFumes"), 1);
-    pglUniform4f(pglGetUniformLocation(program, "uShown"), (float)at.marginX, (float)at.marginY, (float)fullW, (float)fullH);
-    pglUniform4f(pglGetUniformLocation(program, "uFrom"), p->x - at.moveX, p->y - at.moveY, p->time, 0);
-    pglUniform4f(pglGetUniformLocation(program, "uTint"), (float)p->fumes->w, (float)p->fumes->h, p->cell, 0);
+    pglUniform1i(s->places[SCENE], 0);
+    pglUniform1i(s->places[FUMES], 1);
+    pglUniform4f(s->places[SHOWN], (float)at.marginX, (float)at.marginY, (float)fullW, (float)fullH);
+    pglUniform4f(s->places[FROM], p->x - at.moveX, p->y - at.moveY, p->time, 0);
+    pglUniform4f(s->places[TINT], (float)p->fumes->w, (float)p->fumes->h, p->cell, 0);
     blend_for_abe(0, 0);
     glColor4f(1, 1, 1, 1);
     glBegin(GL_TRIANGLE_STRIP);
     for (i = 0; i < 4; i++) {
-        int x = (i & 1) ? r : l, y = (i & 2) ? b : small ? t - 2 : t;       /* a little more, for the edge is smoothed */
+        int x = (i & 1) ? c.r : c.l, y = (i & 2) ? c.b : small ? c.t - 2 : c.t;     /* a little more, for the edge is smoothed */
         float u = (x - at.moveX - VIEW_W / 2) / p->cell, v = (y - at.moveY - VIEW_H / 2) / p->cell;
         glTexCoord4f(x, y, 0.5f + (u + 0.5f + p->offX) / p->fumes->w, 0.5f + (v + 0.5f + p->offY) / p->fumes->h);
         glVertex2i(x, y);
@@ -194,7 +193,7 @@ static void haze_draw(const OwnPacket *own) {
     glBindTexture(GL_TEXTURE_2D, small);
     glBegin(GL_TRIANGLE_STRIP);
     for (i = 0; i < 4; i++) {
-        int x = (i & 1) ? r : l, y = (i & 2) ? b : t;
+        int x = (i & 1) ? c.r : c.l, y = (i & 2) ? c.b : c.t;
         glTexCoord2f((float)(x + at.marginX) / fullW, 1.0f - (float)(y + at.marginY) / fullH);
         glVertex2i(x, y);
     }

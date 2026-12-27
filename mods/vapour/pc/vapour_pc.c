@@ -186,8 +186,11 @@ static int off_bodies(float *x, float *y, float *dx, float *dy) {
     int i;
     for (i = 0; i < standingCount; i++) {
         const VapourBody *b = &standing[i];
-        float wide = b->w * (b->h * 5 > b->w * 6 ? 0.30f : 0.48f), high = b->h * 0.48f;
-        float u = (*x - standingX - b->x - b->w * 0.5f) / wide, v = (*y - standingY - b->y - b->h * 0.5f) / high, far = u * u + v * v, size;
+        float wide, high, u, v, far, size;
+        air_body(b, &wide, &high);
+        u = (*x - standingX - b->x - b->w * 0.5f) / wide;
+        v = (*y - standingY - b->y - b->h * 0.5f) / high;
+        far = u * u + v * v;
         if (far >= 1) continue;
         if (far < 0.01f) v = -0.1f, far = 0.01f + u * u;
         far = sqrtf(far);
@@ -320,6 +323,8 @@ void vapour_render(const VapourField *source, void *ot, int buffer) {
         p->x = f->x - travelX;
         p->y = f->y - travelY;
     }
+    p->only = (SheetBox){ 0, 0, 0, 0 };
+    if (f->foggy && !mist_foggy(&p->only)) return;
     p->time = f->time * 0.012f;
     p->r = f->r / 255.0f;
     p->g = f->g / 255.0f;

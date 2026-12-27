@@ -8,6 +8,9 @@
 #ifndef VAPOUR_AIR_H
 #define VAPOUR_AIR_H
 
+#include "surface.h"
+#include "vapour.h"
+
 /* For a shader: hash() and cloud(), 0 to 1. */
 #define AIR_NOISE \
     "float hash(vec2 p) {\n" \
@@ -28,5 +31,18 @@ float air_wind(float seconds, float x);     /* -1 to 1, x on screen */
 /* How far what rises there leans at so many heights, from the bottom to the top. */
 void air_leans(float seconds, float x, float *lean, int stride, int count);
 float air_drift(unsigned time);             /* how far it has carried what drifts */
+
+/* ---- what is drawn ---- */
+/* A table with the same numbers everywhere: for a shader that needs no more of the air. */
+typedef struct AirEven { SurfaceTable table; float cells[4 * 4 * 4]; } AirEven;
+SurfaceTable *air_even(AirEven *e, float a, float b, float c);
+/* All that the sheets of clouds, mist and rain have in common: one pixel for one of the game's, and gl_TexCoord[0].z in the
+ * shader goes over 1024 pixels with the middle of the screen at 0.5. x, y: the screen's corner in the pattern. The caller
+ * has to set the colour, and AddPrim it. flow = 0: the shader does not look at it. */
+void air_sheet(LightPacket *p, LightProgram *shader, SurfaceTable *flow, float x, float y, unsigned time);
+/* What was drawn so far, once more, all of it from line `top` on; `seen`: it looks at the picture from that line on. */
+void air_glass(HazePacket *p, LightProgram *shader, SurfaceTable *table, int top, int seen, float x, float y, unsigned time);
+/* A sprite is as round as its picture allows, from its middle; who stands upright is slimmer. */
+void air_body(const VapourBody *b, float *wide, float *high);
 
 #endif

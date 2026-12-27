@@ -289,6 +289,19 @@ SurfaceTable *mist_fumes(int *l, int *t, int *r, int *b) {
     *b = (int)floorf((mist.top + box[3] + 1) * spacing) - camY;
     return &mist.fumes;
 }
+int mist_foggy(SheetBox *out) {
+    const float *c = flow_cells() + 2;
+    int x, y, w = mist.table.w, h = mist.table.h, l = w, t = h, r = -1, b = -1;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++, c += 4) if (*c > 0.02f) {     /* less is nothing to k_fog in vapour_pc.c */
+        if (x < l) l = x;
+        if (x > r) r = x;
+        if (y < t) t = y;
+        b = y;
+    }
+    *out = (SheetBox){ (int)floorf((mist.left + l - 1) * spacing) - camX, (int)floorf((mist.top + t - 1) * spacing) - camY,
+                       (int)ceilf((mist.left + r + 2) * spacing) - camX, (int)ceilf((mist.top + b + 2) * spacing) - camY };
+    return r >= 0;
+}
 float mist_heat(float x, float y) {
     int box[4], cx = (int)floorf(x / spacing) - mist.left, cy = (int)floorf(y / spacing) - mist.top;
     const float *cells = ready && among ? flow_fumes(box) : 0;

@@ -7,6 +7,7 @@
 #include "game.hh"
 #include "effects.hh"
 #include "player.hh"
+#include "drawings.hh"
 #include "screen.hh"
 #include "clean.h"
 
@@ -169,11 +170,6 @@ static u8 Walks(GameState *g, Entity *e) {
     return (e->mask & 4) && e->allocSize == 900;
 }
 
-static u8 InList(World *w, Drawable *d) {
-    for (DrawNode *n = w->drawing; n; n = n->next) if (n->item == d) return 1;
-    return 0;
-}
-
 /* ---- the light of a zone ----------------------------------------------------- */
 
 /* Only the colour that is shown changes slowly; what the game remembers is as it was. */
@@ -248,7 +244,7 @@ extern "C" void clean_shadows_place(void *world) {
     TintAll(g);
     u8 on = Wanted(g);
     if (!on && !inList) return;
-    u8 there = InList(g, &shadows[0]);                          /* a new stage has a new list */
+    u8 there = IsDrawn(g, &shadows[0]);                          /* a new stage has a new list */
     if (!on) {
         if (there) for (s32 i = 0; i < SHADOWS; i++) g->RemoveDrawing(&shadows[i]);
         inList = 0;

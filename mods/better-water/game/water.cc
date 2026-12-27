@@ -11,6 +11,7 @@
 #include "game.hh"
 #include "effects.hh"
 #include "player.hh"
+#include "drawings.hh"
 #include "screen.hh"
 #include "surface.h"
 #include "view.h"
@@ -183,11 +184,6 @@ extern "C" void *water_grid(int z, void *mesh, int n) {
 
 static Lake lake;
 
-static u8 InList(World *w, Drawable *d) {
-    for (DrawNode *n = w->drawing; n; n = n->next) if (n->item == d) return 1;
-    return 0;
-}
-
 /* ---- everything that moves near it ------------------------------------------- */
 
 enum { BODIES = 48 };
@@ -227,7 +223,7 @@ extern "C" void water_bodies(void) {
     drawn = 0;
     if (!g || !g->level.tileHeader || !g->subject || (g->level.Flags() & (LEVEL_MENU | LEVEL_RESULTS))) return;
     if (g->level.Level() == 3 && g->level.Stage() == 2) {
-        if (!InList(g, &lake)) g->AddDrawing(&lake);
+        if (!IsDrawn(g, &lake)) g->AddDrawing(&lake);
         lake.drawY = 176 - g->camY / 4;                         /* as its layer */
         lake.visible = 1;
     }
