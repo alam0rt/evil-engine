@@ -1,6 +1,7 @@
 /* events.cc  --  works out what a mod is told, see events.h. */
 #include "player.hh"
 #include "enemy.hh"
+#include "map_air.h"
 #include "events.h"
 #include "play.h"
 
@@ -28,6 +29,8 @@ static void LookWhere() {
     s_at.x = p->WorldX();
     s_at.y = p->WorldY();
 }
+
+extern "C" { int (*evil_air_of)(int level, int stage, EvilAirMap *out); }
 
 extern "C" void evil_happened(int what, int kind, int count) {
     if (Quiet() || !s_playing) return;

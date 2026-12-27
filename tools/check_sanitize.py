@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Play the other checks with a build that has gcc's sanitizers (make check-sanitize), and fail for any report.
 
-    tools/check_sanitize.py build-sanitize/skullmonkeys --out DIR [--jobs N] [--only replays,files,stages,random] [--first N] [--runs N]
+    tools/check_sanitize.py build-sanitize/skullmonkeys --out DIR [--jobs N] [--only replays,files,stages,maps,random] [--first N] [--runs N]
 
 SKULLMONKEYS_BLB names the game's data. For each run of the program DIR has run.N, the settings to start it with
 again, and output.N, with the reports in it. To try one again, start DIR/skullmonkeys, which has the limits that such
@@ -88,7 +88,7 @@ def main():
     ap.add_argument('port')
     ap.add_argument('--out', required=True)
     ap.add_argument('--jobs', type=int, default=min(6, os.cpu_count() or 1))
-    ap.add_argument('--only', default='replays,files,stages')
+    ap.add_argument('--only', default='replays,files,stages,maps')
     ap.add_argument('--first', type=int, default=0, help='for random, which is only played if it is named: see play_random.py')
     ap.add_argument('--runs', type=int, default=98)
     args = ap.parse_args()
@@ -100,6 +100,7 @@ def main():
     program = launcher(os.path.abspath(args.port), out)
     checks = {'replays': ['check_replays.py', program, '--kinds', 'plain,mods,wide', '--patience', '10', '--jobs', str(args.jobs)],
               'files': ['check_files.py', program], 'stages': ['check_stages.py', program, os.environ['SKULLMONKEYS_BLB']],
+              'maps': ['check_maps.py', program, '--levels', 'SCIE SNOW', '--broken', '60', '--jobs', str(args.jobs)],
               'random': ['play_random.py', program, '--first', str(args.first), '--runs', str(args.runs), '--patience', '5',
                          '--jobs', str(args.jobs), '--out', f'{out}/random']}
     bad = []

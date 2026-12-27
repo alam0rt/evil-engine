@@ -1,0 +1,396 @@
+/* joiner.c  --  platforms of any width. See joiner.h. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "editor.h"
+#include "joiner.h"
+#include "port_runtime.h"
+#include "stage.h"
+
+typedef unsigned char U8;
+typedef unsigned short U16;
+typedef unsigned U32;
+typedef long long S64;
+
+enum { H = JOIN_ROWS * 16, BAND = 5, FAR = 160, MOST = 1600, INSIDE = 420, LAYERS = 4, NEVER = 30000, WHOLE = 0x10000 };
+
+typedef struct Strip {
+    U8 px[H][16][4];
+    U16 cell[LAYERS][JOIN_ROWS];
+    U8 kind[JOIN_ROWS];
+    U8 inside, left, right;                 /* one can stand on it, so high at its two sides */
+    U8 first, last;                         /* of its run: nothing before, nothing after */
+    int bad;                                /* cut off above or below */
+    int number;                             /* among those inside */
+} Strip;
+
+struct Joiner {
+    Strip *strips;
+    int count, layers, layer[LAYERS];
+    int inside[INSIDE], insideCount;
+    short *cost;                            /* insideCount squared */
+};
+
+/* ---- what is on the disc ---------------------------------------------------- */
+
+static U32 get32(const U8 *p) { return p[0] | p[1] << 8 | p[2] << 16 | (U32)p[3] << 24; }
+
+/* A tile over what is there already. */
+static void put_tile(const Stage *s, const StageLayer *l, int cell, U8 (*to)[16][4]) {
+    const U8 *pixels = stage_asset(s->tileFile, 300, NULL), *which = stage_asset(s->tileFile, 301, NULL), *list = stage_asset(s->tileFile, 400, NULL);
+    const U8 *tint = l->colours[cell >> 12], *palette;
+    int t = (cell & 0xFFF) - 1, big = s->header.bigTiles, x, y, k;
+    if (t < 0 || t >= big + s->header.smallTiles || !pixels || !which || !list) return;
+    palette = list + get32(list + 12 + which[t] * 12);
+    for (y = 0; y < 16; y++) for (x = 0; x < 16; x++) {
+        int c = t < big ? pixels[t * 256 + y * 16 + x] : pixels[big * 256 + (t - big) * 128 + y * 8 + x / 2] >> (x & 1) * 4 & 15;
+        c = palette[c * 2] | palette[c * 2 + 1] << 8;
+        if (!c) continue;
+        for (k = 0; k < 3; k++) {
+            int v = (c >> k * 5 & 31) * 8 * tint[k] / 64;
+            to[y][x][k] = (U8)(v > 255 ? 255 : v);
+        }
+        to[y][x][3] = 255;
+    }
+}
+static int floor_at(const Stage *s, int x, int y) {
+    int kind = stage_kind_at(s, x, y);
+    return (kind == 0x65 || (kind && kind < 0x3C)) && !stage_kind_at(s, x, y - 1) && !stage_kind_at(s, x, y - 2) ? kind : 0;
+}
+static int height(int kind, int x) { return kind == 0x65 ? 16 : port_editor_slope(kind, x); }
+static int cell_of(const Stage *s, int layer, int x, int y) {
+    const StageLayer *l = &s->layers[layer];
+    x -= l->l;
+    y -= l->t;
+    return x < 0 || y < 0 || x >= l->r || y >= l->b ? 0 : s->cells[layer][y * l->r + x];
+}
+static int walls(const Stage *s, int i) {
+    const StageLayer *l = &s->layers[i];
+    return l->scrollX == WHOLE && l->scrollY == WHOLE && !l->repeatX && !l->stretchX && !l->repeatY && l->kind != 3 && !l->skip && l->z >= 800 && l->z < 1300;
+}
+
+/* What does not hang together with the floor is not part of it. */
+static void only_joined(Strip *run, int n, int from, int to) {
+    static U8 on[JOIN_WIDE * 2][JOIN_ROWS];
+    static short todo[JOIN_WIDE * 2 * JOIN_ROWS][2];
+    int x, y, i, k, left = 0, any;
+    memset(on, 0, sizeof(on));
+    for (x = from; x < to; x++) { on[x][JOIN_UP] = 1; todo[left][0] = (short)x; todo[left++][1] = JOIN_UP; }
+    while (left) {
+        static const signed char k_way[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        x = todo[--left][0];
+        y = todo[left][1];
+        for (k = 0; k < 4; k++) {
+            int nx = x + k_way[k][0], ny = y + k_way[k][1];
+            if (nx < 0 || nx >= n || ny < 0 || ny >= JOIN_ROWS || on[nx][ny]) continue;
+            for (any = i = 0; i < 16 && !any; i++) {
+                int ax = k == 0 ? 15 : k == 1 ? 0 : i, ay = k == 2 ? 15 : k == 3 ? 0 : i, bx = k == 0 ? 0 : k == 1 ? 15 : i, by = k == 2 ? 0 : k == 3 ? 15 : i;
+                any = run[x].px[y * 16 + ay][ax][3] && run[nx].px[ny * 16 + by][bx][3];
+            }
+            if (any) { on[nx][ny] = 1; todo[left][0] = (short)nx; todo[left++][1] = (short)ny; }
+        }
+    }
+    for (x = 0; x < n; x++) for (y = 0; y < JOIN_ROWS; y++) if (!on[x][y]) {
+        memset(run[x].px[y * 16], 0, 16 * 16 * 4);
+        for (i = 0; i < LAYERS; i++) run[x].cell[i][y] = 0;
+        run[x].kind[y] = 0;
+    }
+}
+static int can_stand(const Strip *s) {
+    int x, y, n = 0;
+    for (x = 0; x < 16; x += 3) {
+        for (y = 0; y < 18 && !s->px[JOIN_UP * 16 - 3 + y][x][3]; y++) { }
+        if (y == 18) return 0;
+        for (y = 2; y < 16; y += 2) n += s->px[JOIN_UP * 16 + y][x][3] != 0;
+    }
+    return n >= 12;
+}
+
+/* ---- joins ------------------------------------------------------------------- */
+
+static int apart(const U8 *a, const U8 *b) {
+    int v;
+    if (a[3] != b[3]) return FAR;
+    if (!a[3]) return 0;
+    v = abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]);
+    return v < FAR ? v : FAR;
+}
+/* b beside a, instead of what was there: of all that one sees, and of the worst 12 lines. */
+static int join_cost(const Strip *a, const Strip *b) {
+    int x, y, way;
+    S64 cost[2];
+    if (abs(a->right - b->left) > 2) return NEVER;
+    for (way = 0; way < 2; way++) {
+        const Strip *p = way ? a : a + 1, *q = way ? b - 1 : b;
+        int sum = 0, seen = 0, worst = 0, last[12] = { 0 }, some = 0;
+        for (y = 0; y < H; y++) {
+            int line = 0;
+            for (x = 0; x < BAND; x++) {
+                const U8 *n = p->px[y][way ? 15 - x : x], *m = q->px[y][way ? 15 - x : x];
+                if (!(n[3] | m[3])) continue;
+                line += (BAND - x) * apart(n, m);
+                seen += BAND - x;
+            }
+            sum += line;
+            some += line - last[y % 12];
+            last[y % 12] = line;
+            if (some > worst) worst = some;
+        }
+        cost[way] = seen ? sum / seen + worst / (12 * 15) : 2 * FAR;
+        if (!cost[way]) return 0;           /* they stood so somewhere */
+    }
+    return (int)(2 * cost[0] * cost[1] / (cost[0] + cost[1]));
+}
+/* So many lines are cut through if nothing stands beside it. */
+static int cut(const Strip *s, int right) {
+    const Strip *n = right ? s + 1 : s - 1;
+    int y, sum = 0;
+    for (y = 0; y < H; y++) sum += s->px[y][right ? 15 : 0][3] && n->px[y][right ? 0 : 15][3];
+    return sum;
+}
+static S64 weight(S64 v) { return v * v * 2 + v * 20; }
+
+/* The cheapest end: so many strips beyond the floor. */
+static int end_of(const Strip *s, int right, S64 *cost) {
+    int way = right ? 1 : -1, k, best = 0;
+    *cost = weight(cut(s, right) * 4);
+    for (k = 1; k <= JOIN_BESIDE; k++) {
+        const Strip *n = s + way * k;
+        S64 c;
+        if (n->inside || (right ? n[-1].last : n[1].first)) break;
+        c = weight(cut(n, right) * 4) + k * 40 + n->bad;
+        if (c < *cost) { *cost = c; best = k; }
+    }
+    return best;
+}
+
+Joiner *joiner_new(const Stage *s) {
+    Joiner *j = calloc(1, sizeof(*j));
+    int x, y, i, k, r, order[LAYERS];
+    for (i = 0; i < s->layerCount; i++) if (walls(s, i) && j->layers < LAYERS) {
+        for (k = j->layers++; k > 0 && s->layers[order[k - 1]].z > s->layers[i].z; k--) order[k] = order[k - 1];
+        order[k] = i;
+    }
+    memcpy(j->layer, order, sizeof(order));
+    j->strips = calloc(MOST, sizeof(Strip));
+    for (y = 2; y < s->header.height; y++) for (x = 0; x < s->header.width; x++) {
+        int from = x, n, use[LAYERS], good = 0;
+        Strip *run;
+        if (!floor_at(s, x, y)) continue;
+        while (x + 1 < s->header.width && x + 1 - from < JOIN_WIDE / 2 && floor_at(s, x + 1, y) &&
+               abs(height(floor_at(s, x, y), 15) - height(floor_at(s, x + 1, y), 0)) <= 3) x++;
+        n = x + 1 - from;
+        if (n < 3) continue;
+        if (j->count + n + 2 * JOIN_BESIDE + 2 > MOST) break;
+        run = j->strips + j->count;
+        for (k = 0; k < j->layers; k++) {   /* what only stands behind or before it is no part of it */
+            int there = 0;
+            for (i = 0; i < n; i++) there += (cell_of(s, j->layer[k], from + i, y) & 0xFFF) != 0;
+            use[k] = there * 3 >= n;
+        }
+        n += 2 * JOIN_BESIDE + 2;
+        memset(run, 0, sizeof(*run) * (size_t)n);
+        for (i = 0; i < n; i++) for (r = 0; r < JOIN_ROWS; r++) {
+            int cx = from - JOIN_BESIDE - 1 + i, cy = y - JOIN_UP + r, kind = stage_kind_at(s, cx, cy);
+            run[i].kind[r] = (U8)(kind == 0x5B ? 0 : kind);
+            for (k = 0; k < j->layers; k++) if (use[k]) {
+                int cell = cell_of(s, j->layer[k], cx, cy);
+                if (!(cell & 0xFFF)) continue;
+                run[i].cell[k][r] = (U16)cell;
+                put_tile(s, &s->layers[j->layer[k]], cell, run[i].px + r * 16);
+            }
+        }
+        only_joined(run, n, JOIN_BESIDE + 1, n - JOIN_BESIDE - 1);
+        for (i = 0; i < n; i++) {
+            int c = i - JOIN_BESIDE - 1, kind = c >= 0 && c < n - 2 * JOIN_BESIDE - 2 ? floor_at(s, from + c, y) : 0;
+            for (k = 0; k < 16; k++) run[i].bad += (run[i].px[0][k][3] != 0) * 400 + (run[i].px[H - 1][k][3] != 0) * 60;
+            run[i].inside = kind && can_stand(&run[i]);
+            if (run[i].inside) { run[i].left = (U8)height(kind, 0); run[i].right = (U8)height(kind, 15); }
+            good += run[i].inside;
+        }
+        for (i = 0; i < j->count; i += 1) if (j->strips[i].first && !memcmp(j->strips[i].cell, run->cell, sizeof(run->cell)) && i + n <= j->count) {
+            for (k = 0; k < n && !memcmp(j->strips[i + k].cell, run[k].cell, sizeof(run->cell)); k++) { }
+            if (k == n) break;              /* the same piece again */
+        }
+        if (i < j->count || good < 2) continue;
+        run[0].first = run[n - 1].last = 1;
+        j->count += n;
+    }
+    for (i = 0; i < j->count && j->insideCount < INSIDE; i++) if (j->strips[i].inside) {
+        j->strips[i].number = j->insideCount;
+        j->inside[j->insideCount++] = i;
+    }
+    for (; i < j->count; i++) j->strips[i].inside = 0;
+    if (!j->insideCount) { joiner_free(j); return NULL; }
+    j->cost = malloc(sizeof(short) * (size_t)(j->insideCount * j->insideCount));
+    for (i = 0; i < j->insideCount; i++) for (k = 0; k < j->insideCount; k++) {
+        int c = j->inside[k] == j->inside[i] + 1 ? 0 : join_cost(&j->strips[j->inside[i]], &j->strips[j->inside[k]]);
+        j->cost[i * j->insideCount + k] = (short)(c > JOIN_SEEN ? NEVER : c);
+    }
+    return j;
+}
+void joiner_free(Joiner *j) {
+    if (!j) return;
+    free(j->strips);
+    free(j->cost);
+    free(j);
+}
+
+/* ---- the best row of them ---------------------------------------------------- */
+
+static U32 s_seed;
+static int roll(int n) { s_seed = s_seed * 1103515245u + 12345u; return (int)((s_seed >> 16 & 0x7FFF) * (U32)n >> 15); }
+
+int joiner_make(Joiner *j, int width, int look, Platform *out) {
+    int n = j->insideCount, reach, x, i, k, w, bestW = 0, bestI = -1, *back, *lend, *rend;
+    S64 *now, *next, *lcost, *rcost, *all, bestCost = 0;
+    const S64 NONE = (S64)1 << 50;
+    if (width < 2) width = 2;
+    if (width > JOIN_WIDE - 30) width = JOIN_WIDE - 30;
+    reach = width + 24;                     /* it may have to be longer */
+    back = malloc(sizeof(int) * (size_t)(n * reach));
+    all = malloc(sizeof(S64) * (size_t)(n * reach));
+    lend = malloc(sizeof(int) * (size_t)n * 2);
+    rend = lend + n;
+    lcost = malloc(sizeof(S64) * (size_t)n * 2);
+    rcost = lcost + n;
+    s_seed = (U32)look * 7919u + 1;
+    for (i = 0; i < n; i++) {
+        lend[i] = end_of(&j->strips[j->inside[i]], 0, &lcost[i]);
+        rend[i] = end_of(&j->strips[j->inside[i]], 1, &rcost[i]);
+        all[i] = lcost[i] + j->strips[j->inside[i]].bad + roll(1500);
+    }
+    for (x = 1; x < reach; x++) {
+        now = all + (x - 1) * n;
+        next = all + x * n;
+        for (k = 0; k < n; k++) next[k] = NONE;
+        for (i = 0; i < n; i++) for (k = 0; k < n; k++) {
+            int c = j->cost[i * n + k];
+            S64 sum;
+            if (c == NEVER) continue;
+            sum = now[i] + (j->inside[k] == j->inside[i] + 1 ? 0 : weight(c) + 200) + (i == k ? 500 : 0);
+            if (sum < next[k]) { next[k] = sum; back[x * n + k] = i; }
+        }
+        for (k = 0; k < n; k++) if (next[k] < NONE) next[k] += j->strips[j->inside[k]].bad + roll(1500);
+    }
+    for (w = 1; w <= reach; w++) for (i = 0; i < n; i++) {
+        S64 sum = all[(w - 1) * n + i];
+        if (sum >= NONE) continue;
+        sum += rcost[i] + (S64)abs(w - width) * 6000;
+        if (bestI < 0 || sum < bestCost) { bestCost = sum; bestI = i; bestW = w; }
+    }
+    memset(out, 0, sizeof(*out));
+    out->width = bestW;
+    out->before = 0;
+    for (x = bestW - 1, i = bestI; ; i = back[x * n + i], x--) {
+        out->strip[JOIN_BESIDE + x] = j->inside[i];
+        if (!x) break;
+    }
+    out->before = lend[i];
+    out->count = lend[i] + bestW + rend[bestI];
+    for (k = 0; k < lend[i]; k++) out->strip[k] = j->inside[i] - lend[i] + k;
+    memmove(out->strip + lend[i], out->strip + JOIN_BESIDE, sizeof(int) * (size_t)bestW);
+    for (k = 0; k < rend[bestI]; k++) out->strip[lend[i] + bestW + k] = j->inside[bestI] + 1 + k;
+    out->cut = cut(&j->strips[out->strip[0]], 0) > 2 || cut(&j->strips[out->strip[out->count - 1]], 1) > 2;
+    for (k = lend[i] + 1; k < lend[i] + bestW; k++) {
+        int a = out->strip[k - 1], b = out->strip[k], c = j->cost[j->strips[a].number * n + j->strips[b].number];
+        if (b != a + 1) out->joins++;
+        if (b != a + 1 && c > out->worst) out->worst = c;
+    }
+    free(back); free(all); free(lend); free(lcost);
+    return bestW;
+}
+
+/* A map leaves out some layers of its base. */
+static int layer_in(const Stage *s, int layer) {
+    int i;
+    if (!s->map.on) return layer;
+    for (i = 0; i < s->layerCount; i++) if (s->map.layerOf[i] == layer) return i;
+    return -1;
+}
+static U16 *cell_in(Stage *s, int layer, int x, int y) {
+    int n = layer_in(s, layer);
+    const StageLayer *l = n < 0 ? NULL : &s->layers[n];
+    if (!l || x < l->l || y < l->t || x >= l->l + l->r || y >= l->t + l->b) return NULL;
+    return &s->cells[n][(y - l->t) * l->r + x - l->l];
+}
+static int in_stage(const Stage *s, int x, int y) { return x >= 0 && y >= 0 && x < s->header.width && y < s->header.height; }
+
+void joiner_take(const Joiner *j, const Platform *p, Stage *from, int x, int y, U8 *gone) {
+    int i, k, r;
+    for (i = 0; i < p->count; i++) for (r = 0; r < JOIN_ROWS; r++) {
+        const Strip *s = &j->strips[p->strip[i]];
+        int cx = x - p->before + i, cy = y - JOIN_UP + r;
+        if (!in_stage(from, cx, cy)) continue;
+        for (k = 0; k < j->layers; k++) {
+            U16 *cell = s->cell[k][r] ? cell_in(from, j->layer[k], cx, cy) : NULL;
+            if (cell && *cell == s->cell[k][r]) { *cell = 0; gone[cy * from->header.width + cx] = 1; }
+        }
+        if (s->kind[r] && stage_kind_at(from, cx, cy) == s->kind[r]) { stage_set_kind(from, cx, cy, 0); gone[cy * from->header.width + cx] = 1; }
+    }
+}
+static void put(const Joiner *j, const Platform *p, Stage *to, int x, int y, const U8 *only) {
+    int i, k, r;
+    for (i = 0; i < p->count; i++) {
+        const Strip *s = &j->strips[p->strip[i]];
+        int cx = x - p->before + i;
+        for (r = 0; r < JOIN_ROWS; r++) {
+            int cy = y - JOIN_UP + r, deep = r > JOIN_UP + 1;
+            int kind;
+            if (!in_stage(to, cx, cy)) continue;
+            kind = stage_kind_at(to, cx, cy);
+            /* What hangs down goes behind what is there already. */
+            if (deep && kind && !(only && kind == s->kind[r])) break;
+            if (only && !only[cy * to->header.width + cx]) continue;
+            for (k = 0; k < j->layers; k++) {
+                U16 *cell = s->cell[k][r] ? cell_in(to, j->layer[k], cx, cy) : NULL;
+                if (cell && (!deep || !*cell)) *cell = s->cell[k][r];
+            }
+            if (s->kind[r]) stage_set_kind(to, cx, cy, s->kind[r]);
+        }
+    }
+}
+void joiner_put(const Joiner *j, const Platform *p, Stage *to, int x, int y) { put(j, p, to, x, y, NULL); }
+void joiner_put_back(const Joiner *j, const Platform *p, Stage *to, int x, int y, const U8 *gone) { put(j, p, to, x, y, gone); }
+
+void joiner_each(const Joiner *j, const Platform *p, void (*got)(void *, int, int, int, int), void *with) {
+    int i, k, r;
+    for (k = 0; k < j->layers; k++) for (i = 0; i < p->count; i++) for (r = 0; r < JOIN_ROWS; r++) {
+        int cell = j->strips[p->strip[i]].cell[k][r];
+        if (cell) got(with, j->layer[k], i - p->before, r - JOIN_UP, cell);
+    }
+}
+
+void joiner_test(const char *folder) {
+    static const struct { int width, row, column; } k_try[7] = { { 5, 0, 10 }, { 9, 0, 34 }, { 14, 0, 62 }, { 24, 1, 10 }, { 8, 1, 56 }, { 40, 2, 10 }, { 3, 2, 72 } };
+    enum { W = 96 * 16 };
+    StageLevel levels[32];
+    U8 *px = malloc((size_t)(W * H * 3 * 3));
+    char name[1200];
+    int i, k, n, count = stage_levels(levels, 32), x, y, line;
+    for (i = 0; i < count; i++) for (k = 1; k <= levels[i].stages; k++) {
+        Stage *s = stage_open(i, k);
+        Joiner *j = s ? joiner_new(s) : NULL;
+        FILE *f;
+        for (x = 0; x < W * H * 3; x++) { px[x * 3] = 70; px[x * 3 + 1] = 90; px[x * 3 + 2] = 120; }
+        if (!j) port_log("joiner: %s %d has no floor", levels[i].id, k);
+        for (n = 0; j && n < 7; n++) {
+            Platform p;
+            joiner_make(j, k_try[n].width, n, &p);
+            port_log("joiner: %s %d width %d: %d, %d joins, worst %d%s", levels[i].id, k, k_try[n].width, p.width, p.joins, p.worst, p.cut ? ", cut" : "");
+            for (x = 0; x < p.count * 16; x++) for (y = 0; y < H; y++) {
+                const U8 *c = j->strips[p.strip[x / 16]].px[y][x & 15];
+                int at = (k_try[n].column - p.before) * 16 + x;
+                line = k_try[n].row * H + y;
+                if (c[3] && at >= 0 && at < W) memcpy(px + (line * W + at) * 3, c, 3);
+            }
+        }
+        snprintf(name, sizeof(name), "%s/%s-%d.ppm", folder, levels[i].id, k);
+        f = j ? fopen(name, "wb") : NULL;
+        if (f) { fprintf(f, "P6\n%d %d\n255\n", W, H * 3); fwrite(px, 3, (size_t)(W * H * 3), f); fclose(f); }
+        joiner_free(j);
+        stage_close(s);
+    }
+    free(px);
+}

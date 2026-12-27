@@ -81,9 +81,10 @@ static void noise_make(void) {
 }
 
 /* What a shader of a packet can ask for. */
-enum { FLOW, LIGHT, SCENE, FUMES, SHOWN, FROM, TINT, NOISE, ASKS };
+enum { FLOW, LIGHT, SCENE, FUMES, SHOWN, FROM, TINT, NOISE, SIZE, ASKS };
+typedef char places_for_all[sizeof ((LightProgram *)0)->places == ASKS * sizeof ((LightProgram *)0)->places[0] ? 1 : -1];
 static int program_use(LightProgram *s) {
-    static const char *names[ASKS] = { "uFlow", "uLight", "uScene", "uFumes", "uShown", "uFrom", "uTint", "uNoise" };
+    static const char *names[ASKS] = { "uFlow", "uLight", "uScene", "uFumes", "uShown", "uFrom", "uTint", "uNoise", "uSize" };
     int i;
     if (!s->tried) {
         s->tried = 1;
@@ -104,6 +105,7 @@ static void shine(const GpuPlace *at, const LightPacket *p) {
     program_use(p->shader);
     pglUniform1i(p->shader->places[FLOW], 0);
     pglUniform4f(p->shader->places[LIGHT], p->r, p->g, p->b, p->time - gpu_back() * p->pace);
+    if (p->shader->places[SIZE] >= 0) pglUniform4f(p->shader->places[SIZE], p->grow ? p->grow : 1, p->much ? p->much : 1, 0, 0);
     sheet(at, p);
     pglUseProgram(0);
 }

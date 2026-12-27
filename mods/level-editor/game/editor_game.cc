@@ -3,11 +3,14 @@
  */
 #include "events.h"
 #include "game.hh"
+#include "maps.h"
+#include "play.h"
 #include "stage.h"
 
 extern "C" char *getenv(const char *);
 extern "C" char *strstr(const char *, const char *);
 extern "C" int sprintf(char *, const char *, ...);
+#include "port_saves.h"
 extern "C" void port_log(const char *format, ...);
 
 /* Where the game is now. */
@@ -39,6 +42,14 @@ extern "C" void port_editor_start(int number, int stage) {
         if (stage == 1) return;
     }
     g->StartLevel(stage);
+}
+
+/* As the first level of a custom game, with nothing in his pockets. */
+extern "C" void port_map_start() {
+    evil_play_next(EVIL_PLAY_CUSTOM, 0);
+    g_pPlayerState->Reset();
+    port_saves_start(-1);
+    port_editor_start(MAP_LEVEL, 1);
 }
 
 extern "C" int port_editor_slope(int kind, int x) { return kind > 0 && kind < 0x3C ? g_pGameState->SlopeHeight(kind, x) : 0; }

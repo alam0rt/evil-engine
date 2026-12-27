@@ -27,6 +27,7 @@ typedef struct GrainAir {               /* what the air does at a place         
     int  (*turned)(float *x, float *y, float *dx, float *dy);   /* somebody was in its way; or 0 */
     int  l, t, r, b;                    /* there are grains in here                 */
     float windX, windY;
+    int large;                          /* so many percent of them are; 0 = as of its kind, less = none */
 } GrainAir;
 
 void grains_reset(void);

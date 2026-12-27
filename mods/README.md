@@ -18,7 +18,7 @@ keys and a say in each frame (`evil-engine/include/evil.h`).
 | `evil-engine` | what the others need; goes straight to the menu (`skip_intro`); saved games only, without passwords (`passwords`) | |
 | `wide-view` | wide windows show more of the level; zooming out | F10, F6 |
 | `smooth-motion` | pictures between two steps of the game; far layers glide by less than a pixel | F7 |
-| `level-editor` | changes a level while playing | F8 |
+| [`level-editor`](level-editor/README.md) | changes a level while playing; makes whole maps, by hand or by chance, and shares them as `.smm` files | F8 |
 | [`own-files`](own-files/README.md) | your own pictures, sounds and tiles from a folder, and mods that are only files | |
 | `modern-feel` | Klaymen moves like in a modern platformer | F9 |
 | `better-enemies` | fixes in how the enemies behave | |

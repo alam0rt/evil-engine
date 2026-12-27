@@ -4,6 +4,7 @@
 #include "hud.hh"
 #include "hud_groups.hh"
 #include "asset_names.hh"
+#include "map_air.h"
 #include "vapour.h"
 
 /* Only remember the last placement. Never follow a saved entity pointer. */
@@ -30,8 +31,31 @@ static Puff events[MAX_EVENTS];         /* in the level, until the next step    
 static int eventCount;
 
 /* The memory of the last stage's layers and sprites is used again for others. */
+static EvilAirMap map;
+static int isMap;
+static VapourPlace own;                 /* of a map that says itself what is in its air */
+static void OwnPlace(const EvilAir *a, int level, int stage) {
+    VapourPlace p = { (u8)level, (u8)stage, (u8)a->r, (u8)a->g, (u8)a->b, 1040, 0, 0, 0, 1, 0, 0,
+                      { a->wind, (s16)-a->up, 0, 0, a->sway, a->swirl }, 1, a->fog, a->high, 0,
+                      a->fogSize, (s16)(a->fogSpeed ? a->fogSpeed : -1), (s16)(a->stir ? a->stir : -1), (s16)(a->large ? a->large : -1) };
+    static const u8 grains[AIR_GRAINS] = { VAPOUR_NOTHING, VAPOUR_SNOW, VAPOUR_DUST, VAPOUR_EMBERS };
+    p.grains = grains[a->grains];
+    p.grainCount = a->grains ? a->count : 0;
+    if (a->weather == AIR_WEATHER) p.wind.every = VAPOUR_WEATHER;
+    else if (a->weather == AIR_GUSTS || a->sway) {
+        p.wind.every = a->every * 50;
+        p.wind.gust = a->weather == AIR_GUSTS ? a->gust : 0;
+    }
+    own = p;
+    place = &own;
+}
 extern "C" void vapour_stage(int level, int stage) {
-    lake_stage(level, stage);
+    isMap = evil_air_of && evil_air_of(level, stage, &map);
+    if (isMap && map.air->own) {
+        level = map.level;
+        stage = map.part;
+    }
+    lake_stage(level, stage, isMap ? &map : 0);
     lampsLevel = level;
     hiddenCount = 0;
     enabled = 0;
@@ -39,6 +63,10 @@ extern "C" void vapour_stage(int level, int stage) {
     ground = 0;
     eventCount = 0;
     place = 0;
+    if (isMap && !map.air->own) {
+        OwnPlace(map.air, level, stage);
+        return;
+    }
     for (int i = 0; i < vapour_placeCount; i++)
         if ((!vapour_places[i].level || vapour_places[i].level == level) && (!vapour_places[i].stage || vapour_places[i].stage == stage)) place = &vapour_places[i];
     if (!place || place->fires || place->fog) {
@@ -54,6 +82,7 @@ extern "C" void vapour_layer(int number, void *grid, int among) {
         ground = d;
         groundLayer = number;
     }
+    if (isMap && number < map.layers) number = map.from[number];
     if (place && number < 32 && (place->hide >> number & 1) && hiddenCount < MAX_HIDDEN) hidden[hiddenCount++] = grid;
 }
 
@@ -118,7 +147,7 @@ extern "C" void vapour_begin(void *world) {
     if (enabled) {
         fog.burning = place->fires && vapour_fire_wanted();
         fog.foggy = place->fog && vapour_fog_wanted(place->level);
-        enabled = fog.burning || fog.foggy || (place->flakes ? vapour_also_wanted() : !place->fires && !place->fog && vapour_wanted());
+        enabled = fog.burning || fog.foggy || (place == &own ? place->grains && vapour_also_wanted() : place->flakes ? vapour_also_wanted() : !place->fires && !place->fog && vapour_wanted());
         if (!g->paused) fog.liftCount = place->among ? lake_lifts(fog.lifts) : 0;
         enabled |= fog.liftCount > 0;
     }

@@ -8,6 +8,7 @@
  * ========================================================================== */
 #ifndef PORT_STAGE_H
 #define PORT_STAGE_H
+#include "map_air.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -33,6 +34,7 @@ typedef struct StageObject {                /* asset 501 */
 
 typedef struct StageZone { short l, t, r, b; unsigned kind; int arg; } StageZone;     /* asset 502 */
 
+enum { STAGE_PLATFORMS = 600, STAGE_PATHS = 128, PATH_NODES = 24 };
 enum { STAGE_LAYERS = 32, STAGE_OBJECTS = 2000, STAGE_ZONES = 500 };
 
 /* A sprite that a thing of this map needs and its level does not have. */
@@ -57,6 +59,18 @@ typedef struct Stage {
     short zoneFrom[STAGE_ZONES];
     int needCount;
     StageNeed needs[STAGE_NEEDS];
+    struct StageMap {                       /* one of maps.h */
+        int  on;
+        char key[17], title[41], author[41], base[5];
+        int  part;
+        signed char layerOf[STAGE_LAYERS];  /* which layer of its base each is */
+        unsigned char ground[STAGE_LAYERS]; /* 1 = it began empty */
+        EvilAir air;                        /* fog, wind, clouds: map_air.h */
+        int  platformCount;                 /* made with joiner.h, so that they can be moved: platforms.c */
+        struct MapPlatform { short x, y, width, got; int look; } platforms[STAGE_PLATFORMS];
+        int  pathCount;                     /* what flies or moves goes along them: paths.c */
+        struct MapPath { short shape, w, h, speed, nodes, node[PATH_NODES][2]; } paths[STAGE_PATHS];
+    } map;
 } Stage;
 
 typedef struct StageLevel { char id[5], name[21]; int number, stages; } StageLevel;
@@ -64,6 +78,7 @@ int  stage_levels(StageLevel *to, int most);
 
 Stage *stage_open(int level, int stage);    /* as on the disc; NULL if it cannot be read */
 Stage *stage_copy(const Stage *s);          /* shares the files, so close the original last */
+Stage *stage_whole(const Stage *s);         /* with files of its own */
 void   stage_free_copy(Stage *s);
 void   stage_close(Stage *s);
 int    stage_kind_at(const Stage *s, int x, int y);
@@ -77,8 +92,11 @@ int    stage_load(Stage *s, const char *path);          /* applies a file; the n
 int    stage_save(const Stage *s, const Stage *disc, const char *path);
 
 /* What the game gets instead of its own. It stays until the next one is made. */
-typedef struct StageView { void *header, *tilemaps, *layers, *kinds, *objects, *zones; } StageView;
+typedef struct StageView { void *header, *tilemaps, *layers, *kinds, *objects, *zones, *paths; } StageView;      /* paths: 0 = those of its level */
 void   stage_view(const Stage *s, StageView *view);
+void   stage_view_make(const Stage *s, StageView *view);    /* one that stays until stage_view_free */
+void   stage_view_free(StageView *view);
+unsigned stage_file_sum(const char *path);
 /* For a stage that the game loads: 1 = use the view. */
 int    stage_for_game(const char *id, int stage, StageView *view);
 int  stage_is_changed(void);                /* the one that the game loaded last */

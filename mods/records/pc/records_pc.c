@@ -413,6 +413,7 @@ void records_time(char *out, unsigned size, unsigned steps) {
 }
 static void name_text(char *out, unsigned size, int level, int stage) {
     int i;
+    if (level == g_titleMapLevel) { snprintf(out, size, "%s", g_titleMapName); return; }
     snprintf(out, size, "LEVEL %d, PART %d", level, stage);
     for (i = 0; i < g_titleLevelCount; i++) {
         const TitleLevel *l = &g_titleLevels[i];
