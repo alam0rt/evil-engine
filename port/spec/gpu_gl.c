@@ -1525,6 +1525,7 @@ void DrawOTag(u_int *ot) {
     memset(s_point_x, 0, sizeof(s_point_x));
     memset(s_point_y, 0, sizeof(s_point_y));
     if (!s_between && g_portHooks.packets_ready) g_portHooks.packets_ready();
+    if (!s_window) return;                  /* nobody sees it, and there is no size to divide by */
     p = *ot;
     while (p != OT_TERM && guard++ < 2000000) {
         p = render_prim(port_pointer(p));
