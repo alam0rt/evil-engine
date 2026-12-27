@@ -57,9 +57,10 @@ extern int g_titleTouring;                  /* a scene is being shown           
 extern int g_titlePaused;                   /* a level is paused, with this menu   */
 void port_title_sound(int which);           /* 0 = move, 1 = choose, 2 = no        */
 /* The settings (title_menu.c), and what makes the game use one of them. */
-enum { TITLE_MUSIC, TITLE_EFFECTS, TITLE_STEREO, TITLE_LAYOUT, TITLE_SONG, TITLE_SETTINGS };
+enum { TITLE_MUSIC, TITLE_EFFECTS, TITLE_STEREO, TITLE_LAYOUT, TITLE_SONG, TITLE_MENU, TITLE_SETTINGS };
 extern int g_titleSettings[TITLE_SETTINGS];
 void port_title_apply(int what);
+int port_title_is_menu(unsigned sound, int force);  /* TITLE_MENU says how loud that one is, not TITLE_EFFECTS */
 /* TITLE_SONG: the title song, the shown level's own, or one of the game's others. */
 enum { SONG_TITLE, SONG_SCENERY, SONG_FIRST };
 int  port_title_songs(void);                /* how many choices there are          */

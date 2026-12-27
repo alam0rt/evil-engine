@@ -181,7 +181,7 @@ static void size_text(char *out, unsigned size) {
 static void describe_size(char *out, unsigned size) {
     snprintf(out, size, s_size ? "1 TO %d IN THIS WINDOW" : "AUTO FOLLOWS THE DISPLAY, NOW %d", s_size ? s_sizeMost : s_sizeNow);
 }
-int g_titleSettings[TITLE_SETTINGS] = { 4, 4, 1, 0, 0 };
+int g_titleSettings[TITLE_SETTINGS] = { 4, 4, 1, 0, 0, 4 };
 
 static void set_music(void) { port_title_apply(TITLE_MUSIC); }
 static void set_effects(void) { port_title_apply(TITLE_EFFECTS); }
@@ -230,8 +230,10 @@ static const PortSetting k_own[] = {
       SETTING_SOUND, "MUSIC", "", .changed = set_music },
     { "menu_song", &g_titleSettings[TITLE_SONG], 0, 99, "music of the title menu: 0 = the title song, 1 = the shown level's own, from 2 the game's other songs",
       SETTING_SOUND, "MENU MUSIC", "", .move = move_song, .changed = set_song, .text = song_text, .describe = describe_song },
-    { "effects", &g_titleSettings[TITLE_EFFECTS], 0, 4, "how loud everything else is",
-      SETTING_SOUND, "EFFECTS", "", .changed = set_effects },
+    { "effects", &g_titleSettings[TITLE_EFFECTS], 0, 4, "how loud everything in the levels is",
+      SETTING_SOUND, "GAME SOUNDS", "KLAYMEN, MONKEYS AND ALL ELSE IN THE LEVELS", .changed = set_effects },
+    { "menu_sounds", &g_titleSettings[TITLE_MENU], 0, 4, "how loud the sounds of the menus, the pause and the results are",
+      SETTING_SOUND, "MENU SOUNDS", "MENUS, PAUSE AND RESULTS" },
     { "stereo", &g_titleSettings[TITLE_STEREO], 0, 1, "0 = mono",
       SETTING_SOUND, "STEREO", "", .changed = set_stereo },
     { "layout", &g_titleSettings[TITLE_LAYOUT], 0, 4, "which button does what: the original's five layouts",
@@ -342,8 +344,8 @@ static void animate_menu(void) {
             screech->frame = 0;
             /* OptionMonkey::Idle, without consuming the game's random numbers. */
             s_idle = 240 + (port_bios_vblank_count() & 127);
-        } else if (current_frame(screech)->scream && s_art.sample && g_titleSettings[TITLE_EFFECTS]) {
-            port_spu_play_ui(s_art.sample, s_art.bytes, s_art.pitch, s_art.volume * g_titleSettings[TITLE_EFFECTS] / 4);
+        } else if (current_frame(screech)->scream && s_art.sample && g_titleSettings[TITLE_MENU]) {
+            port_spu_play_ui(s_art.sample, s_art.bytes, s_art.pitch, s_art.volume * g_titleSettings[TITLE_MENU] / 4);
         }
     }
 }

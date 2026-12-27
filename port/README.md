@@ -101,6 +101,13 @@ and the original pause page, stay those of the base. Both change at the next sta
   films and music, as it has all of the sound.
 - Japanese discs are kept, but cannot be chosen.
 
+### Sound
+
+- The effects have 11 or 22 thousand samples a second. What is between them is made as in the console's sound chip
+  (`port/spec/spu_curve.h`), or, with the mod `better-sound`, clearer.
+- Volume: everything (`volume`), and with the mods `music`, `effects` (all in the levels) and `menu_sounds`.
+- `PORT_AUDIO_DUMP=path.wav` writes what is heard. Without a sound card: `SDL_AUDIODRIVER=dummy`.
+
 ### Films and music
 
 These are only on the disc, not in GAME.BLB. If the port plays from GAME.BLB,

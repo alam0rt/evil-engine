@@ -26,7 +26,7 @@ and Skullmonkey Gate. `menu = 0` in the settings brings the original title page 
   games. Left and right choose the kind.
 
 The skull in the logo screeches every few seconds. The dancing figure marks the current choice,
-and the small dots mark the other choices. The sound follows the Effects setting.
+and the small dots mark the other choices. The sound follows the Menu sounds setting.
 
 Pausing in a level (Escape, or Start on a controller) opens the same menu over it: Resume, Load
 Game, Custom Game, Options, Main Menu and Quit Game. Within a ReSkullpted or Klassic game there is no
