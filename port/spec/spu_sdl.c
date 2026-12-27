@@ -386,9 +386,9 @@ void SpuSetKey(int on_off, int voice_bits) {
 }
 
 /* SPU_OFF(0) / SPU_ON(1). PlaySoundEffect treats 0 and 3 as "voice is free". */
-long SpuGetKeyStatus(unsigned long voice_bits) {
+int SpuGetKeyStatus(unsigned voice_bits) {
     int v;
-    long st = 0;
+    int st = 0;
     SPU_LOCK();
     for (v = 0; v < SPU_NUM_VOICES; v++) {
         if ((voice_bits & (1u << v)) && s_voice[v].keyed) {
@@ -406,7 +406,7 @@ long SpuGetKeyStatus(unsigned long voice_bits) {
  *
  * attr->mask is ignored: PlaySoundEffect fills volume, pitch and addr on every
  * call, which is the only shape this game uses. */
-long SpuSetVoiceAttr(void *attr) {
+int SpuSetVoiceAttr(void *attr) {
     const unsigned char *a = (const unsigned char *)attr;
     unsigned int   voices;
     short          vol_l, vol_r;
@@ -464,7 +464,7 @@ void SpuSetCommonCDVolume(short l, short r) {
 
 /* SpuSetCommonAttr: only the master volume matters to the mixer. The PSY-Q
  * SpuCommonAttr has mvol at +0x04/+0x06 (left/right); average them. */
-long SpuSetCommonAttr(void *attr) {
+int SpuSetCommonAttr(void *attr) {
     const unsigned char *a = (const unsigned char *)attr;
     if (a) {
         int l = *(const short *)(a + 0x04);
@@ -481,15 +481,15 @@ long SpuSetCommonAttr(void *attr) {
  * UploadAudioToSPU programs a start address then pushes the level's ADPCM
  * blob across. (The transfer entry point is named SpuRead in symbol_addrs, but
  * the direction is main RAM -> SPU RAM, i.e. PSY-Q's SpuWrite.) */
-long SpuSetTransferMode(long mode) { (void)mode; return 0; }
+int SpuSetTransferMode(int mode) { (void)mode; return 0; }
 
-unsigned long SpuSetTransferStartAddr(unsigned long addr) {
+unsigned SpuSetTransferStartAddr(unsigned addr) {
     s_xfer_addr = (unsigned int)addr & (SPU_RAM_SIZE - 1);
     return addr;
 }
 
-unsigned long SpuWrite(const unsigned char *src, unsigned long size) {
-    unsigned long n = size;
+unsigned SpuWrite(const unsigned char *src, unsigned size) {
+    unsigned n = size;
     if (!src) return 0;
     if (s_xfer_addr + n > SPU_RAM_SIZE) {
         n = SPU_RAM_SIZE - s_xfer_addr;
@@ -503,7 +503,7 @@ unsigned long SpuWrite(const unsigned char *src, unsigned long size) {
 }
 
 /* symbol_addrs names the upload entry SpuRead; same transfer, same direction. */
-unsigned long SpuRead(const unsigned char *src, unsigned long size) {
+unsigned SpuRead(const unsigned char *src, unsigned size) {
     return SpuWrite(src, size);
 }
 
@@ -517,7 +517,7 @@ unsigned port_spu_memory_sum(void) {            /* for port_trace.c */
     return sum;
 }
 
-long SpuIsTransferCompleted(long mode) { (void)mode; return 1; }
+int SpuIsTransferCompleted(int mode) { (void)mode; return 1; }
 
 /* The mixer has no reverb unit, so there is nothing to turn off. */
 void SsUtReverbOff(void) { }

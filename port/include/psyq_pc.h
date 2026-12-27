@@ -17,12 +17,12 @@
 #ifndef PSYQ_PC_H
 #define PSYQ_PC_H
 
-/* common.h defines s8..u64, u_char..u_long before including us. Guard anyway. */
+/* common.h defines these before including us. Guard anyway. There is no u_long here:
+ * a long of the console has 4 bytes, and one of the host may have 8. */
 #ifndef COMMON_H
 typedef unsigned char  u_char;
 typedef unsigned short u_short;
 typedef unsigned int   u_int;
-typedef unsigned long  u_long;   /* 32-bit under -m32 */
 #endif
 
 /* -----------------------------------------------------------------------------
@@ -30,9 +30,9 @@ typedef unsigned long  u_long;   /* 32-bit under -m32 */
  * -------------------------------------------------------------------------- */
 typedef struct { short vx, vy; short vz, pad; } SVECTOR;
 typedef struct { unsigned char r, g, b, cd;   } CVECTOR;
-typedef struct { long  vx, vy, vz, pad;       } VECTOR;
-typedef struct { long  vx, vy;                } DVECTOR;
-typedef struct { short m[3][3]; short pad; long t[3]; } MATRIX;
+typedef struct { int   vx, vy, vz, pad;       } VECTOR;
+typedef struct { int   vx, vy;                } DVECTOR;
+typedef struct { short m[3][3]; short pad; int t[3]; } MATRIX;
 
 /* -----------------------------------------------------------------------------
  * LIBGPU: rectangles, environments, ordering-table primitives
@@ -91,7 +91,7 @@ typedef struct { TAG_FIELDS; short x0, y0; u_char u0, v0; u_short clut;
                  } POLY_GT4;
 
 typedef struct { TAG_FIELDS; short x0, y0; short w, h; } TILE;
-typedef struct { u_long tag; u_char r0, g0, b0, code; short x0, y0; } TILE_1;
+typedef struct { TAG_FIELDS; short x0, y0; } TILE_1;
 typedef struct { TAG_FIELDS; short x0, y0; u_char u0, v0; u_short clut;
                  short w, h; } SPRT;
 typedef struct { TAG_FIELDS; short x0, y0; u_char u0, v0; u_short clut; } SPRT_8;
@@ -118,7 +118,7 @@ typedef struct { u_int tag; u_int code[1]; } DR_MODE;
 /* -----------------------------------------------------------------------------
  * LIBSPU: voice / common attributes (subset)
  * -------------------------------------------------------------------------- */
-typedef struct { u_long voice; u_long mask; short volume; short volmode;
+typedef struct { u_int voice; u_int mask; short volume; short volmode;
                  short pitch; short note; } SpuVoiceAttr;
 
 /* =============================================================================
@@ -133,9 +133,8 @@ typedef struct { u_long voice; u_long mask; short volume; short volmode;
  *
  * So we expose only the TYPES above (which the shared game headers need), and
  * let each TU's own extern stand. The SPEC/HAL layer (port/spec) provides
- * the strong DEFINITIONS. Because the port is 32-bit, every HAL return is 4
- * bytes (int / long / pointer are interchangeable in cdecl), so a caller that
- * saw an implicit-int or a slightly-different local decl is still ABI-correct.
+ * the strong DEFINITIONS, with the types that src/cxx declares: numbers of the
+ * console are int, never long. tools/check_types.py compares them in the program.
  * ========================================================================== */
 
 #endif /* PSYQ_PC_H */
