@@ -1,6 +1,5 @@
 //! What the game asks for. Answers are lines of plain text, as in its own files.
 use crate::limit::Limits;
-use crate::run;
 use crate::store::{Kept, Refused, Store, checked_name};
 use axum::{
     Router,
@@ -12,6 +11,7 @@ use axum::{
     routing::{get, post},
 };
 use ed25519_dalek::{Signature, VerifyingKey};
+use evil_run as run;
 use sha2::{Digest, Sha256};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};

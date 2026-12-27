@@ -1,7 +1,6 @@
 //! Shares runs between the players of Evil Engine. README.md says how to run it.
 mod check;
 mod limit;
-mod run;
 mod store;
 #[cfg(test)]
 mod tests;
