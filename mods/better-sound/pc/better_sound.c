@@ -52,6 +52,7 @@ static int s_still = 99, s_inRoom;
 
 static void frame(void) {
     g_spuClear = wanted(1, s_clear);
+    g_spuOnce = wanted(2, s_place);
     s_inRoom = wanted(8, s_rooms) && ++s_still < 4;
 }
 static void event(const EvilEvent *e) {

@@ -55,6 +55,7 @@ int    port_pad_quit_requested(void);    /* window close / ESC               */
 int  port_spu_init(void);
 void port_spu_shutdown(void);
 /* One menu effect outside the level's banks. The ADPCM must stay in memory. */
+extern int g_spuOnce;                       /* 1 = the same loop in several voices is heard once, as loud as the loudest */
 extern int g_spuClear;                      /* 1 = effects keep more high tones than the console plays */
 void port_spu_voice_dull(int voice, int percent);
 void port_spu_voice_side(int voice, int side);
