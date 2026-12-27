@@ -57,6 +57,13 @@ typedef struct Stage {
     short zoneFrom[STAGE_ZONES];
     int needCount;
     StageNeed needs[STAGE_NEEDS];
+    struct StageMap {                       /* one of maps.h */
+        int  on;
+        char key[17], title[41], author[41], base[5];
+        int  part;
+        signed char layerOf[STAGE_LAYERS];  /* which layer of its base each is */
+        unsigned char ground[STAGE_LAYERS]; /* 1 = it began empty */
+    } map;
 } Stage;
 
 typedef struct StageLevel { char id[5], name[21]; int number, stages; } StageLevel;
@@ -79,6 +86,9 @@ int    stage_save(const Stage *s, const Stage *disc, const char *path);
 /* What the game gets instead of its own. It stays until the next one is made. */
 typedef struct StageView { void *header, *tilemaps, *layers, *kinds, *objects, *zones; } StageView;
 void   stage_view(const Stage *s, StageView *view);
+void   stage_view_make(const Stage *s, StageView *view);    /* one that stays until stage_view_free */
+void   stage_view_free(StageView *view);
+unsigned stage_file_sum(const char *path);
 /* For a stage that the game loads: 1 = use the view. */
 int    stage_for_game(const char *id, int stage, StageView *view);
 int  stage_is_changed(void);                /* the one that the game loaded last */

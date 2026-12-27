@@ -11,6 +11,7 @@
 #include "editor.h"
 #include "evil.h"
 #include "host_options.h"
+#include "maps.h"
 #include "own_stage.h"
 #include "port_files.h"
 #include "port_runtime.h"
@@ -307,7 +308,7 @@ int stage_load(Stage *s, const char *path) {
         unsigned long own;
         unsigned sum;
         StageNeed need = { 0 };
-        if (line[0] == '#' || line[0] == '\n' || line[0] == '\r') continue;
+        if (line[0] == '#' || line[0] == '\n' || line[0] == '\r' || !strncmp(line, "map ", 4)) continue;
         if (sscanf(line, "stage %7s %d", id, &a) == 2) {
             ok = strcmp(id, s->id) == 0 && a == s->stage;
         } else if (sscanf(line, "start %d %d", &a, &b) == 2) {
@@ -391,7 +392,7 @@ int stage_load(Stage *s, const char *path) {
 
 int stage_save(const Stage *s, const Stage *disc, const char *path) {
     SafeFile file;
-    int i, x, y, changes = 0;
+    int i, n, x, y, changes = 0;
     U8 kept[STAGE_OBJECTS] = { 0 }, zoneKept[STAGE_ZONES] = { 0 };
     static unsigned sums[TILES];
     static Stage all;
@@ -403,6 +404,10 @@ int stage_save(const Stage *s, const Stage *disc, const char *path) {
     if (!(f = safe_open(&file, path, "w"))) return 0;
     fprintf(f, "# Skullmonkeys: what is different in stage %d of \"%s\". Positions of tiles count tiles, of objects pixels.\n"
                "stage %s %d\n", s->stage, s->name, s->id, s->stage);
+    if (s->map.on) {
+        map_top(f, s);
+        changes++;
+    }
     if (s->header.startX != disc->header.startX || s->header.startY != disc->header.startY) {
         fprintf(f, "start %d %d\n", s->header.startX, s->header.startY);
         changes++;
@@ -435,7 +440,8 @@ int stage_save(const Stage *s, const Stage *disc, const char *path) {
             const U16 *now = s->cells[i] + y * w, *was = disc->cells[i] + y * w;
             if (now[x] == was[x]) continue;
             fprintf(f, "tiles %d %d %d :", i, x, y);
-            for (; x < w && now[x] != was[x]; x++) fprintf(f, " %x", now[x]);
+            for (n = 0; x < w && n < 1000 && now[x] != was[x]; x++, n++) fprintf(f, " %x", now[x]);     /* a line that stage_load can read */
+            x -= n == 1000;
             fputc('\n', f);
             changes++;
         }
@@ -443,9 +449,10 @@ int stage_save(const Stage *s, const Stage *disc, const char *path) {
     for (y = 0; y < s->header.height; y++) for (x = 0; x < s->header.width; x++) {
         if (stage_kind_at(s, x, y) == stage_kind_at(disc, x, y)) continue;
         fprintf(f, "kinds %d %d :", x, y);
-        for (; x < s->header.width && stage_kind_at(s, x, y) != stage_kind_at(disc, x, y); x++) {
+        for (n = 0; x < s->header.width && n < 1000 && stage_kind_at(s, x, y) != stage_kind_at(disc, x, y); x++, n++) {
             fprintf(f, " %x", stage_kind_at(s, x, y));
         }
+        x -= n == 1000;
         fputc('\n', f);
         changes++;
     }
@@ -503,15 +510,23 @@ void stage_set_live(const Stage *s, int startX, int startY) {
     s_start_y = startY;
 }
 
+void stage_view_free(StageView *v) {
+    free(v->header); free(v->tilemaps); free(v->layers); free(v->kinds); free(v->objects); free(v->zones);
+    memset(v, 0, sizeof(*v));
+}
 void stage_view(const Stage *s, StageView *view) {
     static StageView old;
+    stage_view_free(&old);
+    stage_view_make(s, &old);
+    *view = old;
+}
+void stage_view_make(const Stage *s, StageView *view) {
+    StageView old = { 0 };
     StageHeader *header;
     U32 size = 4 + (U32)s->layerCount * 12, at = size;
     U8 *maps;
     int i;
 
-    free(old.header); free(old.tilemaps); free(old.layers); free(old.kinds); free(old.objects); free(old.zones);
-    memset(&old, 0, sizeof(old));
     old.header = header = malloc(sizeof(*header));
     *header = s->header;
     header->objects = (U16)s->objectCount;
@@ -544,7 +559,7 @@ void stage_view(const Stage *s, StageView *view) {
     *view = old;
 }
 
-static unsigned file_sum(const char *path) {
+unsigned stage_file_sum(const char *path) {
     static char line[8192];
     FILE *f = fopen(path, "r");
     unsigned sum = 0;
@@ -573,7 +588,8 @@ static int take_needs(const Stage *s, const char *what) {
 void *stage_needed_sprite(unsigned id) {
     int i;
     for (i = 0; i < s_needCount; i++) if (s_needs[i].id == id) return evil_find_sprite(id, s_needs[i].sum);
-    return NULL;
+    /* A map can have what its base never needed, such as a pit: how he falls to his death is only in stages with one. */
+    return own_stage_here() == MAP_LEVEL ? evil_find_sprite(id, 0) : NULL;
 }
 unsigned stage_sum(void) { return s_sum; }
 
@@ -623,6 +639,16 @@ static int find_for_game(const char *id, int stage, StageView *view) {
         }
         return 1;
     }
+    if (map_used() && strcmp(id, map_used()->id) == 0) {
+        static Stage map;
+        map = *map_used();
+        all_needs(&map);
+        take_needs(&map, map.map.title);
+        s_sum = (unsigned)strtoul(map.map.key, 0, 16);
+        if (!s_sum) s_sum = 1;
+        stage_view(&map, view);
+        return 1;
+    }
     if (getenv("PORT_START_AT")) return start_at(id, stage, atoi(getenv("PORT_START_AT")), view);
     path = stage_file(id, stage);
     if (!path || file_look(path, NULL) == FILE_NONE) return 0;
@@ -631,7 +657,7 @@ static int find_for_game(const char *id, int stage, StageView *view) {
         Stage *s = stage_open(i, stage);
         if (!s) return 0;
         if (stage_load(s, path) >= 0 && take_needs(s, id)) {
-            s_sum = file_sum(path);
+            s_sum = stage_file_sum(path);
             stage_view(s, view);
             port_log("stage: %s", path);
             stage_close(s);

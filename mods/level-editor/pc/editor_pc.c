@@ -7,6 +7,7 @@
 #include "editor.h"
 #include "evil.h"
 #include "joiner.h"
+#include "maps.h"
 #include "own_stage.h"
 #include "port_hal.h"
 #include "port_runtime.h"
@@ -56,6 +57,21 @@ static void loop(void) {
         resave(getenv("PORT_RESAVE"));
         port_pad_request_quit();
         return;
+    }
+    if (getenv("PORT_TEST_MAPS") && port_bios_vblank_count() >= 60) {
+        map_test(getenv("PORT_TEST_MAPS"));
+        port_pad_request_quit();
+        return;
+    }
+    /* PORT_MAP=file: plays it, for tests. */
+    if (getenv("PORT_MAP") && port_bios_vblank_count() >= 60 && !map_used()) {
+        char why[200];
+        Stage *map = map_load(getenv("PORT_MAP"), why, sizeof(why));
+        port_log("map: %s", map ? "read" : why);
+        if (!map) { port_pad_request_quit(); return; }
+        map_use(map);
+        stage_close(map);
+        port_editor_start(MAP_LEVEL, 1);
     }
     if (getenv("PORT_PLATFORMS") && port_bios_vblank_count() >= 60) {
         joiner_test(getenv("PORT_PLATFORMS"));

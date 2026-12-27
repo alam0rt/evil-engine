@@ -1,0 +1,177 @@
+/* =============================================================================
+ * check_map.c  --  can a map be played, and could a PlayStation play it?
+ * =============================================================================
+ * Where he can get to is found from the start: along floors, with jumps of at most 6 tiles
+ * up and 11 across, and falls. Walls in the way, lifts and platforms that move are not looked
+ * at, so an exit that is out of reach is only worth a look, not wrong.
+ * ========================================================================== */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "disc_assets.h"
+#include "editor.h"
+#include "joiner.h"
+#include "maps.h"
+#include "port_runtime.h"
+#include "stage.h"
+
+typedef unsigned char U8;
+
+enum { PIT = 0x5B, WALL = 0x65, UP = 6, ACROSS = 11, EXIT = 42, EXIT_LAST = 44, NEAR = 480 };
+
+static int stands(const Stage *s, int x, int y) {           /* on that tile */
+    int k = stage_kind_at(s, x, y), a = stage_kind_at(s, x, y - 1);
+    return (k == WALL || k == 0x7D || k == 0x53 || (k && k < 0x3C)) && (!a || a == 0x7D || a >= 0x66);
+}
+static int floor_under(const Stage *s, int x, int y) {      /* -1 = a pit, or nothing */
+    for (; y < s->header.height; y++) {
+        if (stage_kind_at(s, x, y) == PIT) return -1;
+        if (stands(s, x, y)) return y;
+    }
+    return -1;
+}
+static U8 *reach(const Stage *s, int x, int y) {
+    int w = s->header.width, h = s->header.height, left = 0, dx, up;
+    U8 *been = calloc((size_t)w * (size_t)h, 1);
+    int *todo = malloc(sizeof(int) * (size_t)w * (size_t)h);
+    y = floor_under(s, x, y);
+    if (y >= 0) { been[y * w + x] = 1; todo[left++] = y * w + x; }
+    while (left) {
+        int at = todo[--left];
+        x = at % w;
+        y = at / w;
+        for (dx = -ACROSS; dx <= ACROSS; dx++) {
+            int nx = x + dx, last = -2;
+            if (nx < 0 || nx >= w) continue;
+            for (up = abs(dx) > 8 ? 2 : abs(dx) > 5 ? 4 : UP; up >= 0; up--) {
+                int ny = y - up < 1 ? -1 : floor_under(s, nx, y - up);
+                if (ny == last || ny < 0) { last = ny; continue; }
+                last = ny;
+                if (!been[ny * w + nx]) { been[ny * w + nx] = 1; todo[left++] = ny * w + nx; }
+            }
+        }
+    }
+    free(todo);
+    return been;
+}
+
+void map_load_of(const Stage *s, MapLoad *out) {
+    int i, k;
+    static short xs[STAGE_OBJECTS];
+    memset(out, 0, sizeof(*out));
+    /* The most that a stage of the disc has: Ynt Runn 2, Cave 4, Sno 4 and Soar Head 2. */
+    out->thingsMost = 399; out->tilesMost = 14169; out->areaMost = 48000; out->nearMost = 141;
+    out->things = s->objectCount;
+    out->area = s->header.width * s->header.height;
+    for (i = 0; i < s->layerCount; i++) for (k = 0; k < s->layers[i].r * s->layers[i].b; k++) out->tiles += s->cells[i][k] != 0;
+    for (i = 0; i < s->objectCount; i++) {
+        for (k = i; k > 0 && xs[k - 1] > s->objects[i].x; k--) xs[k] = xs[k - 1];
+        xs[k] = s->objects[i].x;
+    }
+    for (i = k = 0; i < s->objectCount; i++) {
+        while (xs[i] - xs[k] >= NEAR) k++;
+        if (i - k + 1 > out->near) out->near = i - k + 1;
+    }
+}
+
+static MapIssue *s_out;
+static int s_count, s_most;
+static void say(int how, int x, int y, const char *text) {
+    int i;
+    if (s_count == s_most) return;
+    for (i = s_count++; i > 0 && s_out[i - 1].how < how; i--) s_out[i] = s_out[i - 1];
+    s_out[i].how = how;
+    s_out[i].x = x;
+    s_out[i].y = y;
+    snprintf(s_out[i].text, sizeof(s_out[i].text), "%s", text);
+}
+
+int map_check(const Stage *s, MapIssue *out, int most) {
+    int x = s->header.startX, y = s->header.startY, i, k, exits = 0, near = 0, lost = 0;
+    char text[100];
+    U8 *been;
+    MapLoad load;
+    s_out = out;
+    s_count = 0;
+    s_most = most;
+    if (x < 0 || y < 0 || x >= s->header.width || y >= s->header.height) { say(MAP_WRONG, -1, -1, "THE START IS OUTSIDE OF THE MAP"); return s_count; }
+    if (stage_kind_at(s, x, y) == WALL || stage_kind_at(s, x, y - 1) == WALL) say(MAP_WRONG, x, y, "THE START IS INSIDE A WALL");
+    if (floor_under(s, x, y) < 0) say(MAP_WRONG, x, y, "THERE IS NO FLOOR BELOW THE START");
+    else if (floor_under(s, x, y) - y < 4) say(MAP_ODD, x, y, "THE START IS TOO LOW: HE DROPS IN, 6 TILES ABOVE THE FLOOR ARE BEST");
+    been = reach(s, x, y);
+    for (i = 0; i < s->objectCount; i++) {
+        const StageObject *o = &s->objects[i];
+        const ObjectKind *kind = object_kind(o);
+        int ox = o->x / 16, oy = o->y / 16;
+        if (ox < 0 || oy < 0 || ox >= s->header.width || oy >= s->header.height) { say(MAP_WRONG, -1, -1, "A THING IS OUTSIDE OF THE MAP"); continue; }
+        if (!kind) { say(MAP_WRONG, ox, oy, "A THING OF AN UNKNOWN KIND"); continue; }
+        if (kind->sprite && !stage_sprite(s, kind->sprite) && !evil_find_sprite(kind->sprite, 0)) {
+            snprintf(text, sizeof(text), "NO DISC IN YOUR LIBRARY HAS THE PICTURES OF: %s", kind->name);
+            say(MAP_WRONG, ox, oy, text);
+        }
+        if ((o->layer & 15) == 2 && o->type >= EXIT && o->type <= EXIT_LAST) {
+            int dx, dy;
+            exits += o->type == EXIT;
+            for (dx = -3; dx <= 3; dx++) for (dy = 0; dy <= 9; dy++) {
+                if (ox + dx >= 0 && ox + dx < s->header.width && oy + dy < s->header.height) near |= been[(oy + dy) * s->header.width + ox + dx];
+            }
+        }
+        /* Who walks needs a floor. */
+        if ((o->layer & 15) == 1 && strstr(kind->name, "monkey") && !strstr(kind->name, "Flying") && !strstr(kind->name, "Poke") && floor_under(s, ox, oy) < 0) lost++, x = ox, y = oy;
+    }
+    if (!exits) say(MAP_WRONG, -1, -1, "THERE IS NO EXIT: ADD A TELEPORTER");
+    else if (!near) say(MAP_ODD, -1, -1, "THE EXIT LOOKS OUT OF REACH FROM THE START");
+    if (lost) { snprintf(text, sizeof(text), "%d OF THE MONKEYS HAVE NO FLOOR BELOW THEM", lost); say(MAP_ODD, x, y, text); }
+    free(been);
+    map_load_of(s, &load);
+    if (load.things > load.thingsMost) { snprintf(text, sizeof(text), "PC ONLY: %d THINGS, THE ORIGINAL HAS %d AT MOST", load.things, load.thingsMost); say(MAP_PC_ONLY, -1, -1, text); }
+    if (load.near > load.nearMost) { snprintf(text, sizeof(text), "PC ONLY: %d THINGS NEAR EACH OTHER, THE ORIGINAL HAS %d AT MOST", load.near, load.nearMost); say(MAP_PC_ONLY, -1, -1, text); }
+    if (load.tiles > load.tilesMost) { snprintf(text, sizeof(text), "PC ONLY: %d TILES, THE ORIGINAL HAS %d AT MOST", load.tiles, load.tilesMost); say(MAP_PC_ONLY, -1, -1, text); }
+    if (load.area > load.areaMost) { snprintf(text, sizeof(text), "PC ONLY: LARGER THAN ANY STAGE OF THE ORIGINAL"); say(MAP_PC_ONLY, -1, -1, text); }
+    return s_count;
+}
+
+/* Two maps of every stage that can be a base: saved, read again, the same, and legal? */
+void map_test(const char *folder) {
+    const char *only = getenv("PORT_TEST_ONLY");       /* these levels */
+    StageLevel levels[32];
+    int i, k, c, n = stage_levels(levels, 32), made = 0, bad = 0;
+    for (i = 0; i < n; i++) for (k = 1; map_base_can(levels[i].id) && (!only || strstr(only, levels[i].id)) && k <= levels[i].stages; k++) {
+        Stage *base = stage_open(i, k);
+        Joiner *j = base ? joiner_new(base) : NULL;
+        for (c = 0; c < 2; c++) {
+            MapRecipe r = { "", 0, 180, 0, 0, 0, 0, 0, 0 };
+            char path[1200], why[200] = "";
+            MapIssue issues[20];
+            Stage *map, *again;
+            int count, q, differ = 0;
+            strcpy(r.base, levels[i].id);
+            r.part = k; r.closed = c; r.height = c ? 60 : 40; r.width = c ? 80 : 180; r.seed = i * 100 + k; r.rough = k % 4; r.enemies = 2; r.treats = 2;
+            map = map_generate(&r, j);
+            if (!map) { port_log("maps: %s %d has no floor to build with", r.base, k); break; }
+            made++;
+            snprintf(map->map.title, sizeof(map->map.title), "%s %d %s", r.base, k, c ? "FLOORS" : "OPEN");
+            snprintf(path, sizeof(path), "%s/%s-%d-%s.smm", folder, r.base, k, c ? "closed" : "open");
+            if (!map_save(map, path)) { port_log("maps: %s cannot be written", path); bad++; }
+            again = map_load(path, why, sizeof(why));
+            if (!again) differ = 1;
+            else {
+                for (q = 0; q < map->layerCount; q++) differ |= memcmp(map->cells[q], again->cells[q], (size_t)(map->layers[q].r * map->layers[q].b * 2)) != 0;
+                for (q = 0; q < r.width * r.height; q++) differ |= stage_kind_at(map, q % r.width, q / r.width) != stage_kind_at(again, q % r.width, q / r.width);
+                differ |= memcmp(&map->header, &again->header, sizeof(map->header)) != 0 || memcmp(map->layers, again->layers, sizeof(map->layers[0]) * (size_t)map->layerCount) != 0;
+                differ |= map->objectCount != again->objectCount || memcmp(map->objects, again->objects, sizeof(map->objects[0]) * (size_t)map->objectCount) != 0;
+                differ |= strcmp(map->map.key, again->map.key) || strcmp(map->map.title, again->map.title);
+            }
+            count = again ? map_check(again, issues, 20) : 0;
+            for (q = 0; q < count; q++) if (issues[q].how) port_log("maps: %s: %s", path + strlen(folder) + 1, issues[q].text);
+            if (differ || why[0]) port_log("maps: %s: read again it differs. %s", path + strlen(folder) + 1, why);
+            bad += differ || why[0] || (count && issues[0].how);
+            stage_close(again);
+            stage_close(map);
+        }
+        joiner_free(j);
+        stage_close(base);
+    }
+    port_log("maps: %d made, %d bad", made, bad);
+}
