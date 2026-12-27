@@ -91,6 +91,33 @@ static void burst(float x, float y, float strong) {
     bursts[to].left = LASTS;
 }
 
+/* A lift takes the air along to its own speed, and steam with it; who is in it is in its way. */
+enum { LIFT_PARTS = 60 };
+#define LIFT_SPEED 1.6f                 /* pixels per step */
+static int raise(const VapourField *f, FlowPush *out, int w, int h) {
+    int i, y, n = 0, r = (int)(9 / spacing + 0.5f);
+    float one = 1 / spacing;
+    if (r < 2) r = 2;
+    for (i = 0; i < f->liftCount; i++) {
+        float x = (f->lifts[i] + f->x) * one - mist.left - 0.5f;
+        int parts = 0;
+        if (x < r || x >= w - r) continue;
+        for (y = r; y < h - r && parts < LIFT_PARTS; y += r, parts++) {
+            float dx, dy;
+            mist_speed((x + 0.5f + mist.left) * spacing, (y + 0.5f + mist.top) * spacing, &dx, &dy);
+            out[n++] = (FlowPush){ x, y, -dx * 0.03f * one, dy > -LIFT_SPEED ? -(LIFT_SPEED + dy) * 0.10f * one : 0, 0.10f, r };
+        }
+    }
+    for (i = 0; i < f->insideCount; i++) {
+        const Inside *in = &f->inside[i];
+        float wide = (in->w < in->h ? in->w : in->h) * 0.40f * one;
+        for (y = 0; y < 2; y++)
+            out[n++] = (FlowPush){ (in->x + in->w * 0.5f + f->x) * one - mist.left - 0.5f, (in->y + in->h * (0.3f + 0.4f * y) + f->y) * one - mist.top - 0.5f,
+                                   0, 0, 0, (int)(wide + 1), 0.10f };
+    }
+    return n;
+}
+
 static int stir_near(const VapourField *f, FlowPush *out, int w, int h) {
     int i, n = 0, r = (int)(14 / spacing + 0.5f);
     float one = 1 / spacing, carried = f->foggy ? 0.55f : 0.30f;       /* fog shows more of it */
@@ -188,6 +215,7 @@ static void near_by(const VapourField *f, FlowStep *s, FlowPush *push) {
         s->hold = 0.98f;
         s->curl = f->place->wind.swirl * 0.01f;
         s->count = stir_near(f, push, w, h);
+        s->count += raise(f, push + s->count, w, h);
         s->fires = fires;
         s->fireCount = f->burning ? stoke(f, fires) : 0;
         s->lift = 0.06f / spacing;
@@ -271,12 +299,12 @@ float mist_heat(float x, float y) {
 static int nothing(const VapourField *f) {
     const VapourPlace *p = f->place;
     int box[4];
-    return p->among && p->fires && !(f->r | f->g | f->b) && !(p->grains && p->grainCount) && !p->wind.x && !p->wind.y
+    return p->among && p->fires && !f->liftCount && !(f->r | f->g | f->b) && !(p->grains && p->grainCount) && !p->wind.x && !p->wind.y
         && !in_sight(f) && !(ready && flow_fumes(box));
 }
 
 Mist *mist_flow(const VapourField *f) {
-    FlowPush push[MAX_PUFFS * 2 + BURSTS];
+    FlowPush push[MAX_PUFFS * 2 + BURSTS + MAX_LIFTS * LIFT_PARTS + MAX_INSIDE * 2];
     FlowStep s = { .curl = mist_settings.curl * 0.01f, .keep = mist_settings.fade * 0.01f,
                    .passes = mist_settings.passes, .push = push };
     if (nothing(f)) {

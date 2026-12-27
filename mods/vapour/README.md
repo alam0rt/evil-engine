@@ -177,7 +177,8 @@ are gone after 12 seconds. As each bit of them has gone with the wind since it r
 
 Ynt Weeds goes with `deep_places` too (`woods.c`, and the strips of `lake.c` with `WOODS`): mist between each two rows of trees,
 out of which a squall takes a wisp now and then. The blue columns are lifts, so what is drawn for them stands on the same tiles
-and is as easy to see. In part 2 there is rain in five depths. It comes in sheets and slants with the gusts. Each ray of it ends
+and is as easy to see. Their air is worked out with `flow.c`: it goes up at one speed, and who rides in it or runs through is in its
+way, which bends the steam and tears wisps out of it. In part 2 there is rain in five depths. It comes in sheets and slants with the gusts. Each ray of it ends
 at the first thing in its way: the level's ground, or a sprite, for which its picture's box is taken as an ellipse. There it bursts
 into drops that fly on with the wind, and behind it is dry.
 

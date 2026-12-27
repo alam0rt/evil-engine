@@ -3,6 +3,7 @@
 
 #include "air.h"
 #include "ground.h"
+#include "mist.h"
 #include "surface.h"
 #include "vapour.h"
 
@@ -23,8 +24,10 @@ static void send(LightPacket *p, LightProgram *shader, SurfaceTable *flow, float
     AddPrim(ot, p);
 }
 
-/* Air that goes up, as high as the level, with mist in it: three strands that wind round each other. They stand where
- * they always stood, as Klaymen has to find them. gl_TexCoord[0].xy is the place in the level; uFlow where each is. */
+/* Air that goes up, as high as the level, with steam in it: three strands that wind round each other. They stand where
+ * they always stood, as Klaymen has to find them. The air is worked out with that of the level (mist.c): where it goes otherwise
+ * than up, because of who is in it or runs through, it bends the strands and takes steam out of them.
+ * gl_TexCoord[0].xy is the place in the level, .zw in uFlow; uLight.xyz where each lift is. */
 static const char k_lifts[] =
     "#version 120\n"
     "uniform vec4 uLight;\n"
@@ -32,43 +35,56 @@ static const char k_lifts[] =
     AIR_NOISE
     "void main() {\n"
     "  vec2 at = gl_TexCoord[0].xy;\n"
+    "  vec4 air = texture2D(uFlow, gl_TexCoord[0].zw);\n"                  /* x, y: 1 = 4 pixels in a step or more; z: steam */
     "  float t = uLight.w, light = 0.0, cover = 0.0;\n"
-    "  for (int i = 0; i < 8; i++) {\n"
-    "    float x = texture2D(uFlow, vec2((float(i) + 0.5) / 8.0, 0.5)).x, dx = at.x - x;\n"
-    "    if (x < -9000.0 || abs(dx) > 60.0) continue;\n"
-    "    float y = at.y + t * 62.0, own = float(i) * 5.3;\n"                    /* it all goes up */
+    "  vec2 off = air.xy * 4.0;\n"
+    "  float wild = smoothstep(0.5, 1.8, length(vec2(off.x, 0.6 * (off.y + 1.4))));\n"      /* its own small eddies are not worth a look */
+    "  for (int i = 0; i < 3; i++) {\n"
+    "    float dx = at.x - (i == 0 ? uLight.x : i == 1 ? uLight.y : uLight.z);\n"
+    "    if (abs(dx) > 100.0) continue;\n"
+    "    float in_ = 1.0 - smoothstep(24.0, 40.0, abs(dx));\n"
+    "    dx -= clamp(off.x * 9.0, -24.0, 24.0) * wild * in_;\n"
+    "    float y = at.y + t * 78.0, own = float(i) * 5.3;\n"      /* it all goes up */
     "    vec2 p = vec2(dx / 13.0 + own, y / 34.0);\n"
     "    vec2 curl = vec2(cloud(p), cloud(p + vec2(5.2, t * 0.3))) - 0.5;\n"
-    "    float d = dx + 9.0 * curl.x + 3.0 * sin(y / 61.0 + own), a = y / 25.0 + own;\n"
+    "    float d = dx + (9.0 + 12.0 * wild) * curl.x + 3.0 * sin(y / 61.0 + own), a = y / 25.0 + own, apart = 9.0 + 7.0 * wild;\n"
     "    float puff = 0.6 * cloud(p * vec2(1.3, 1.1) + 1.5 * curl) + 0.4 * cloud(p * vec2(3.0, 2.3) + 1.5 * curl);\n"
-    "    float d1 = (d - 9.0 * sin(a)) / 6.0, d2 = (d - 9.0 * sin(a + 2.1)) / 5.0, d3 = (d - 9.0 * sin(a + 4.2)) / 4.0;\n"
+    "    float d1 = (d - apart * sin(a)) / 6.0, d2 = (d - apart * sin(a + 2.1)) / 5.0, d3 = (d - apart * sin(a + 4.2)) / 4.0;\n"
     "    float strands = exp(-d1 * d1) * (0.75 + 0.35 * cos(a)) + 0.8 * exp(-d2 * d2) * (0.75 + 0.35 * cos(a + 2.1)) + 0.7 * exp(-d3 * d3) * (0.75 + 0.35 * cos(a + 4.2));\n"
     "    float body = exp(-d * d / 330.0);\n"
-    "    cover = max(cover, clamp(0.40 * body + 0.62 * strands * smoothstep(0.10, 0.60, puff), 0.0, 0.85));\n"
-    "    light = max(light, 0.42 * body + 0.62 * strands * (0.35 + 0.9 * puff));\n"
+    "    float loose = clamp(air.z, 0.0, 1.0) * smoothstep(0.25, 0.75, puff) * smoothstep(8.0, 26.0, abs(dx)) * (1.0 - smoothstep(70.0, 100.0, abs(dx)));\n"
+    "    cover = max(cover, clamp(0.40 * body + 0.62 * strands * smoothstep(0.10, 0.60, puff) + 0.70 * loose, 0.0, 0.85));\n"
+    "    light = max(light, 0.42 * body + 0.62 * strands * (0.35 + 0.9 * puff) + 0.45 * loose);\n"
     "  }\n"
-    "  gl_FragColor = vec4(uLight.rgb * (0.40 + 0.75 * light), 1.0) * cover;\n"
+    "  gl_FragColor = vec4(vec3(0.24, 0.40, 0.75) * (0.40 + 0.75 * light), 1.0) * cover;\n"
     "}\n";
 
-void vapour_lifts(const VapourWoods *w, const short *x, int count, int camX, int camY, unsigned time, void *ot, int buffer) {
+void vapour_lifts(const VapourWoods *w, const VapourField *air, const short *x, int count, int camX, int camY, unsigned time, void *ot, int buffer) {
     static LightProgram shader = { .fragment = k_lifts };
     static LightPacket packets[2];
-    static float cells[LIFTS * 4];
-    static SurfaceTable table = { .bend = cells, .w = LIFTS, .h = 1 };
+    static float still[4 * 4 * 4];
+    static SurfaceTable calm = { .bend = still, .w = 4, .h = 4 };
     LightPacket *p = &packets[buffer];
-    int i, seen = 0;
-    for (i = 0; i < LIFTS; i++) {
-        float at = i < count ? x[i] : -10000;
-        if (cells[i * 4] != at) table.changed = 1;
-        cells[i * 4] = at;
-        seen |= i < count && x[i] - camX > -700 && x[i] - camX < 1020;
+    const Mist *mist = air && air->liftCount ? mist_now(air) : 0;
+    float seen[MAX_LIFTS] = { -10000, -10000, -10000 };
+    int i, n = 0;
+    (void)w;
+    for (i = 0; i < count && n < MAX_LIFTS; i++) if (x[i] - camX > -200 && x[i] - camX < 520) seen[n++] = x[i];
+    if (!n) return;
+    if (!mist && !still[1]) {           /* the air goes up everywhere: nothing bends them */
+        for (i = 1; i < 4 * 4 * 4; i += 4) still[i] = -0.4f;
+        calm.changed = 1;
     }
-    if (!seen) return;
-    send(p, &shader, &table, camX, camY, time, ot);
+    send(p, &shader, mist ? (SurfaceTable *)&mist->table : &calm, camX, camY, time, ot);
+    if (mist) {
+        p->cell = mist->cell;
+        p->offX = mist->offX;
+        p->offY = mist->offY;
+    }
     p->level = p->down = 1;
-    p->r = w->r / 255.0f;
-    p->g = w->g / 255.0f;
-    p->b = w->b / 255.0f;
+    p->r = seen[0];
+    p->g = seen[1];
+    p->b = seen[2];
 }
 
 /* Rain in depths, the nearer the longer and the faster. It comes in sheets that the wind drives along, with little between

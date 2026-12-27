@@ -207,6 +207,11 @@ static Mist *air_now(const VapourField *f) {
     return mist;
 }
 
+Mist *mist_now(const VapourField *source) {
+    VapourField field = as_set(source);
+    return air_now(&field);
+}
+
 /* Grains, in front of the ground. They go on by one step with the air. */
 void vapour_front(const VapourField *source, void *ot, int buffer) {
     static DotPacket packets[2];

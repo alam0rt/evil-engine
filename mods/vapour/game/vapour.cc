@@ -108,6 +108,8 @@ extern "C" void evil_vapour_event(const EvilEvent *e) {
     p->burst = burst;
 }
 
+extern "C" const VapourField *vapour_air() { return enabled && now && place->among ? &fog : 0; }
+
 extern "C" void vapour_begin(void *world) {
     GameState *g = g_pGameState;
     enabled = place && g && g == world && !g->demo && g->level.tileHeader;
@@ -115,6 +117,8 @@ extern "C" void vapour_begin(void *world) {
         fog.burning = place->fires && vapour_fire_wanted();
         fog.foggy = place->fog && vapour_fog_wanted(place->level);
         enabled = fog.burning || fog.foggy || (!place->fires && !place->fog && vapour_wanted());
+        if (!g->paused) fog.liftCount = place->among ? lake_lifts(fog.lifts) : 0;
+        enabled |= fog.liftCount > 0;
     }
     rains = g && g == world && !g->paused && lake_rains();
     if (rains) lake_dry();
@@ -145,6 +149,7 @@ extern "C" void vapour_begin(void *world) {
     fog.windX = fog.windY = 0;
     if (place->among) vapour_wind(&place->wind, g->frame, &fog.windX, &fog.windY);
     fog.fireCount = 0;
+    fog.insideCount = 0;
     fog.count = 0;
     for (int i = 0; i < eventCount; i++) {
         Puff *p = &fog.puffs[fog.count++];
@@ -186,15 +191,25 @@ static void Burns(Entity *e) {
 }
 
 /* Where on the screen its picture is. */
-static void InRain(Entity *e) {
+static void Place(Entity *e) {
     int left = e->flipX ? -e->box.l - e->box.r : e->box.l, top = e->flipY ? -e->box.t - e->box.b : e->box.t;
-    lake_body(e->WorldX() - g_pGameState->camX + (left * (e->scaleX >> 8) >> 8), e->WorldY() - g_pGameState->camY + (top * (e->scaleY >> 8) >> 8),
-              e->box.r * (e->scaleX >> 8) >> 8, e->box.b * (e->scaleY >> 8) >> 8);
+    int x = e->WorldX() - g_pGameState->camX + (left * (e->scaleX >> 8) >> 8), y = e->WorldY() - g_pGameState->camY + (top * (e->scaleY >> 8) >> 8);
+    int w = e->box.r * (e->scaleX >> 8) >> 8, h = e->box.b * (e->scaleY >> 8) >> 8;
+    if (rains) lake_body(x, y, w, h);
+    if (!enabled) return;
+    for (int i = 0; i < fog.liftCount && fog.insideCount < MAX_INSIDE; i++) {
+        if (x > fog.lifts[i] + 30 || x + w < fog.lifts[i] - 30 || w < 6 || h < 6 || w > 120 || h > 120) continue;
+        Inside &in = fog.inside[fog.insideCount++];
+        in.x = x;
+        in.y = y;
+        in.w = w;
+        in.h = h;
+    }
 }
 
 extern "C" void vapour_sprite(void *entity) {
     Entity *e = (Entity *)entity;
-    if (rains && InLevel(e)) InRain(e);
+    if ((rains || (enabled && fog.liftCount)) && InLevel(e)) Place(e);
     if (!enabled || !now) return;
     if (fog.burning) Burns(e);
     if (!InLevel(e)) return;

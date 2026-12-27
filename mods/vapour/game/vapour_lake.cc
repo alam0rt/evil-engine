@@ -227,6 +227,15 @@ static void Falls() {
 }
 static VapourBody bodies[BODIES];
 static int bodyCount;
+extern "C" int lake_lifts(short *x) {
+    int n = 0;
+    if (!woods || !Shown()) return 0;
+    for (int i = 0; i < liftCount && n < MAX_LIFTS; i++) {
+        int at = liftAt[i] - g_pGameState->camX;
+        if (at > -200 && at < 520) x[n++] = at;
+    }
+    return n;
+}
 extern "C" int lake_rains() { return woods && woods->rainNear && Shown(); }
 extern "C" void lake_dry() { bodyCount = 0; }
 extern "C" void lake_body(int x, int y, int w, int h) {
@@ -239,7 +248,7 @@ extern "C" void lake_body(int x, int y, int w, int h) {
 }
 static void Woods(void *grid) {
     GameState *g = g_pGameState;
-    if (grid == woodGrids[woods->lifts]) vapour_lifts(woods, liftAt, liftCount, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+    if (grid == woodGrids[woods->lifts]) vapour_lifts(woods, vapour_air(), liftAt, liftCount, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
     if (woods->rainFar && grid == woodGrids[woods->rainFar]) vapour_rain(0, 0, 0, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
     if (woods->rainNear && grid == woodGrids[woods->rainNear]) vapour_rain(1, bodies, bodyCount, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }

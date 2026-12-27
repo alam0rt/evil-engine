@@ -81,6 +81,9 @@ typedef struct Puff { short x, y, dx, dy, flap, burst; } Puff;  /* burst: away f
 typedef struct Fire { short x, y, w, h, heat, soot, up, part; } Fire;         /* what is seen of it, on screen */
 enum { MAX_PUFFS = 16, MAX_FIRES = 24 };
 
+enum { MAX_LIFTS = 3, MAX_INSIDE = 6 };       /* seen at once; and who is in or near them */
+typedef struct Inside { short x, y, w, h; } Inside;
+
 /* Origin in eighths of a game pixel, time in game steps. */
 typedef struct VapourField {
     int x, y;
@@ -94,7 +97,12 @@ typedef struct VapourField {
     Puff puffs[MAX_PUFFS];
     int fireCount;
     Fire fires[MAX_FIRES];
+    int liftCount;          /* columns of air that goes up, as high as the level: where on the screen */
+    short lifts[MAX_LIFTS];
+    int insideCount;
+    Inside inside[MAX_INSIDE];
 } VapourField;
+const VapourField *vapour_air(void);    /* 0 = the air is not worked out now */
 
 /* What the level is made of, as the game has it: pointers into its memory, for now only.
  * All sizes in tiles of 16 pixels. */
@@ -152,7 +160,8 @@ typedef struct VapourWoods {
     unsigned char r, g, b;                  /* the lifts */
 } VapourWoods;
 enum { LIFTS = 8 };
-void vapour_lifts(const VapourWoods *w, const short *x, int count, int camX, int camY, unsigned time, void *ot, int buffer);
+int lake_lifts(short *x);                   /* those that are seen; how many */
+void vapour_lifts(const VapourWoods *w, const VapourField *air, const short *x, int count, int camX, int camY, unsigned time, void *ot, int buffer);
 /* Who stands in the rain: where on the screen, in the level or on its way through it. */
 typedef struct VapourBody { short x, y, w, h; } VapourBody;
 enum { BODIES = 48 };
