@@ -33,7 +33,8 @@ settings remembers it; Options, Game files can import it later.
 | Key | |
 |---|---|
 | Arrows or WASD | move |
-| Space / Left Shift / Left Ctrl | Cross (jump) / Square (run) / Circle |
+| Space / Left Shift / Left Ctrl | Cross (jump) / Square (run) / Circle (shoot) |
+| Q, E or the wheel; 1 to 4; F | choose the last or next special weapon; choose one at once; use it ([`weapons`](../mods/weapons/README.md)) |
 | Enter or Escape | Start |
 | F11 or Alt+Enter | fullscreen |
 | P or Pause | freeze the port (the game's own pause is Start) |

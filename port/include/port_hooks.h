@@ -24,6 +24,7 @@ typedef struct PacketMove {
 typedef struct PortHooks {
     const PortSetting *(*setting)(int i);   /* more settings; 0 after the last      */
     int  (*key)(int sym);               /* an SDL key went down; 1 = it was for us  */
+    int  (*wheel)(int by);              /* the wheel was turned, 1 = up; 1 = it was for us */
     void (*loop)(void);                 /* before each step, outside of the game    */
     void (*frame)(void);                /* at the start of each step                */
     int  (*show)(void);                 /* shows the step and waits; 0 = the port is to */
