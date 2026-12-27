@@ -1,0 +1,48 @@
+/* air.c  --  the weather. See air.h. */
+#include <math.h>
+#include "air.h"
+
+/* The weather: the one wind that all of it is moved by, x on screen. Every ten seconds another one comes up, from the side it blows from, and takes
+ * some seconds to do so. It is never even. -1 to 1, 1 = hard to the right. */
+static float strength(int turn) {
+    static const float turns[8] = { 0.85f, -0.50f, -1.0f, 0.35f, 0.95f, -0.80f, 0.45f, -0.65f };
+    return turns[(turn + 8) & 7];
+}
+float air_wind(float seconds, float x) {
+    enum { TURN = 10 };
+    int turn;
+    float to, in, way;
+    if (seconds < 0) seconds = 0;
+    turn = (int)(seconds / TURN);
+    to = strength(turn);
+    way = (to > 0 ? x : 320 - x) / 200.0f;                  /* seconds until it is there */
+    way = way < 0 ? 0 : way > 3 ? 3 : way;
+    in = (seconds - turn * TURN - way) / 4.5f;
+    in = in < 0 ? 0 : in > 1 ? 1 : in * in * (3 - 2 * in);
+    to = strength(turn - 1) + (to - strength(turn - 1)) * in;
+    x *= 0.006f;
+    return to * (0.85f + 0.20f * sinf(seconds * 1.3f - x) + 0.13f * sinf(seconds * 2.9f - 2 * x + 1)) + 0.08f * sinf(seconds * 0.7f + x);
+}
+/* A tendril is made of what left the water one after another, and each bit has gone with the wind since then. So a
+ * change of wind goes up in it as a bend. lean[0] = at the water, lean[count - 1] = at the top, 1 = as far as it is high. */
+void air_leans(float seconds, float x, float *lean, int stride, int count) {
+    enum { STEPS = 60 };
+    const float rises = 6.0f, step = rises / STEPS;         /* so many seconds to the top */
+    float gone[STEPS + 1];
+    int i;
+    gone[0] = 0;
+    for (i = 0; i < STEPS; i++) gone[i + 1] = gone[i] + air_wind(seconds - (i + 0.5f) * step, x) * step;
+    for (i = 0; i < count; i++) {
+        float age = powf(i / (count - 1.0f), 1.25f) * STEPS;            /* it rises slower and slower */
+        int at = age >= STEPS ? STEPS - 1 : (int)age;
+        lean[i * stride] = 0.15f * (gone[at] + (gone[at + 1] - gone[at]) * (age - at));
+    }
+}
+/* How far it has carried what drifts. */
+float air_drift(unsigned time) {
+    static unsigned last;
+    static float gone;
+    if (time > last && time - last < 50) gone += air_wind(time * 0.02f, 160) * (time - last) * 0.02f;
+    last = time;
+    return gone;
+}

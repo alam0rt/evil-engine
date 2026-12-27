@@ -37,6 +37,12 @@ grains are to be tried first, see below. Then
 
 The PlayStation and the PSX style have the wind's numbers, but no walls, no grains and no smoke.
 
+## Fog on the floors
+
+A row with `fog` has it lie on every floor, thicker here and thinner there. Who goes through it takes some along, and it comes back.
+The Castle's is still (`castle_fog`). That of the Monkey Shrines (`deep_places`) goes with the weather, `VAPOUR_WEATHER`: the
+wind that also bends the tendrils of Ynt Eggs. It takes the mist over the edge of a block, and there it falls. Platforms that move have none on them.
+
 ## Fires
 
 **Options → Picture → Fire Smoke** (`fire_smoke`, off at first). What burns heats the air: it shimmers and rises, and carries
@@ -74,6 +80,8 @@ Nothing is worked out while no fire and no smoke is near the picture. Heat and s
 | `game/vapour_wind.cc` | the wind in a step |
 | `game/vapour_grid.cc` | the console's picture: short trails over a 10×8 grid of shaded quads. On the PC it goes on into the extra screen area |
 | `psx/vapour_psx.cc` | the PlayStation, with fixed settings |
+| `pc/air.c`, `pc/air.h` | what all of it shares: the noise of every shader, and the one wind |
+| `pc/lake.c` | what is only drawn, far behind the level: strips of mist, tendrils, water, smoke, falls |
 | `pc/flow.c` | the PC's solver. It knows no screen, level or sprite |
 | `pc/mist.c` | lays the solver's grid over the picture, or among the walls of the level, and turns pushes into its cells |
 | `pc/ground.c` | where in the level there is no air |

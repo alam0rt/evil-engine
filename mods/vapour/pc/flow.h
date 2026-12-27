@@ -38,6 +38,18 @@ typedef struct FlowFire {
  * and has THICK in flow.c at most. This is about 2.5 seconds; twice the number is half the time. */
 #define SMOKE_GOES 0.0026f
 
+/* Fog that lies on the floors, behind the ramparts of a castle. Each cell has so much of it while nothing happens; only
+ * more or less than that is heavy or light and moves by itself. So it lies still, and what was blown away comes back. */
+typedef struct FlowFog {
+    float amount, high;                 /* 0 to 1 in the thickest places; how high it lies, in cells */
+    float cell;                         /* how wide one is, in pixels: thick and thin places belong to the level, */
+    int   left;                         /* whose corner is that many cells away */
+    float weight;                       /* too much of it falls, and too little rises: faster by that much */
+    float drag;                         /* air with fog in it comes to rest, or goes with the wind: so much nearer in each step */
+    float back, gone;                   /* how much of what is missing comes back in a step, and goes of what is too much */
+    float dry;                          /* and what heat takes of it */
+} FlowFog;
+
 typedef struct FlowStep {
     float shiftX, shiftY;               /* how far the grid has moved over the air  */
     float curl;                         /* how much of the small eddies comes back  */
@@ -53,6 +65,8 @@ typedef struct FlowStep {
     float lift;                         /* hot air gets faster by that much         */
     float hang;                         /* and air with soot slower, once it is cool */
     float cool, thin;                   /* what stays of heat; what goes of soot    */
+    float rest;                         /* eddies weaker than that end; 0 = they never do */
+    const FlowFog *fog;                 /* 0 = there is none */
 } FlowStep;
 
 void flow_start(int w, int h, float windX, float windY);    /* no smoke, no walls    */

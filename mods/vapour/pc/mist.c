@@ -93,13 +93,13 @@ static void burst(float x, float y, float strong) {
 
 static int stir_near(const VapourField *f, FlowPush *out, int w, int h) {
     int i, n = 0, r = (int)(14 / spacing + 0.5f);
-    float one = 1 / spacing;
+    float one = 1 / spacing, carried = f->foggy ? 0.55f : 0.30f;       /* fog shows more of it */
     if (r < 2) r = 2;
     for (i = 0; i < f->count; i++) {
         const Puff *p = &f->puffs[i];
         float x = (p->x + f->x) * one - mist.left - 0.5f, y = (p->y + f->y) * one - mist.top - 0.5f;
         if (x < -r || x >= w + r || y < -r || y >= h + r) continue;
-        if (p->dx || p->dy) out[n++] = (FlowPush){ x, y, p->dx * 0.30f * one, p->dy * 0.30f * one, 0.10f, r };
+        if (p->dx || p->dy) out[n++] = (FlowPush){ x, y, p->dx * carried * one, p->dy * carried * one, 0.10f, r };
         if (p->flap) out[n++] = (FlowPush){ x, y, 0, p->flap * 0.8f * one, 0.5f, r };
         if (p->burst) burst(p->x + f->x, p->y + f->y, p->burst);
     }
@@ -107,7 +107,7 @@ static int stir_near(const VapourField *f, FlowPush *out, int w, int h) {
         /* So many pixels per step at its edge. */
         float wide = (12 + 2 * bursts[i].strong) * one;
         if (bursts[i].left <= 0) continue;
-        out[n++] = (FlowPush){ bursts[i].x * one - mist.left - 0.5f, bursts[i].y * one - mist.top - 0.5f, 0, 0, 0.5f,
+        out[n++] = (FlowPush){ bursts[i].x * one - mist.left - 0.5f, bursts[i].y * one - mist.top - 0.5f, 0, 0, f->foggy ? 0.15f : 0.5f,
                                (int)(wide + 0.5f), bursts[i].strong * one * 8 / wide * bursts[i].left / LASTS };
         bursts[i].left--;
     }
@@ -161,8 +161,10 @@ static void near_by(const VapourField *f, FlowStep *s, FlowPush *push) {
     SurfaceTable *table = &mist.table;
     int marginX = (g_viewMargin + CALM - 1) / CALM * CALM, marginY = (g_viewMarginY + CALM - 1) / CALM * CALM;
     int w = 0, h = 0, i, left, top;
-    for (i = 0; i < 3 && !fits(parts[i], VIEW_W + 2 * marginX, VIEW_H + 16 + 2 * marginY, &w, &h); i++) { }
-    if (i == 3) fits(parts[i], VIEW_W + 2 * marginX, VIEW_H + 16 + 2 * marginY, &w, &h);
+    int high = VIEW_H + 16 + 2 * marginY + (f->foggy ? f->place->fogHigh : 0);    /* the floor of fog that is to be seen */
+    FlowFog fog;
+    for (i = 0; i < 3 && !fits(parts[i], VIEW_W + 2 * marginX, high, &w, &h); i++) { }
+    if (i == 3) fits(parts[i], VIEW_W + 2 * marginX, high, &w, &h);
     if (w > FLOW_MAX_W) w = FLOW_MAX_W;
     if (h > FLOW_MAX_H) h = FLOW_MAX_H;
     if (table->w != w || table->h != h || spacing != parts[i] / 3.0f) {
@@ -187,11 +189,22 @@ static void near_by(const VapourField *f, FlowStep *s, FlowPush *push) {
         s->curl = f->place->wind.swirl * 0.01f;
         s->count = stir_near(f, push, w, h);
         s->fires = fires;
-        s->fireCount = f->place->fires ? stoke(f, fires) : 0;
+        s->fireCount = f->burning ? stoke(f, fires) : 0;
         s->lift = 0.06f / spacing;
         s->cool = 0.90f;
         s->thin = SMOKE_GOES;
         s->hang = 0.50f;
+        if (f->foggy) {
+            fog = (FlowFog){ .amount = f->place->fog * 0.01f, .high = f->place->fogHigh / spacing, .cell = spacing, .left = left,
+                             .weight = 0.14f / spacing, .drag = 0.05f, .back = 0.03f, .gone = 0.015f, .dry = 0.15f };
+            s->fog = &fog;
+            s->keep = 1;
+            s->rest = 0.05f;
+        }
+        if (f->foggy && f->place->wind.every == VAPOUR_WEATHER) {      /* what is blown off a floor is to be seen as it falls */
+            fog.gone = 0.006f;
+            fog.weight *= 2.5f;
+        }
         flow_step(s);
         mist.fumes.changed = 1;
     }
@@ -258,7 +271,7 @@ float mist_heat(float x, float y) {
 static int nothing(const VapourField *f) {
     const VapourPlace *p = f->place;
     int box[4];
-    return p->among && p->fires && !(p->r | p->g | p->b) && !(p->grains && p->grainCount) && !p->wind.x && !p->wind.y
+    return p->among && p->fires && !(f->r | f->g | f->b) && !(p->grains && p->grainCount) && !p->wind.x && !p->wind.y
         && !in_sight(f) && !(ready && flow_fumes(box));
 }
 

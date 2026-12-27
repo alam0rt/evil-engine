@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "air.h"
 #include "evil.h"
 #include "lake.h"
 #include "surface.h"
@@ -20,16 +21,7 @@ extern void AddPrim(void *ot, void *p);
     "uniform vec4 uLight;\n" \
     "uniform sampler2D uFlow;\n" \
     "const float STRIP = " strip ", SMOG = " smog ";\n" \
-    "float hash(vec2 p) {\n" \
-    "  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));\n" \
-    "  q += dot(q, q.yzx + 33.33);\n" \
-    "  return fract((q.x+q.y)*q.z);\n" \
-    "}\n" \
-    "float cloud(vec2 p) {\n" \
-    "  vec2 a = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n" \
-    "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n" \
-    "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n" \
-    "}\n" \
+    AIR_NOISE \
     "void main() {\n" \
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, y = gl_TexCoord[0].y, cam = gl_TexCoord[0].x - sx, t = uLight.w * (0.5 - 0.15 * SMOG);\n" \
     "  float sum = 0.0;\n" \
@@ -50,9 +42,9 @@ extern void AddPrim(void *ot, void *p);
     "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-0.75 * sum)), 1.0);\n" \
     "}\n"
 
-int lake_on = 1, lake_water, lake_also;
+int lake_on = 1, lake_water, lake_also, castle_fog;
 
-/* PORT_LAKE: 1 = mist and steam, 2 = water, 4 = the other levels, for tests; they are off there otherwise. */
+/* PORT_LAKE: 1 = mist and steam, 2 = water, 4 = the other levels, 16 = fog in the Castle, for tests; they are off there otherwise. */
 static int wanted(int bit, int setting) {
     static int forced = -2;
     if (forced == -2) {
@@ -64,6 +56,7 @@ static int wanted(int bit, int setting) {
 int vapour_lake_wanted(void) { return wanted(1, lake_on); }
 int vapour_water_wanted(void) { return wanted(2, lake_water); }
 int vapour_also_wanted(void) { return wanted(4, lake_also); }
+int vapour_fog_wanted(int level) { return level == 20 ? wanted(16, castle_fog) : vapour_also_wanted(); }
 int vapour_gusts_wanted(void) { return wanted(8, 0); }
 
 void vapour_lake(const VapourLake *lake, int strip, int down, int camX, unsigned time, void *ot, int buffer) {
@@ -98,16 +91,7 @@ static const char k_steam[] =
     "#version 120\n"
     "uniform vec4 uLight;\n"
     "uniform sampler2D uFlow;\n"
-    "float hash(vec2 p) {\n"
-    "  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));\n"
-    "  q += dot(q, q.yzx + 33.33);\n"
-    "  return fract((q.x+q.y)*q.z);\n"
-    "}\n"
-    "float cloud(vec2 p) {\n"
-    "  vec2 a = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n"
-    "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n"
-    "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n"
-    "}\n"
+    AIR_NOISE
     "void main() {\n"
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0 + 160.0, y = (gl_TexCoord[0].w - 0.5) * 1024.0 + 120.0;\n"
     "  float t = uLight.w, sum = 0.0;\n"
@@ -151,51 +135,6 @@ static const char k_steam[] =
     "  gl_FragColor = vec4(uLight.rgb * colour, 1.0);\n"
     "}\n";
 
-/* The wind over the lake, x on screen. Every ten seconds another one comes up, from the side it blows from, and takes
- * some seconds to do so. It is never even. -1 to 1, 1 = hard to the right. */
-static float strength(int turn) {
-    static const float turns[8] = { 0.85f, -0.50f, -1.0f, 0.35f, 0.95f, -0.80f, 0.45f, -0.65f };
-    return turns[(turn + 8) & 7];
-}
-static float lake_wind(float seconds, float x) {
-    enum { TURN = 10 };
-    int turn;
-    float to, in, way;
-    if (seconds < 0) seconds = 0;
-    turn = (int)(seconds / TURN);
-    to = strength(turn);
-    way = (to > 0 ? x : 320 - x) / 200.0f;                  /* seconds until it is there */
-    way = way < 0 ? 0 : way > 3 ? 3 : way;
-    in = (seconds - turn * TURN - way) / 4.5f;
-    in = in < 0 ? 0 : in > 1 ? 1 : in * in * (3 - 2 * in);
-    to = strength(turn - 1) + (to - strength(turn - 1)) * in;
-    x *= 0.006f;
-    return to * (0.85f + 0.20f * sinf(seconds * 1.3f - x) + 0.13f * sinf(seconds * 2.9f - 2 * x + 1)) + 0.08f * sinf(seconds * 0.7f + x);
-}
-/* A tendril is made of what left the water one after another, and each bit has gone with the wind since then. So a
- * change of wind goes up in it as a bend. lean[0] = at the water, lean[count - 1] = at the top, 1 = as far as it is high. */
-static void lake_leans(float seconds, float x, float *lean, int stride, int count) {
-    enum { STEPS = 60 };
-    const float rises = 6.0f, step = rises / STEPS;         /* so many seconds to the top */
-    float gone[STEPS + 1];
-    int i;
-    gone[0] = 0;
-    for (i = 0; i < STEPS; i++) gone[i + 1] = gone[i] + lake_wind(seconds - (i + 0.5f) * step, x) * step;
-    for (i = 0; i < count; i++) {
-        float age = powf(i / (count - 1.0f), 1.25f) * STEPS;            /* it rises slower and slower */
-        int at = age >= STEPS ? STEPS - 1 : (int)age;
-        lean[i * stride] = 0.15f * (gone[at] + (gone[at + 1] - gone[at]) * (age - at));
-    }
-}
-/* How far it has carried what drifts. */
-static float lake_drift(unsigned time) {
-    static unsigned last;
-    static float gone;
-    if (time > last && time - last < 50) gone += lake_wind(time * 0.02f, 160) * (time - last) * 0.02f;
-    last = time;
-    return gone;
-}
-
 void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, int buffer) {
     enum { CELLS = 8 };
     static LightProgram shader = { .fragment = k_steam };
@@ -216,7 +155,7 @@ void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, 
         c[3] = steam->foot;
     }
     for (y = 0; y < steam->count && y < CELLS - 1; y++)     /* below them one line for each: how it leans */
-        lake_leans(time * 0.02f, steam->x[y], &cells[buffer][which][(y + 1) * CELLS * 4], 4, CELLS);
+        air_leans(time * 0.02f, steam->x[y], &cells[buffer][which][(y + 1) * CELLS * 4], 4, CELLS);
     table->bend = cells[buffer][which];
     table->w = table->h = CELLS;
     table->changed = 1;
@@ -243,16 +182,7 @@ static const char k_water[] =
     "#version 120\n"
     "uniform sampler2D uScene, uFumes;\n"
     "uniform vec4 uShown, uFrom;\n"
-    "float hash(vec2 p) {\n"
-    "  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));\n"
-    "  q += dot(q, q.yzx + 33.33);\n"
-    "  return fract((q.x+q.y)*q.z);\n"
-    "}\n"
-    "float cloud(vec2 p) {\n"
-    "  vec2 a = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n"
-    "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n"
-    "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n"
-    "}\n"
+    AIR_NOISE
     "vec4 cell(int i) { return texture2D(uFumes, vec2((float(i) + 0.5) / 32.0, 0.5)); }\n"
     "float shore, fine;\n"
     "float nearness(float y) { return 0.5 * pow(max(y - shore, 1.0) / 78.0, 1.4); }\n"
@@ -333,8 +263,8 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int
     c[16][2] = lake->last + down;
     c[16][3] = lake->also == ALSO_WATER ? 1 : lake->also == ALSO_POOL ? -1 : 0;      /* 1 = nothing is painted there: mirror what is above */
     if (!lake->also) {
-        c[19][0] = lake_wind(time * 0.02f, 160);
-        c[19][2] = lake_drift(time);
+        c[19][0] = air_wind(time * 0.02f, 160);
+        c[19][2] = air_drift(time);
     }
     for (i = 0; i < 3; i++) c[17][i] = lake->deep[i] / 255.0f;
     table->bend = cells[buffer];
@@ -363,16 +293,7 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int
     "uniform vec4 uLight;\n" \
     "uniform sampler2D uFlow;\n" \
     "const float WIDE = " wide ", ACROSS = " across ", ALONG = " along ";\n" \
-    "float hash(vec2 p) {\n" \
-    "  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));\n" \
-    "  q += dot(q, q.yzx + 33.33);\n" \
-    "  return fract((q.x+q.y)*q.z);\n" \
-    "}\n" \
-    "float cloud(vec2 p) {\n" \
-    "  vec2 a = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n" \
-    "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n" \
-    "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n" \
-    "}\n" \
+    AIR_NOISE \
     "void main() {\n" \
     "  vec2 at = gl_TexCoord[0].xy + 40000.0;\n" \
     "  float t = uLight.w, sum = 0.0, wind = texture2D(uFlow, vec2(0.5)).x;\n" \
@@ -433,16 +354,7 @@ static const char k_falls[] =
     "#version 120\n"
     "uniform sampler2D uScene, uFumes;\n"
     "uniform vec4 uShown, uFrom;\n"
-    "float hash(vec2 p) {\n"
-    "  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));\n"
-    "  q += dot(q, q.yzx + 33.33);\n"
-    "  return fract((q.x+q.y)*q.z);\n"
-    "}\n"
-    "float cloud(vec2 p) {\n"
-    "  vec2 a = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n"
-    "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n"
-    "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n"
-    "}\n"
+    AIR_NOISE
     "vec3 scene(vec2 at) { vec2 uv = (at + uShown.xy) / uShown.zw; return texture2D(uScene, vec2(uv.x, 1.0 - uv.y)).rgb; }\n"
     "void main() {\n"
     "  vec2 at = gl_TexCoord[0].xy;\n"
@@ -494,16 +406,7 @@ static const char k_sky[] =
     "#version 120\n"
     "uniform vec4 uLight;\n"
     "uniform sampler2D uFlow;\n"
-    "float hash(vec2 p) {\n"
-    "  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));\n"
-    "  q += dot(q, q.yzx + 33.33);\n"
-    "  return fract((q.x+q.y)*q.z);\n"
-    "}\n"
-    "float cloud(vec2 p) {\n"
-    "  vec2 a = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n"
-    "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n"
-    "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n"
-    "}\n"
+    AIR_NOISE
     "void main() {\n"
     "  vec4 lines = texture2D(uFlow, vec2(0.5));\n"
     "  float x = gl_TexCoord[0].x - 160.0, y = gl_TexCoord[0].y, t = uLight.w;\n"
@@ -531,7 +434,7 @@ void vapour_sky(const VapourLake *lake, int camX, unsigned time, void *ot, int b
     for (i = 0; i < 4 * 4 * 4; i += 4) {
         lines[buffer][i] = lake->sky;
         lines[buffer][i + 1] = lake->shore - 9;
-        lines[buffer][i + 2] = time * 0.02f * 0.5f + 0.4f * lake_drift(time);     /* high up it blows on */
+        lines[buffer][i + 2] = time * 0.02f * 0.5f + 0.4f * air_drift(time);     /* high up it blows on */
     }
     table->bend = lines[buffer];
     table->w = table->h = 4;
