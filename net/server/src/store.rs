@@ -1,5 +1,5 @@
 //! The runs, in one SQLite file. Of each player the quickest is kept for each stage and its rules.
-use crate::run::Run;
+use evil_run::Run;
 use flate2::{Compression, read::ZlibDecoder, write::ZlibEncoder};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use std::io::{Read, Write};
@@ -203,6 +203,6 @@ fn player(db: &Transaction, key: &str, name: &str) -> Result<(), Refused> {
 
 fn unpack(packed: &[u8]) -> Result<Vec<u8>, Refused> {
     let mut text = Vec::new();
-    ZlibDecoder::new(packed).take(crate::run::MOST_BYTES as u64).read_to_end(&mut text)?;
+    ZlibDecoder::new(packed).take(evil_run::MOST_BYTES as u64).read_to_end(&mut text)?;
     Ok(text)
 }

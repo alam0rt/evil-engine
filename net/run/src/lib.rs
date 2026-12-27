@@ -56,17 +56,18 @@ pub fn read(bytes: &[u8]) -> Result<Run, String> {
     if lines.next() != Some("skullmonkeys replay 1") {
         return Err("not a run, or of another version".into());
     }
-    let mut all = Found::default();
+    let mut all = Reader::default();
     for (number, line) in lines.enumerate() {
-        if line.len() > MOST_LINE || all.line(line).is_none() {
+        if all.line(line).is_none() {
             return Err(format!("line {} is not understood", number + 2));
         }
     }
     all.whole().ok_or_else(|| "something is missing, or does not go together".into())
 }
 
+/// Takes the lines in as they come: of a file, or of a run that is still being played.
 #[derive(Default)]
-struct Found {
+pub struct Reader {
     made: Option<String>,
     place: Option<(u8, u8)>,
     kind: Option<i32>,
@@ -82,8 +83,12 @@ struct Found {
     looks: u32,
 }
 
-impl Found {
-    fn line(&mut self, line: &str) -> Option<()> {
+impl Reader {
+    /// None = it is not as the game writes it. Nothing of that run is to be believed then.
+    pub fn line(&mut self, line: &str) -> Option<()> {
+        if line.len() > MOST_LINE || !line.bytes().all(|c| (b' '..=b'~').contains(&c)) {
+            return None;
+        }
         let (what, rest) = line.split_once(' ')?;
         if what == "set" {
             // Names and numbers in turn; the game takes those that it knows.
@@ -152,6 +157,19 @@ impl Found {
         }
         Some(())
     }
+    /// All is there that the game needs before the first step.
+    pub fn can_begin(&self) -> bool {
+        self.place.is_some() && self.kind.is_some() && self.made.is_some() && self.can_start()
+    }
+    fn can_start(&self) -> bool {
+        self.seed.is_some() && self.player.is_some() && self.buttons.is_some() && self.views > 0 && self.sets > 0
+    }
+    pub fn steps(&self) -> u32 {
+        self.keys
+    }
+    pub fn place(&self) -> Option<(u8, u8)> {
+        self.place
+    }
     /// What changes on the way: a few times, not in each step.
     fn changes_at(&self, at: &str) -> Option<()> {
         (count(at)? <= MOST_STEPS && self.views + self.sets < 1000).then_some(())
@@ -159,25 +177,27 @@ impl Found {
     fn whole(self) -> Option<Run> {
         let steps = self.steps?;
         let (level, stage) = self.place?;
-        (self.kind.is_some() && self.seed.is_some() && self.player.is_some() && self.buttons.is_some()).then_some(())?;
-        (self.views > 0 && self.sets > 0 && self.keys == steps && self.looks <= steps).then_some(())?;
+        (self.kind.is_some() && self.can_start()).then_some(())?;
+        (self.keys == steps && self.looks <= steps).then_some(())?;
         (self.sums == steps / CHECK).then_some(())?;
         Some(Run { level, stage, rules: self.rules?, steps, made: self.made? })
     }
 }
 
-#[cfg(test)]
-pub mod tests {
-    use super::*;
+/// A run for tests, here and in the other parts.
+#[doc(hidden)]
+pub fn sample(steps: u32, rules: &str) -> String {
+    format!(
+        "skullmonkeys replay 1\nmade abc123-dirty\nstage 2 1\nkind 1\nrules {rules}\nsteps {steps}\nseed 00000001\nplayer {}\n\
+         buttons 40 20 80\nview 0 53 0 53\nset 0 classic 0 wide 1\nk {steps} 2000 0\n{}p 8208902 0 0 10000\ng {steps} -3 0\n",
+        "00".repeat(64),
+        "s da1e2790 aa51171d 41061027\n".repeat((steps / 50) as usize)
+    )
+}
 
-    pub fn sample(steps: u32, rules: &str) -> String {
-        format!(
-            "skullmonkeys replay 1\nmade abc123-dirty\nstage 2 1\nkind 1\nrules {rules}\nsteps {steps}\nseed 00000001\nplayer {}\n\
-             buttons 40 20 80\nview 0 53 0 53\nset 0 classic 0 wide 1\nk {steps} 2000 0\n{}p 8208902 0 0 10000\ng {steps} -3 0\n",
-            "00".repeat(64),
-            "s da1e2790 aa51171d 41061027\n".repeat((steps / 50) as usize)
-        )
-    }
+#[cfg(test)]
+mod tests {
+    use super::*;
 
     #[test]
     fn a_run_is_read() {

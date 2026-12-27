@@ -1,0 +1,64 @@
+# evil-net
+
+Lobbies, chat, and watching each other play. Players' computers talk to each other directly:
+
+- **In one network** nothing else is needed: whoever hosts a lobby is found by the others (mDNS), as in the LAN games of old.
+- **Over the internet** two routers are usually between them. A relay, which anybody can run, helps both sides through; where that
+  does not work, it passes everything on. It cannot read any of it. The host sends the others an invitation, a line of text.
+
+The game starts this program when the player opens its network page, not before, and it ends with the game. It is a program of
+its own so that nothing from the network is in the same memory as the game. The connections are [iroh](https://www.iroh.computer)'s:
+QUIC, encrypted, and each player has a key by which the others know them.
+
+    evil-net --key FILE [--relay ADDRESS] [--no-lan]
+
+## A relay
+
+    cargo install iroh-relay --features server
+    iroh-relay --help
+
+For a name of your own with a certificate, see [its page](https://docs.rs/iroh-relay). To try one here: `iroh-relay --dev`,
+and `--relay http://localhost:3340`. No other relay is ever used than the one that the player has set; without one, nothing leaves
+the local network unless an invitation from elsewhere is used.
+
+## What the others learn
+
+- Who looks for lobbies announces in their own network that evil-net is there, with its public key and addresses.
+- In a lobby all members get each other's names, version of the game, stage, and **IP addresses**. An invitation has the
+  host's addresses: give it only to people who may know them.
+- The game is only shown to members of the same lobby, only if the player allows it (off at first), and at most to 8 at once.
+
+What comes from others is taken apart here: lines have a greatest length and only plain letters, names and texts are as
+long as they may be, and a run is only passed on to the game line by line if [evil-run](../run/src/lib.rs) understands it. Who is too slow, says
+too much (ten lines in five seconds) or sends anything else is let go. The host is believed about who is in the lobby.
+
+## Lines between the game and this program
+
+One command or event in each line. `N` is a member's number, 0 the host; `ALLOWS` is 0 or 1; `LEVEL STAGE` is 0 0 when they play none.
+
+| The game says | |
+|---|---|
+| `name NAME`, `version V`, `allow 0\|1` | who one is, the game's version, and if the others may watch |
+| `host [TITLE]` | opens a lobby |
+| `join ID` or `join INVITATION` | one that was found, or one from elsewhere |
+| `leave`, `say TEXT` | |
+| `watch N`, `unwatch` | |
+| `begin`, `run LINE`, `end` | the stage that is played here: the lines of a replay (`mods/replays`), as soon as they are known |
+
+| This program says | |
+|---|---|
+| `ready ID` | first of all |
+| `online`, or `no the relay does not answer` | with `--relay` |
+| `found ID MEMBERS TITLE`, `gone ID` | lobbies in this network |
+| `lobby N TITLE` | one is in it now, as N |
+| `invite INVITATION` | of one's own lobby; a new one when the addresses change |
+| `member N ALLOWS LEVEL STAGE VERSION NAME`, `left N` | also when something about a member has changed |
+| `chat N TEXT` | |
+| `alone` | in no lobby any more |
+| `begin`, `run LINE`, `end`, `unwatched` | what the member who is watched plays, from the start of the stage on |
+| `no WHY` | something did not work, in words for the player |
+
+## Working on it
+
+`cargo test` here plays whole lobbies in one process, without calling into the network. The three parts share one workspace, `net/`:
+`run` (reads runs from strangers), `server` (keeps runs, [README](../server/README.md)) and this one.

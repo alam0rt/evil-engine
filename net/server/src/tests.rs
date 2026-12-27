@@ -1,9 +1,9 @@
 //! The whole server, asked as the game asks it.
-use crate::run::tests::sample;
 use crate::store::{Checked, Store};
 use crate::web::{Shared, name_ok, remove_message, router, run_message, to_hex};
 use axum::{Router, body::Body, http::Request};
 use ed25519_dalek::{Signer, SigningKey};
+use evil_run::sample;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::sync::Arc;

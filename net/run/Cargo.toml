@@ -1,0 +1,8 @@
+[package]
+name = "evil-run"
+description = "Reads the runs of Evil Engine from strangers"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+[lints]
+workspace = true
