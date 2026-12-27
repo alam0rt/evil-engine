@@ -6,7 +6,7 @@
  * where it was: README.md says how to turn that into names of functions.
  * ========================================================================== */
 #ifndef _GNU_SOURCE
-#  define _GNU_SOURCE       /* REG_EIP */
+#  define _GNU_SOURCE       /* the names of the registers */
 #endif
 #include <stdio.h>
 #include <stdlib.h>
@@ -77,7 +77,14 @@ static void without_names(const char *in, char *out, size_t size) {
 
 /* ---- a crash --------------------------------------------------------------
  * Only what a signal handler may call: no printf, no malloc, no stdio. */
-#if defined(__i386__) && !defined(PORT_SANITIZED)       /* the sanitizers have their own */
+#if defined(__i386__)
+#  define REG_AT    REG_EIP
+#  define REG_STACK REG_ESP
+#elif defined(__x86_64__)
+#  define REG_AT    REG_RIP
+#  define REG_STACK REG_RSP
+#endif
+#if defined(REG_AT) && !defined(PORT_SANITIZED)         /* the sanitizers have their own */
 enum { MOST_CALLS = 64, OWN_CALLS = 8 };
 static const struct { int number; const char *name; } k_signals[] = {
     { SIGSEGV, "SIGSEGV" }, { SIGBUS, "SIGBUS" }, { SIGFPE, "SIGFPE" }, { SIGILL, "SIGILL" }, { SIGABRT, "SIGABRT" },
@@ -100,7 +107,7 @@ static void put(const char *s, size_t n) {
 static void put_text(const char *s) { put(s, strlen(s)); }
 
 static void put_number(unsigned long v, unsigned base) {
-    char digits[12];
+    char digits[24];
     int i = sizeof(digits);
     do digits[--i] = "0123456789abcdef"[v % base]; while ((v /= base) != 0);
     put(digits + i, sizeof(digits) - i);
@@ -204,11 +211,11 @@ static void put_guesses(unsigned long sp) {
     const char *p;
     int n = 0;
     Map m;
-    sp &= ~3ul;
+    sp &= ~(sizeof(sp) - 1);
     for (p = s_maps; *p; ) {
         p = read_map(p, &m);
         if (sp < m.from || sp >= m.to) continue;
-        for (; sp < m.to && n < MOST_CALLS; sp += 4) {
+        for (; sp < m.to && n < MOST_CALLS; sp += sizeof(sp)) {
             unsigned long at = *(unsigned long *)sp;
             if (!in_program(at)) continue;
             put_text("  perhaps by ");
@@ -266,7 +273,7 @@ static void write_run(void) {
 
 static void crashed(int number, siginfo_t *info, void *context) {
     greg_t *regs = ((ucontext_t *)context)->uc_mcontext.gregs;
-    greg_t ip = regs[REG_EIP], sp = regs[REG_ESP];
+    greg_t ip = regs[REG_AT], sp = regs[REG_STACK];
     struct sigaction late = { .sa_handler = too_long };
     int i, n, first, called, whole = 0;
 
@@ -306,15 +313,15 @@ static void crashed(int number, siginfo_t *info, void *context) {
     /* A call to where no code is: nothing describes that place, so go on from where it would return to. */
     called = number == SIGSEGV && info->si_code > 0 && (unsigned long)info->si_addr == (unsigned long)ip;
     if (called) {
-        regs[REG_EIP] = *(greg_t *)sp - 1;
-        regs[REG_ESP] = sp + 4;
+        regs[REG_AT] = *(greg_t *)sp - 1;
+        regs[REG_STACK] = sp + sizeof(greg_t);
     }
     n = backtrace(s_calls, MOST_CALLS + OWN_CALLS);
     /* The handler's own calls come first, and are left out. */
-    for (first = 0; first < n && (greg_t)s_calls[first] != regs[REG_EIP]; ) first++;
+    for (first = 0; first < n && (greg_t)s_calls[first] != regs[REG_AT]; ) first++;
     if (!called) first++;                   /* is there already */
-    regs[REG_EIP] = ip;
-    regs[REG_ESP] = sp;
+    regs[REG_AT] = ip;
+    regs[REG_STACK] = sp;
     for (i = first; i < n; i++) {
         /* In the call, not after it: that may be the next function. The one from above is so already. */
         unsigned long at = (unsigned long)s_calls[i] - !(called && i == first);

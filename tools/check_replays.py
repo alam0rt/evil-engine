@@ -113,8 +113,8 @@ def crashed(port, out, level):
     """What a crash in the midst of a level leaves plays the same up to there. Returns what is wrong, or nothing."""
     with open(port, 'rb') as f:
         program = f.read()
-    if program[4] != 1 or b'__asan_init' in program:
-        return ''                               # crashes are written by the 32-bit build, and not by one with the sanitizers
+    if program[18] not in (3, 62) or b'__asan_init' in program:
+        return ''                               # crashes are written by builds for x86, and not by one with the sanitizers
     log = f'{out}/crash.log'
     env = {k: v for k, v in os.environ.items() if not k.startswith('PORT_')}
     env.update(SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', HOME=out, XDG_DATA_HOME=out, PORT_CONFIG=f'{out}/crash.ini', PORT_LOG_FILE=log,
