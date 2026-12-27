@@ -511,7 +511,7 @@ void stage_set_live(const Stage *s, int startX, int startY) {
 }
 
 void stage_view_free(StageView *v) {
-    free(v->header); free(v->tilemaps); free(v->layers); free(v->kinds); free(v->objects); free(v->zones);
+    free(v->header); free(v->tilemaps); free(v->layers); free(v->kinds); free(v->objects); free(v->zones); free(v->paths);
     memset(v, 0, sizeof(*v));
 }
 void stage_view(const Stage *s, StageView *view) {
@@ -553,6 +553,7 @@ void stage_view_make(const Stage *s, StageView *view) {
     }
     old.objects = malloc(sizeof(StageObject) * (size_t)(s->objectCount + 1));
     memcpy(old.objects, s->objects, sizeof(StageObject) * (size_t)s->objectCount);
+    if (s->map.on) old.paths = path_list(s, old.objects);
     header->zones = (U16)s->zoneCount;
     old.zones = malloc(sizeof(StageZone) * (size_t)(s->zoneCount + 1));
     memcpy(old.zones, s->zones, sizeof(StageZone) * (size_t)s->zoneCount);

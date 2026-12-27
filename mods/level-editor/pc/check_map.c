@@ -88,7 +88,8 @@ static void say(int how, int x, int y, const char *text) {
 }
 
 int map_check(const Stage *s, MapIssue *out, int most) {
-    int x = s->header.startX, y = s->header.startY, i, k, exits = 0, near = 0, lost = 0;
+    int x = s->header.startX, y = s->header.startY, i, k, exits = 0, near = 0, lost = 0, away = 0, awayX = 0, awayY = 0;
+    static short way[300][2];
     char text[100];
     U8 *been;
     MapLoad load;
@@ -117,12 +118,18 @@ int map_check(const Stage *s, MapIssue *out, int most) {
                 if (ox + dx >= 0 && ox + dx < s->header.width && oy + dy < s->header.height) near |= been[(oy + dy) * s->header.width + ox + dx];
             }
         }
+        if (path_kind(o) && o->group) {
+            int n = path_seen(s, o, way, 300);
+            for (k = 0; k < n; k++) if (o->x + way[k][0] < 0 || o->y + way[k][1] < 0 || o->x + way[k][0] >= s->header.width * 16 || o->y + way[k][1] >= s->header.height * 16) break;
+            if (k < n) away++, awayX = ox, awayY = oy;
+        }
         /* Who walks needs a floor. */
         if ((o->layer & 15) == 1 && strstr(kind->name, "monkey") && !strstr(kind->name, "Flying") && !strstr(kind->name, "Poke") && floor_under(s, ox, oy) < 0) lost++, x = ox, y = oy;
     }
     if (!exits) say(MAP_WRONG, -1, -1, "THERE IS NO EXIT: ADD A TELEPORTER");
     else if (!near) say(MAP_ODD, -1, -1, "THE EXIT LOOKS OUT OF REACH FROM THE START");
     if (lost) { snprintf(text, sizeof(text), "%d OF THE MONKEYS HAVE NO FLOOR BELOW THEM", lost); say(MAP_ODD, x, y, text); }
+    if (away) { snprintf(text, sizeof(text), "%d OF THE THINGS LEAVE THE MAP ON THEIR WAY", away); say(MAP_ODD, awayX, awayY, text); }
     free(been);
     map_load_of(s, &load);
     if (load.things > load.thingsMost) { snprintf(text, sizeof(text), "PC ONLY: %d THINGS, THE ORIGINAL HAS %d AT MOST", load.things, load.thingsMost); say(MAP_PC_ONLY, -1, -1, text); }
@@ -161,6 +168,7 @@ void map_test(const char *folder) {
                 for (q = 0; q < r.width * r.height; q++) differ |= stage_kind_at(map, q % r.width, q / r.width) != stage_kind_at(again, q % r.width, q / r.width);
                 differ |= memcmp(&map->header, &again->header, sizeof(map->header)) != 0 || memcmp(map->layers, again->layers, sizeof(map->layers[0]) * (size_t)map->layerCount) != 0;
                 differ |= map->objectCount != again->objectCount || memcmp(map->objects, again->objects, sizeof(map->objects[0]) * (size_t)map->objectCount) != 0;
+                differ |= map->map.pathCount != again->map.pathCount || memcmp(map->map.paths, again->map.paths, sizeof(map->map.paths[0]) * (size_t)map->map.pathCount) != 0;
                 differ |= strcmp(map->map.key, again->map.key) || strcmp(map->map.title, again->map.title);
             }
             count = again ? map_check(again, issues, 20) : 0;

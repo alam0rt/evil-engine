@@ -44,7 +44,7 @@ static const struct { int type, wide; } k_walkers[] = {
 };
 enum { WALKERS = sizeof(k_walkers) / sizeof(k_walkers[0]) };
 
-typedef struct Maker { Stage *s; Joiner *j; const MapRecipe *r; int walkers[WALKERS], walkerCount, look, sinceFlag; } Maker;
+typedef struct Maker { Stage *s; Joiner *j; const MapRecipe *r; int walkers[WALKERS], walkerCount, flyers[8], flyerCount, look, sinceFlag; } Maker;
 
 /* Those that the base has: their sprites are there, and they belong. */
 static void find_walkers(Maker *m, const Stage *base) {
@@ -54,6 +54,26 @@ static void find_walkers(Maker *m, const Stage *base) {
         m->walkers[m->walkerCount++] = i;
         break;
     }
+    for (k = 0; k < base->objectCount && m->flyerCount < 8; k++) {
+        const StageObject *o = &base->objects[k];
+        if ((o->layer & 15) != 1 || path_kind(o) != PATH_FLIES) continue;
+        for (i = 0; i < m->flyerCount && m->flyers[i] != o->type; i++) { }
+        if (i == m->flyerCount) m->flyers[m->flyerCount++] = o->type;
+    }
+}
+/* Up and down in a gap, or round over a floor; x: the middle, in pixels. */
+static void flyer(Maker *m, int x, int y, int over) {
+    Stage *s = m->s;
+    MapPath p = { PATH_DOWN, 0, 0, 3, 0, { { 0 } } };
+    int was = s->objectCount;
+    if (!m->flyerCount) return;
+    p.speed = (short)(2 + m->r->rough / 2 + roll(2));
+    if (over) { p.shape = (short)(roll(2) ? PATH_ACROSS : PATH_SWOOP); p.w = (short)(96 + roll(64)); p.h = 40; x -= p.w / 2; }
+    else p.h = (short)(64 + roll(48));
+    y -= p.h;
+    if (y < 48 || x < 48 || x + p.w > s->header.width * 16 - 48) return;
+    thing(s, 1, m->flyers[roll(m->flyerCount)], x, y);
+    if (s->objectCount > was) path_new(s, &s->objects[was], &p);
 }
 static void enemy(Maker *m, int x, int row, int width) {
     int i, can[WALKERS], n = 0;
@@ -134,6 +154,8 @@ static void make_open(Maker *m) {
         if (gap >= 5 && up > 2) up = 2;
         if (row - up < high || row - up > low) up = -up;
         if (roll(4) < r->treats) clay(m, x + width - 1, up > 0 ? row - up : row, gap + 2, 40);
+        if (!first && gap >= 3 && roll(8) < r->enemies) flyer(m, (x + width) * 16 + gap * 8, row * 16 + 16, 0);
+        else if (!first && width >= 10 && roll(8) < r->enemies) flyer(m, x * 16 + width * 8, row * 16 - 80, 1);
         x += width + gap;
         row -= up;
         if (row < high) row = high;

@@ -236,11 +236,20 @@ void map_top(void *file, const Stage *s) {
         const struct MapPlatform *p = &s->map.platforms[i];
         fprintf(f, "map platform %d %d %d %d %d\n", p->x, p->y, p->width, p->got, p->look);
     }
+    /* Shape, width, height, half pixels in a step; then what was drawn. A thing's group is 1001 for the first. */
+    for (i = 0; i < s->map.pathCount; i++) {
+        const MapPath *p = &s->map.paths[i];
+        int k;
+        fprintf(f, "map path %d %d %d %d", p->shape, p->w, p->h, p->speed);
+        for (k = 0; k < p->nodes; k++) fprintf(f, " %d,%d", p->node[k][0], p->node[k][1]);
+        fputc('\n', f);
+    }
 }
 int map_save(const Stage *map, const char *path) {
     Stage *blank = map_blank(map), *all = blank ? stage_copy(map) : NULL;
     int i, ok;
     if (!blank) return 0;
+    path_tidy(all);
     for (i = 0; i < all->objectCount; i++) all->from[i] = -1;
     for (i = 0; i < all->zoneCount; i++) all->zoneFrom[i] = -1;
     ok = stage_save(all, blank, path);
@@ -270,6 +279,9 @@ static int thing_allowed(const Stage *s, StageObject *o) {
     const ObjectKind *k = object_kind(o);
     if (!k || o->x < 0 || o->y < 0 || o->x >= s->header.width * 16 || o->y >= s->header.height * 16) return 0;
     if (o->layer != k->layer || o->channel > 63 || o->group < 0 || o->group > 4095) return 0;
+    if (o->layer == 1 && o->type >= 141 && o->type <= 145) return 0;                /* a boss ends his own level */
+    if (path_kind(o) && o->group > path_most(s) && (o->group < PATH_OWN || o->group >= PATH_OWN + s->map.pathCount)) o->group = 0;
+    if (o->layer == 2 && o->type >= 27 && o->type <= 31 && !o->group) return 0;     /* it is the shape itself */
     return o->l < o->r && o->t < o->b && o->r - o->l <= 8000 && o->b - o->t <= 8000;
 }
 
@@ -315,6 +327,21 @@ Stage *map_load(const char *path, char *why, size_t size) {
     while (fgets(line, sizeof(line), f)) {
         StageLayer *l;
         if (!strncmp(line, "map air ", 8)) { map_air_read(line + 8, &s->map.air); continue; }
+        if (!strncmp(line, "map path ", 9)) {
+            MapPath p = { 0 };
+            const char *at = line + 9;
+            if (s->map.pathCount == STAGE_PATHS || sscanf(at, "%d %d %d %d%n", &v[0], &v[1], &v[2], &v[3], &n) != 4) { bad++; continue; }
+            for (i = 0; i < 4; i++) if (abs(v[i]) > 4000) v[i] = 0;
+            p.shape = (short)v[0]; p.w = (short)v[1]; p.h = (short)v[2]; p.speed = (short)v[3];
+            for (at += n; p.nodes < PATH_NODES && sscanf(at, " %d,%d%n", &v[0], &v[1], &n) == 2; at += n, p.nodes++) {
+                if (abs(v[0]) > 4000 || abs(v[1]) > 4000) v[0] = v[1] = 0;
+                p.node[p.nodes][0] = (short)v[0];
+                p.node[p.nodes][1] = (short)v[1];
+            }
+            path_limit(&p);
+            s->map.paths[s->map.pathCount++] = p;
+            continue;
+        }
         if (sscanf(line, "map platform %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4]) == 5) {
             if (s->map.platformCount == STAGE_PLATFORMS || v[0] < -300 || v[0] > w || v[1] < -30 || v[1] > h || v[2] < 1 || v[2] > 200 || v[3] < 1 || v[3] > 300) { bad++; continue; }
             s->map.platforms[s->map.platformCount++] = (struct MapPlatform){ (short)v[0], (short)v[1], (short)v[2], (short)v[3], v[4] };
@@ -394,6 +421,7 @@ static unsigned content_sum(const Stage *s) {
         c = crc32_more(c, &k, 1);
     }
     c = crc32_more(c, (const U8 *)s->objects, sizeof(s->objects[0]) * (size_t)s->objectCount);
+    c = crc32_more(c, (const U8 *)s->map.paths, sizeof(s->map.paths[0]) * (size_t)s->map.pathCount);
     c = crc32_more(c, (const U8 *)s->zones, sizeof(s->zones[0]) * (size_t)s->zoneCount);
     return c ? c : 1;
 }
@@ -425,7 +453,7 @@ void map_use(const Stage *map, const char *path) {
     s_usedSum = content_sum(n);
     #define FROM(file, number) (void *)stage_asset(n->file, number, 0)
     s_data = (OwnData){ s_view.header, s_view.tilemaps, s_view.layers, s_view.kinds, s_view.objects, s_view.zones,
-                        FROM(tileFile, 300), FROM(tileFile, 301), FROM(tileFile, 302), FROM(tileFile, 400), FROM(tileFile, 401), FROM(mapFile, 600) };
+                        FROM(tileFile, 300), FROM(tileFile, 301), FROM(tileFile, 302), FROM(tileFile, 400), FROM(tileFile, 401), FROM(mapFile, 600), s_view.paths };
     #undef FROM
 }
 int map_air(int level, int stage, EvilAirMap *out) {

@@ -504,6 +504,7 @@ static void draw_kind(int kind, double x, double y, double size, int alpha) {
     box(x, y, size, size, c | (U32)alpha);
     if (size >= 14 * U) text((int)x + U, (int)y + U, WHITE, "%02X", kind);
 }
+static void draw_ways(void);
 static void draw_ground(int alpha) {
     int x, y, r = (int)((s_x + s_map_w / s_zoom) / TILE), b = (int)((s_y + (s_map_b - s_map_t) / s_zoom) / TILE);
     for (y = (int)limit(floor(s_y / TILE), 0, 1e6); y <= b && y < s_now->header.height; y++) {
@@ -527,10 +528,37 @@ const ObjectKind *object_kind(const StageObject *o) {
     }
     return found;
 }
+/* What a player would call them; the others are as in object_list.c. page: where they are in the list. */
+enum { PAGE_ENEMIES, PAGE_TREATS, PAGE_MOVING, PAGE_ALL, PAGES };
+static const struct { U8 layer, type, page; const char *name; } k_called[] = {
+    { 1, 25, PAGE_ENEMIES, "Skullmonkey, walks a bit" }, { 1, 26, PAGE_ENEMIES, "Skullmonkey, walks" }, { 1, 27, PAGE_ENEMIES, "Skullmonkey, walks far" },
+    { 1, 8, PAGE_ENEMIES, "Blue one, walks a bit" }, { 1, 9, PAGE_ENEMIES, "Blue one, walks" }, { 1, 10, PAGE_ENEMIES, "Blue one, walks far" },
+    { 1, 5, PAGE_ENEMIES, "Hot one, walks a bit" }, { 1, 6, PAGE_ENEMIES, "Hot one, walks" }, { 1, 7, PAGE_ENEMIES, "Hot one, walks far" },
+    { 1, 35, PAGE_ENEMIES, "Ynt, walks a bit" }, { 1, 36, PAGE_ENEMIES, "Ynt, walks" }, { 1, 37, PAGE_ENEMIES, "Ynt, walks far" },
+    { 1, 45, PAGE_ENEMIES, "Jumping monkey" }, { 1, 21, PAGE_ENEMIES, "Jumping monkey, bursts" }, { 1, 28, PAGE_ENEMIES, "Monkey in a hole" }, { 1, 29, PAGE_ENEMIES, "Monkey with a spear" },
+    { 1, 23, PAGE_ENEMIES, "Flying monkey" }, { 1, 24, PAGE_ENEMIES, "Flying monkey, strong" }, { 1, 22, PAGE_ENEMIES, "Flying one, comes back" },
+    { 1, 33, PAGE_ENEMIES, "Flying ynt" }, { 1, 34, PAGE_ENEMIES, "Flying ynt, strong" }, { 1, 102, PAGE_ENEMIES, "Flying bird" },
+    { 1, 101, PAGE_ENEMIES, "Small bird" }, { 1, 103, PAGE_ENEMIES, "Small bird, second" },
+    { 1, 48, PAGE_ENEMIES, "Ball eater" }, { 1, 49, PAGE_ENEMIES, "Ball eater, second" }, { 1, 50, PAGE_ENEMIES, "Ball eater, third" },
+    { 1, 105, PAGE_ENEMIES, "Snow blower" }, { 1, 106, PAGE_ENEMIES, "Snow blower, second" }, { 1, 107, PAGE_ENEMIES, "Snow blower, third" }, { 1, 127, PAGE_ENEMIES, "Snow blower, frozen" }, { 1, 67, PAGE_ENEMIES, "Shooter" },
+    { 1, 68, PAGE_ENEMIES, "Head shooter" }, { 1, 109, PAGE_ENEMIES, "Hovering robot" }, { 1, 30, PAGE_ENEMIES, "Mine that waits" }, { 3, 25, PAGE_ENEMIES, "Mine" },
+    { 1, 81, PAGE_ENEMIES, "Fire ball" }, { 1, 82, PAGE_ENEMIES, "Fire vent" }, { 1, 85, PAGE_ENEMIES, "Fire vent, large" },
+    { 2, 42, PAGE_TREATS, "Exit" }, { 2, 10, PAGE_TREATS, "Checkpoint" }, { 2, 2, PAGE_TREATS, "Clay ball" }, { 2, 3, PAGE_TREATS, "Green bullets" }, { 2, 9, PAGE_TREATS, "Extra life" },
+    { 2, 8, PAGE_TREATS, "Halo" }, { 2, 24, PAGE_TREATS, "Swirly Q" }, { 2, 23, PAGE_TREATS, "1970's icon" }, { 2, 41, PAGE_TREATS, "Surprise ball" }, { 2, 12, PAGE_TREATS, "Universe Enema" },
+    { 2, 13, PAGE_TREATS, "Phart Head" }, { 2, 16, PAGE_TREATS, "Phoenix Hand" }, { 2, 14, PAGE_TREATS, "Super Willie" }, { 2, 26, PAGE_TREATS, "Hamster" }, { 2, 11, PAGE_TREATS, "Yellow bird" },
+    { 2, 21, PAGE_TREATS, "Makes him small" }, { 2, 22, PAGE_TREATS, "Makes him large" }, { 2, 43, PAGE_TREATS, "Exit (3 Swirly Qs)" }, { 2, 44, PAGE_TREATS, "Exit (1970's)" }, { 2, 45, PAGE_TREATS, "Sign" },
+};
+enum { CALLED = sizeof(k_called) / sizeof(k_called[0]) };
+static int called(const ObjectKind *k) {
+    int i;
+    for (i = 0; i < CALLED; i++) if (k_called[i].layer == k->layer && k_called[i].type == k->type) return i;
+    return -1;
+}
+static const char *kind_called(const ObjectKind *k) { int i = called(k); return i < 0 ? k->name : k_called[i].name; }
 static const char *object_name(const StageObject *o) {
     static char buf[32];
     const ObjectKind *k = object_kind(o);
-    if (k) return k->name;
+    if (k) return kind_called(k);
     snprintf(buf, sizeof(buf), "%d:%d, not used", o->layer, o->type);
     return buf;
 }
@@ -635,6 +663,9 @@ static void place_new(const ObjectKind *k, int x, int y) {
         o.l = k->l; o.t = k->t; o.r = k->r; o.b = k->b;
     }
     move_object(&o, x, y);
+    if (s_now->map.on && path_kind(&o) == PATH_FLIES) path_new(s_now, &o, NULL);
+    else if (s_now->map.on && path_kind(&o)) o.group = 0;
+    if (thing_wait(&o)) o.group = (x / 8) % thing_wait(&o);         /* not all at once */
     add_object(&o);
 }
 /* Only what a level of some disc has pictures for, or the stage uses, can be added. */
@@ -1007,17 +1038,27 @@ static int kind_row(int i, int x, int y, int w) {
 }
 
 static int s_offered[400], s_offered_count;
-/* What a map needs first, then who lives in the base's level, then all others. */
+static int s_page;
+/* In the order of k_called; first who lives in the base's level, then all others. */
 static int offer_place(const ObjectKind *k) {
-    static const unsigned char k_first[] = { 42, 10, 2, 3, 9, 8, 24, 23, 12, 13, 16, 14, 26, 43, 44, 45 };     /* exit, checkpoint, clay, ... */
-    unsigned i;
+    int i = called(k);
     if (!s_now->map.on) return 0;
-    for (i = 0; i < sizeof(k_first); i++) if (k->layer == 2 && k->type == k_first[i]) return (int)i;
-    return k->sprite && stage_sprite(s_disc, k->sprite) ? k->layer == 1 ? 50 : 51 : 52;
+    if (s_page == PAGE_TREATS && i >= 0) return i;
+    return (i < 0 ? CALLED : i) + (k->sprite && stage_sprite(s_disc, k->sprite) ? 0 : 200);
+}
+static int on_page(const ObjectKind *k) {
+    int i = called(k);
+    if (!s_now->map.on || s_page == PAGE_ALL) return 1;
+    if (s_page == PAGE_MOVING) return k->layer == 3 && i < 0;
+    return i >= 0 && k_called[i].page == s_page;
 }
 /* Over the nearest floor below, as high as the original has it; for a map only. */
 static int stand_above(const ObjectKind *k) {
-    if (k->layer == 1) return strstr(k->name, "Flying") || strstr(k->name, "Bird") ? -1 : 0;
+    StageObject o = { 0 };
+    o.layer = k->layer;
+    o.type = k->type;
+    if (path_kind(&o) == PATH_FLIES || (k->layer == 1 && k->type == 109)) return -1;
+    if (k->layer == 1) return 0;
     if (k->layer != 2) return -1;
     switch (k->type) {
     case 42: case 43: case 44: return 96;
@@ -1047,10 +1088,12 @@ static int object_row(int i, int x, int y, int w) {
         draw_picture(p, x + 10 * U - p->w * size / 2, y + 9.5 * U - p->h * size / 2, p->w * size, p->h * size, WHITE);
     }
     {
-        const char *name = k->layer != 2 ? k->name : k->type == 42 ? "Exit" : k->type == 43 ? "Exit (3 Swirly Qs)" : k->type == 44 ? "Exit (1970's)" : k->type == 10 ? "Checkpoint" : k->name;
+        const char *name = kind_called(k);
         int most = (w - 22 * U) / (6 * U);
-        text_part(x + 22 * U, y + 2 * U, WHITE, name, most);
-        if ((int)strlen(name) > most) text(x + 22 * U, y + 11 * U, WHITE, "%s", name + most);
+        int cut = (int)strlen(name) > most ? most : (int)strlen(name);
+        while (name[cut] && cut > 1 && name[cut] != ' ') cut--;         /* between two words */
+        text_part(x + 22 * U, y + 2 * U, WHITE, name, cut);
+        if (name[cut]) text_part(x + 22 * U, y + 11 * U, WHITE, name + cut + 1, most);
     }
     return 0;
 }
@@ -1070,6 +1113,118 @@ static void value_row(int x, int *y, int w, const char *label, void *field, int 
     else *(int *)field = v;
 }
 
+/* ---- the way of what flies ---- */
+static int s_drawing;                       /* 1 = the next line drawn on the map is its way */
+static short s_line[2000][2];
+static int s_lineCount;
+static const char *const k_shapes[PATH_SHAPES] = { "Side to side", "Up and down", "Circle", "Eight", "Swoop", "Drawn", "Drawn, round" };
+static void thing_panel(StageObject *o, int x, int *y, int w) {
+    int d, wait = thing_wait(o), step;
+    MapPath *way = path_of(s_now, o);
+    char buf[24];
+    if (wait) {                             /* 50 steps are a second */
+        snprintf(buf, sizeof(buf), "%.1f", o->group / 50.0);
+        d = number_row(x, *y, w, "Waits s", buf);
+        *y += 12 * U;
+        if (d) { change(); o->group = (int)limit(o->group + d * 5, 0, wait - 1); }
+    }
+    if (!path_kind(o)) {
+        if ((o->layer & 15) == 2 && (o->type == 41 || o->type == 45)) value_row(x, y, w, "Which", &o->group, 4);
+        *y += 2 * U;
+        return;
+    }
+    text(x, *y, GREY, "Its way:"); *y += 9 * U;
+    step = button(x + w - 10 * U, *y, 10 * U, 0, ">") - button(x, *y, 10 * U, 0, "<");
+    snprintf(buf, sizeof(buf), "The level's %d", o->group);
+    text_part(x + 13 * U, *y + 2 * U, WHITE, way ? k_shapes[way->shape] : o->group ? buf : "Stays there", (w - 26 * U) / (6 * U));
+    *y += 14 * U;
+    if (step) {                             /* none, the five shapes, and what was drawn if there is something */
+        int at = way ? way->shape : -1, last = way && way->nodes > 1 ? PATH_SHAPES : PATH_LINE;
+        change();
+        at += step;
+        if (at < -1) at = last - 1;
+        if (at >= last) at = -1;
+        if (at < 0) { if (way && way->nodes > 1) { way->shape = PATH_ACROSS; } else o->group = 0; }
+        else if (way || (way = path_new(s_now, o, NULL))) way->shape = (short)at;
+        return;
+    }
+    if (way) {
+        if (way->shape < PATH_LINE) {
+            if (way->shape != PATH_DOWN) value_row(x, y, w, "Wide", &way->w, 2);
+            if (way->shape != PATH_ACROSS) value_row(x, y, w, "High", &way->h, 2);
+        }
+        value_row(x, y, w, "Fast", &way->speed, 2);
+        path_limit(way);
+    }
+    if (button(x, *y, w, s_drawing, s_drawing ? "Draw it on the map" : "Draw its way")) s_drawing = !s_drawing;
+    *y += 15 * U;
+}
+/* All ways, the chosen one bright; what flies goes along. */
+static void draw_ways(void) {
+    static short p[300][2];
+    int i, k, n;
+    if (!s_now->map.on) return;
+    for (i = 0; i < s_now->objectCount; i++) {
+        const StageObject *o = &s_now->objects[i];
+        double t, x, y;
+        int on = i == s_object, leg;
+        U32 c = on ? YELLOW : 0xFFD04070;
+        if (!path_kind(o) || !o->group || !(n = path_seen(s_now, o, p, 300))) continue;
+        glDisable(GL_TEXTURE_2D);
+        colour(c);
+        glBegin(GL_LINE_LOOP);
+        for (k = 0; k < n; k++) glVertex2d(to_x(o->x + p[k][0]), to_y(o->y + p[k][1]));
+        glEnd();
+        for (k = 0; on && k < n; k++) box(to_x(o->x + p[k][0]) - U / 2, to_y(o->y + p[k][1]) - U / 2, U, U, c);     /* the closer, the slower */
+        t = SDL_GetTicks() / 1000.0 * 50 / 8;
+        leg = (int)t % n;
+        t -= floor(t);
+        x = p[leg][0] + (p[(leg + 1) % n][0] - p[leg][0]) * t;
+        y = p[leg][1] + (p[(leg + 1) % n][1] - p[leg][1]) * t;
+        box(to_x(o->x + x) - 2 * U, to_y(o->y + y) - 2 * U, 4 * U, 4 * U, c);
+        if (on) {
+            const MapPath *way = path_of(s_now, o);
+            for (k = 0; way && way->shape >= PATH_LINE && k < way->nodes; k++) box(to_x(o->x + way->node[k][0]) - 3 * U / 2, to_y(o->y + way->node[k][1]) - 3 * U / 2, 3 * U, 3 * U, WHITE);
+        }
+    }
+    if (s_lineCount > 1) {
+        colour(WHITE);
+        glDisable(GL_TEXTURE_2D);
+        glBegin(GL_LINE_STRIP);
+        for (k = 0; k < s_lineCount; k++) glVertex2d(to_x(s_line[k][0]), to_y(s_line[k][1]));
+        glEnd();
+    }
+}
+/* What was drawn becomes its way: a ring if it ends near where it began, else there and back. */
+static void drawn(void) {
+    StageObject *o = &s_now->objects[s_object];
+    MapPath way = { PATH_LINE, 96, 48, 4, 0, { { 0 } } }, *had = path_of(s_now, o);
+    double all = 0, gone = 0, ex, ey;
+    int i, n, k = 0;
+    for (i = 1; i < s_lineCount; i++) all += hypot(s_line[i][0] - s_line[i - 1][0], s_line[i][1] - s_line[i - 1][1]);
+    if (all < 24) { s_lineCount = 0; note("Draw a longer line"); return; }
+    ex = s_line[s_lineCount - 1][0] - s_line[0][0];
+    ey = s_line[s_lineCount - 1][1] - s_line[0][1];
+    if (hypot(ex, ey) < 24 + all / 10 && all > 80) way.shape = PATH_RING;
+    n = (int)limit(all / 32 + 2, 3, PATH_NODES);
+    if (had) { way.w = had->w; way.h = had->h; way.speed = had->speed; }
+    for (i = 0; i < s_lineCount && k < n; i++) {
+        double want = all * k / (way.shape == PATH_RING ? n : n - 1);
+        if (i) gone += hypot(s_line[i][0] - s_line[i - 1][0], s_line[i][1] - s_line[i - 1][1]);
+        if (gone + 0.01 < want) continue;
+        way.node[k][0] = (short)(s_line[i][0] - o->x);
+        way.node[k++][1] = (short)(s_line[i][1] - o->y);
+    }
+    way.nodes = (short)k;
+    s_lineCount = 0;
+    change();
+    o = &s_now->objects[s_object];
+    had = path_of(s_now, o);
+    path_limit(&way);
+    if (had) *had = way;
+    else if (!path_new(s_now, o, &way)) note("There are too many ways");
+}
+
 static void objects_panel(int x, int y, int w) {
     int i;
     if (s_object >= 0) {
@@ -1077,8 +1232,9 @@ static void objects_panel(int x, int y, int w) {
         int ox = o->x, oy = o->y, half = w / 2 - U;
         text(x, y, YELLOW, "%s", object_name(o));
         y += 10 * U;
-        text(x, y, GREY, "layer %d type %d", o->layer, o->type);
+        if (!s_now->map.on) text(x, y, GREY, "layer %d type %d", o->layer, o->type);
         y += 10 * U;
+        if (s_now->map.on) y -= 10 * U;
         value_row(x, &y, w, "X", &o->x, 2);
         value_row(x, &y, w, "Y", &o->y, 2);
         if (o->x != ox || o->y != oy) {         /* where it is made goes along */
@@ -1086,18 +1242,25 @@ static void objects_panel(int x, int y, int w) {
             o->x = (short)ox; o->y = (short)oy;
             move_object(o, nx, ny);
         }
-        value_row(x, &y, w, "Group", &o->group, 4);
-        value_row(x, &y, w, "Channel", &o->channel, 1);
-        text(x, y + U, GREY, "Made when seen:");
-        y += 10 * U;
-        value_row(x, &y, w, "Left", &o->l, 2);
-        value_row(x, &y, w, "Top", &o->t, 2);
-        value_row(x, &y, w, "Right", &o->r, 2);
-        value_row(x, &y, w, "Bottom", &o->b, 2);
+        if (s_now->map.on) thing_panel(o, x, &y, w);
+        else {
+            value_row(x, &y, w, "Group", &o->group, 4);
+            value_row(x, &y, w, "Channel", &o->channel, 1);
+            text(x, y + U, GREY, "Made when seen:");
+            y += 10 * U;
+            value_row(x, &y, w, "Left", &o->l, 2);
+            value_row(x, &y, w, "Top", &o->t, 2);
+            value_row(x, &y, w, "Right", &o->r, 2);
+            value_row(x, &y, w, "Bottom", &o->b, 2);
+        }
+        o = &s_now->objects[s_object];
         if (button(x, y, half, 0, "Copy")) {
             StageObject n = *o;
+            MapPath *way = path_of(s_now, o), was;
+            if (way) was = *way;
             change();
             move_object(&n, n.x + 16, n.y);
+            if (way) path_new(s_now, &n, &was);
             add_object(&n);
         }
         if (button(x + w / 2, y, half, 0, "Delete")) { change(); remove_object(s_object); }
@@ -1105,8 +1268,13 @@ static void objects_panel(int x, int y, int w) {
     }
     text(x, y, GREY, "Add (%d in stage)", s_now->objectCount);
     y += 10 * U;
+    if (s_now->map.on) {
+        static const char *const pages[PAGES] = { "Foes", "Treats", "Moving", "All" };
+        for (i = 0; i < PAGES; i++) if (button(x + w * i / 4, y, w / 4 - U, s_page == i, pages[i])) { s_page = i; s_list_scroll = 0; s_add = -1; }
+        y += 14 * U;
+    }
     for (i = s_offered_count = 0; i < g_objectKindCount && s_offered_count < 400; i++) {
-        if (object_offered(&g_objectKinds[i])) s_offered[s_offered_count++] = i;
+        if (on_page(&g_objectKinds[i]) && object_offered(&g_objectKinds[i])) s_offered[s_offered_count++] = i;
     }
     for (i = 1; i < s_offered_count; i++) {
         int k, one = s_offered[i], place = offer_place(&g_objectKinds[one]);
@@ -1213,12 +1381,12 @@ static void paint_stamp(int col, int row, int startCol, int startRow) {
 }
 
 static void use_map(void) {
-    static int drag, dx, dy, startCol, startRow, pushed, moved, panX, panY, resize;
+    static int drag, dx, dy, startCol, startRow, pushed, moved, panX, panY, resize, node;
     double wx = s_x + in.x / s_zoom, wy = s_y + (in.y - s_map_t) / s_zoom;
     int here = !editor_window && in.x < s_map_w && in.y >= s_map_t && in.y < s_map_b;
     int tx = (int)floor(wx / TILE), ty = (int)floor(wy / TILE), col, row;
     int space = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_SPACE];
-    enum { NONE, PAN, PAINT, PICK, MOVE, KIND };
+    enum { NONE, PAN, PAINT, PICK, MOVE, KIND, LINE, NODE };
 
     if (here && in.wheel) {
         static const double steps[] = { 0.125, 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8 };
@@ -1297,8 +1465,30 @@ static void use_map(void) {
         if (drag == KIND) stage_set_kind(s_now, tx, ty, s_kind);
         if (here) frame(to_x(tx * TILE), to_y(ty * TILE), TILE * s_zoom, TILE * s_zoom, U, YELLOW);
         break;
-    case TOOL_OBJECTS:
-        if (here && in.rclick) s_add = -1;
+    case TOOL_OBJECTS: {
+        MapPath *way = s_object >= 0 ? path_of(s_now, &s_now->objects[s_object]) : NULL;
+        if (here && in.rclick) s_add = -1, s_drawing = 0;
+        if (s_object < 0) s_drawing = 0;
+        if (s_drawing && drag == NONE && here && in.click) { drag = LINE; s_lineCount = 0; s_add = -1; }
+        if (drag == LINE) {
+            if (s_lineCount < 2000 && (!s_lineCount || s_line[s_lineCount - 1][0] != (short)wx || s_line[s_lineCount - 1][1] != (short)wy)) {
+                s_line[s_lineCount][0] = (short)limit(wx, -2000, 32000);
+                s_line[s_lineCount++][1] = (short)limit(wy, -2000, 32000);
+            }
+            if (!in.left) { drag = NONE; s_drawing = 0; drawn(); }
+            break;
+        }
+        if (way && way->shape >= PATH_LINE && drag == NONE && here && in.click && s_add < 0) {      /* one of its points */
+            const StageObject *o = &s_now->objects[s_object];
+            int k;
+            for (k = 0; k < way->nodes && drag == NONE; k++) if (fabs(in.x - to_x(o->x + way->node[k][0])) <= 3 * U && fabs(in.y - to_y(o->y + way->node[k][1])) <= 3 * U) { drag = NODE; node = k; pushed = 0; }
+        }
+        if (drag == NODE && way) {
+            const StageObject *o = &s_now->objects[s_object];
+            if (!pushed && (abs((int)wx - o->x - way->node[node][0]) > 1 || abs((int)wy - o->y - way->node[node][1]) > 1)) { change(); pushed = 1; o = &s_now->objects[s_object]; way = path_of(s_now, o); }
+            if (pushed) { way->node[node][0] = (short)(wx - o->x); way->node[node][1] = (short)(wy - o->y); path_limit(way); }
+            break;
+        }
         if (s_add >= 0) {
             const Picture *p = picture(g_objectKinds[s_add].sprite);
             int x = in.shift ? (int)wx : ((int)wx & ~7), y = in.shift ? (int)wy : ((int)wy | 15);
@@ -1329,6 +1519,7 @@ static void use_map(void) {
             }
         }
         break;
+    }
     case TOOL_ZONES:
         if (here && in.click) {
             int was = s_zone;
@@ -1393,6 +1584,7 @@ static void draw_map(void) {
         if (layer_shown(order[i])) draw_layer(order[i]);
     }
     if (!done && s_show_objects) draw_objects();
+    if (s_tool == TOOL_OBJECTS) draw_ways();
     if (s_tool == TOOL_GROUND) draw_ground(0x90);
     else if (s_show_ground) draw_ground(0x50);
     if (s_tool == TOOL_ZONES) draw_zones();

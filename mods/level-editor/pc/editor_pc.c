@@ -119,6 +119,7 @@ static int edited_asset(int number, EvilAsset *a) {
     case EVIL_GROUND: a->data = s_view.kinds; return 1;
     case EVIL_OBJECTS: a->data = s_view.objects; return 1;
     case EVIL_ZONES: a->data = s_view.zones; return 1;
+    case EVIL_SWITCH_MAPS: a->data = s_view.paths; return s_view.paths != 0;
     }
     return 0;
 }

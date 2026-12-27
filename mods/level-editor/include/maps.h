@@ -36,6 +36,25 @@ void map_air_new(EvilAir *air);             /* as the level has it */
 void map_air_read(const char *words, EvilAir *air);     /* "own 0 fog 90 ...": the rest as in map_air_new() */
 void map_air_limit(EvilAir *air);           /* each number within what is possible */
 int  map_air(int level, int stage, EvilAirMap *out);        /* for evil_air_of */
+/* ---- paths.c ---------------------------------------------------------------
+ * The group of a thing that flies or moves is its path: 0 = none, else one of its level's, from 1 on, or one of the
+ * map's own, from PATH_OWN on. The game gets the level's list with the map's after it. */
+struct Stage;
+struct StageObject;
+enum { PATH_OWN = 1001 };
+enum { PATH_ACROSS, PATH_DOWN, PATH_CIRCLE, PATH_EIGHT, PATH_SWOOP, PATH_LINE, PATH_RING, PATH_SHAPES };      /* the last two are drawn */
+typedef struct MapPath MapPath;
+enum { PATH_NEVER, PATH_CAN, PATH_FLIES };
+int  path_kind(const struct StageObject *o);                    /* does its group say a path? PATH_FLIES: it should have one */
+MapPath *path_of(struct Stage *s, const struct StageObject *o);     /* one of the map's own, or 0 */
+MapPath *path_new(struct Stage *s, struct StageObject *o, const MapPath *like);     /* its own from now on; 0 = there are too many */
+void path_limit(MapPath *p);
+int  path_points(const MapPath *p, short (*to)[2], int most);   /* 8 steps from each to the next, and from the last to the first */
+int  path_seen(const struct Stage *s, const struct StageObject *o, short (*to)[2], int most);   /* of any thing; how many */
+void path_tidy(struct Stage *s);                                /* each has its own, and none is left over */
+int  path_most(const struct Stage *s);                          /* how many its level has */
+void *path_list(const struct Stage *s, struct StageObject *things);     /* for the game; the things' groups are changed to fit */
+int  thing_wait(const struct StageObject *o);                   /* its group says when it begins: the least that is too late, in steps; or 0 */
 void map_exits(struct Stage *map);          /* they lead out of it */
 void map_top(void *file, const struct Stage *map);          /* for stage_save */
 
