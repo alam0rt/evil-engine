@@ -59,7 +59,7 @@ int vapour_also_wanted(void) { return wanted(4, lake_also); }
 int vapour_fog_wanted(int level) { return level == 20 ? wanted(16, castle_fog) : vapour_also_wanted(); }
 int vapour_gusts_wanted(void) { return wanted(8, 0); }
 
-void vapour_lake(const VapourLake *lake, int strip, int down, int camX, unsigned time, void *ot, int buffer) {
+void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int camX, unsigned time, void *ot, int buffer) {
     static LightProgram shaders[2][LAKE_STRIPS] = {
         { { .fragment = SHADER("0.0", "0.0") }, { .fragment = SHADER("1.0", "0.0") },
           { .fragment = SHADER("2.0", "0.0") }, { .fragment = SHADER("3.0", "0.0") } },
@@ -77,6 +77,7 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int camX, unsigned
     p->offX = p->offY = -0.5f;
     p->x = camX;
     p->y = -lake->down - down;
+    p->down = sinks / 65536.0f;
     p->time = time * 0.02f;
     p->r = lake->r / 100.0f;
     p->g = lake->g / 100.0f;

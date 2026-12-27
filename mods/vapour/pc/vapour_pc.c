@@ -82,7 +82,7 @@ static const char k_fog[] =
     "void main() {\n"
     "  vec4 air = texture2D(uFlow, gl_TexCoord[0].zw);\n"
     "  float t = uLight.w * 0.25;\n"
-    "  vec2 p = gl_TexCoord[0].xy * vec2(0.030,0.052) - air.xy*0.5;\n"
+    "  vec2 p = gl_TexCoord[0].xy * vec2(0.030,0.052) - clamp(air.xy*0.15, -0.08, 0.08);\n"
     "  p += 0.9 * vec2(cloud(p*0.7+vec2(t*0.5,0)), cloud(p*0.9+vec2(7,-t*0.4)));\n"
     "  float puffs = 0.52*cloud(p-vec2(t*0.6,0)) + 0.30*cloud(p*2.2+t*vec2(0.3,0.4)) + 0.18*cloud(p*4.9-vec2(t,0));\n"
     "  float thick = smoothstep(0.05, 0.95, max(air.z, 0.0) * (0.35 + 1.5*puffs));\n"
@@ -253,7 +253,7 @@ void vapour_render(const VapourField *source, void *ot, int buffer) {
     LightPacket *p = &packets[buffer];
     SetLightField(p);
     p->shader = f->foggy ? &on_floors : &shader;
-    p->level = f->place->among;
+    p->level = p->down = f->place->among;
     mist = air_now(f);
     if (!mist) return;
     write_sums(f, mist);

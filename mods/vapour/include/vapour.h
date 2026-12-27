@@ -165,7 +165,7 @@ int  vapour_gusts_wanted(void);              /* in Worm Graveyard; Ynt Eggs alwa
 void vapour_falls(const VapourFalls *f, int x, int down, unsigned time, void *ot, int buffer);
 void vapour_sky(const VapourLake *lake, int camX, unsigned time, void *ot, int buffer);
 void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, int buffer);
-void vapour_lake(const VapourLake *lake, int strip, int down, int camX, unsigned time, void *ot, int buffer);
+void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int camX, unsigned time, void *ot, int buffer);
 
 /* Tendrils of steam that rise from it, in the place of a layer with columns. */
 enum { PLUMES_MOST = 4, PLUME_LAYERS = 3, STEAMS = 7 };

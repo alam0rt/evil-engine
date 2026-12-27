@@ -72,7 +72,7 @@ typedef struct LightPacket {
     float cell, offX, offY;
     float x, y, time, r, g, b;
     int soft;                           /* 1 = one pixel for one of the game's is enough */
-    int level;                          /* it goes with the level, also between two steps */
+    float level, down;                  /* it goes with the level to the sides and down, also between two steps: 1 = as fast */
 } LightPacket;
 void SetLightField(LightPacket *p);
 

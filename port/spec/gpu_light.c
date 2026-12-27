@@ -6,8 +6,8 @@
 enum { ADDED = 1 << 5, PER_PIXEL = 2, HAZE_REACH = 6 };
 
 static void sheet(const GpuPlace *at, const LightPacket *p) {
-    int i, level = p && p->level;
-    float moveX = level ? at->moveX : 0, moveY = level ? at->moveY : 0;
+    int i;
+    float moveX = p ? at->moveX * p->level : 0, moveY = p ? at->moveY * p->down : 0;
     glBegin(GL_TRIANGLE_STRIP);
     for (i = 0; i < 4; i++) {
         int x = (i & 1) ? VIEW_W + at->marginX : -at->marginX;

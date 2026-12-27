@@ -196,7 +196,9 @@ static void Steam(int which) {
     Place(which, steam);
     if (steam.count) vapour_steam(&steam, which, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
-/* The lake of Ynt Eggs does not go up and down with the camera. The sludge does, as its furthest crust. */
+/* The lake of Ynt Eggs does not go up and down with the camera. The others do, each strip as the layer whose
+ * place it takes, and the sludge as its furthest crust. */
+static int StripDown(int i) { return lake->also ? -((g_pGameState->camY * g_pGameState->level.Layer(lake->strips[i])->scrollY) >> 16) : 0; }
 static int Down() { return lake->also >= ALSO_WATER ? -((g_pGameState->camY * g_pGameState->level.Layer(lake->strips[0])->scrollY) >> 16) : 0; }
 static void Water() {
     VapourWater with;
@@ -254,6 +256,6 @@ extern "C" void lake_draw(void *grid) {
     if (grid == still && lake->sky && vapour_water_wanted()) vapour_sky(lake, g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
     if (!Shown()) return;
     for (i = 0; i < LAKE_STRIPS; i++)
-        if (strips[i] == grid) vapour_lake(lake, i, Down(), g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+        if (strips[i] == grid) vapour_lake(lake, i, StripDown(i), lake->also ? g_pGameState->level.Layer(lake->strips[i])->scrollY : 0, g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
     for (i = 0; i < PLUME_LAYERS; i++) if (columns[i] == grid) Steam(i);
 }
