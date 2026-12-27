@@ -103,9 +103,15 @@ def commands(port, out):
     with open(f'{out}/new.ini', 'w') as f:
         f.write('wide = 0\nphantoms = 1\n')         # the first changes the game, and is known to
     bad = []
-    for want, *args in ((0, '--check'), (0, '--verify', f'{out}/ghost.replay'), (1, '--verify', f'{out}/spoilt.replay')):
+    with open(f'{out}/ghost.replay') as f:
+        text = f.read()
+    with open(f'{out}/claims.replay', 'w') as f:
+        f.write(text.replace('\nrules test\n', '\nrules reskullpted\n'))
+    for want, *args in ((0, '--check'), (0, '--verify', f'{out}/ghost.replay'), (1, '--verify', f'{out}/spoilt.replay'), (1, '--verify', f'{out}/claims.replay')):
+        # A run is checked without any screen, as on a server.
+        env['SDL_VIDEODRIVER'] = 'none' if '--verify' in args else 'offscreen'
         done = subprocess.run(['timeout', str(100 * PATIENCE), port, *args], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
-        if done.returncode != want:
+        if done.returncode != want or ('--verify' in args and done.stdout.count('finished no') != 1):
             bad.append(f'{" ".join(args)}: exit {done.returncode} and not {want}\n{done.stdout}')
     return bad
 

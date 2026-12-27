@@ -49,6 +49,8 @@ const Counts *records_now(void);                        /* of the present visit 
 
 void records_time(char *out, unsigned size, unsigned steps);      /* 1:02.34 */
 const char *records_key(void);              /* what the present visit would be kept under; known after its first step */
+/* The same for any other: an EvilPlay, whether all was as in the original, and what evil_rules said. */
+const char *records_key_of(int play, int original, const char *rules);
 /* Called when the present run is the quickest so far, with what it is kept under. */
 extern void (*g_recordsBest)(int level, int stage, const char *rules);
 

@@ -23,8 +23,6 @@ impl Checker {
         for name in ["HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME"] {
             game.env(name, &self.folder);
         }
-        // Without a window it still asks for a screen.
-        game.env("SDL_VIDEODRIVER", "offscreen");
         game
     }
     pub fn version(&self) -> std::io::Result<String> {
@@ -58,7 +56,9 @@ impl Checker {
 fn judge(code: Option<i32>, said: &str, same_version: bool) -> Option<Checked> {
     let says = |what: &str| said.lines().any(|l| l.starts_with(what));
     match code {
-        Some(0) if says("TRUE:") => Some(Checked::True),
+        // One in which he only stands about is the quickest of all.
+        Some(0) if says("TRUE:") && says("finished no") => Some(Checked::False),
+        Some(0) if says("TRUE:") && says("finished yes") => Some(Checked::True),
         Some(1) if says("NOT TRUE:") && same_version => Some(Checked::False),
         // Another version may come out another way without anybody having lied.
         Some(1) if says("NOT TRUE:") => Some(Checked::Other),
@@ -102,12 +102,20 @@ mod tests {
 
     #[test]
     fn only_the_game_says_what_is_false() {
-        let (yes, no) = ("steps 9\nTRUE: the same in all 8 sums\n", "steps 9\nNOT TRUE: another game from step 50 on\n");
+        let (yes, no) = ("finished yes\nTRUE: the same in all 8 sums\n", "finished yes\nNOT TRUE: another game from step 50 on\n");
         assert_eq!(judge(Some(0), yes, true), Some(Checked::True));
         assert_eq!(judge(Some(0), yes, false), Some(Checked::True));
         assert_eq!(judge(Some(1), no, true), Some(Checked::False));
         assert_eq!(judge(Some(1), no, false), Some(Checked::Other));
-        for (code, said) in [(Some(1), ""), (Some(0), ""), (Some(2), yes), (None, no), (None, "")] {
+        assert_eq!(judge(Some(0), "finished no\nTRUE: the same\n", true), Some(Checked::False));
+        for (code, said) in [
+            (Some(0), "TRUE: a version that does not say if it was finished\n"),
+            (Some(1), ""),
+            (Some(0), ""),
+            (Some(2), yes),
+            (None, no),
+            (None, ""),
+        ] {
             assert_eq!(judge(code, said, true), None);
         }
     }

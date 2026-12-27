@@ -87,6 +87,11 @@ static int host_sdl_init(void) {
         SDL_SetHintWithPriority(SDL_HINT_VIDEODRIVER, "wayland,x11", SDL_HINT_DEFAULT);
     }
 #endif
+    if (g_portJob == PORT_JOB_VERIFY) {     /* also on a server, which has no screen */
+        if (SDL_Init(SDL_INIT_EVENTS) != 0) return -1;
+        port_gl_none();
+        return 0;
+    }
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         port_fail(k_no_start, "SDL_Init failed: %s", SDL_GetError());
         return -1;

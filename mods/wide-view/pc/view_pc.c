@@ -98,7 +98,11 @@ static const PortSetting k_settings[] = {
 };
 /* Things begin when they come into the picture: earlier in a wider one. In a 4:3 window
  * without zoom there is no more to see, and so nothing that differs. */
-static const char *unofficial(void) { return g_viewMarginY ? "VIEW DISTANCE" : g_viewMargin ? "WIDE VIEW" : 0; }
+static const char *unofficial(void) {
+    /* A replay has the view that it was played with, whatever the window shows. */
+    if (evil_watching()) return g_playMarginY ? "VIEW DISTANCE" : g_playMargin ? "WIDE VIEW" : 0;
+    return g_viewMarginY ? "VIEW DISTANCE" : g_viewMargin ? "WIDE VIEW" : 0;
+}
 static void init(void) { g_viewFar = zoom_place; }
 /* By the settings and not the margins: a level makes its first sprites before they are known. */
 static int more_memory(void) {

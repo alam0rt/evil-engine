@@ -56,6 +56,7 @@ void evil_stage(int left);
 void evil_game(int what, int kind, int count);
 void evil_only_shown(void);     /* this stage is only scenery, until the next one */
 void evil_gave_up(void);        /* what starts now is not what comes after this stage */
+int  evil_finished(void);       /* 1 = the stage that is played is at its end, and the next one is about to come */
 int  evil_holds(void);          /* 1 = the next stage has to wait */
 int  evil_hold(unsigned pressed);           /* pc/evil_pc.c */
 void evil_enemy_made(void *enemy, int type);

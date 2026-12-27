@@ -309,8 +309,10 @@ static void apply(const int *view) {
     g_playEdge = view[2];
 }
 
+static void verified(void);
 int replay_begins(ReplayStart *s) {
     int i;
+    if (s_playing == PLAYING && g_portJob == PORT_JOB_VERIFY) verified();   /* it goes on after the end of the stage */
     s_recording = 0;
     if (s_playing == ASKED) {
         s_playing = PLAYING;
@@ -339,15 +341,36 @@ int replay_begins(ReplayStart *s) {
 }
 
 static ReplayKeys s_keys;                   /* of this step */
-/* For --verify: what the run says, and whether that is so. */
+/* For --verify: under which rules it is really played, from step to step. A run only says so. */
+static char s_rules[sizeof(s_shown.rules)];
+static int s_original, s_mixed;
+static void note_rules(void) {
+    char rules[sizeof(s_rules)];
+    if (!s_at) s_original = 1;
+    if (evil_unofficial()) s_original = 0;
+    evil_rules(rules, sizeof(rules));
+    if (!s_at) strcpy(s_rules, rules);
+    else if (strcmp(rules, s_rules)) s_mixed = 1;
+}
+/* ... and what of it is so. */
 static void verified(void) {
+    const char *rules = records_key_of(s_shown.kind, s_original, s_rules);
+    int test = !strcmp(s_shown.rules, "test") || !strcmp(s_shown.rules, "crash"), bad = 1;  /* a crash or a test has not worked them out */
     char time[32];
-    records_time(time, sizeof(time), s_shown.steps);
-    printf("level %d stage %d\nrules %s\nsteps %u\ntime %s\n", s_shown.level, s_shown.stage, s_shown.rules, s_shown.steps, time);
+    static int said;
+    if (said++) return;                     /* a step or two may still come */
+    records_time(time, sizeof(time), s_at);
+    printf("level %d stage %d\nrules %s\nsteps %u\ntime %s\nfinished %s\n", s_shown.level, s_shown.stage, s_mixed ? "mixed" : rules, s_at, time,
+           evil_finished() ? "yes" : "no");
     if (s_differs >= 0) printf("NOT TRUE: another game from step %d on\n", s_differs);
-    else printf("TRUE: the same in all %d sums\n", s_shown.sumCount);
+    else if (s_at < s_shown.steps) printf("NOT TRUE: the stage was left after %u of %u steps\n", s_at, s_shown.steps);
+    else if (!test && (s_mixed || strcmp(rules, s_shown.rules))) printf("NOT TRUE: it says that it was played under %s\n", s_shown.rules);
+    else {
+        printf("TRUE: the same in all %d sums\n", s_shown.sumCount);
+        bad = 0;
+    }
     fflush(stdout);
-    g_portJobResult = s_differs >= 0;
+    g_portJobResult = bad;
     port_pad_request_quit();
 }
 int replay_next(ReplayKeys *k) {
@@ -393,6 +416,7 @@ int replay_next(ReplayKeys *k) {
 
 void replay_done(const ReplaySums *(*sums)(void)) {
     if (s_playing == PLAYING) {
+        if (g_portJob == PORT_JOB_VERIFY) note_rules();
         if (++s_left == s_shown.keys[s_key].steps) {
             s_left = 0;
             s_key++;

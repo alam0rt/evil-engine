@@ -66,7 +66,7 @@ int g_portJob, g_portJobResult = 2;
 
 /* Bring up every HAL backend + the BLB heap. Returns 0 on success. */
 static int port_hal_bringup(void) {
-    if (port_gpu_init() != 0) {
+    if (port_gpu_init() != 0 && g_portJob != PORT_JOB_VERIFY) {
         port_panic("GPU backend failed to initialise");
     }
     if (!game_files_ready(g_portNamedGame)) return -1;
