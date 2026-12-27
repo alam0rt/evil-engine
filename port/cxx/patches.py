@@ -119,7 +119,7 @@ PATCHES = [
                     '    if (drawY + base < 0) xy[1] = drawY + (base - 0x8000);\n    else xy[1] = drawY + base;\n'
                     '    SetDrawOffset(&move[b], xy);\n    ::Queue(move[b]);\n}\n',
      '    xy[0] = drawX;\n    xy[1] = drawY;\n    SetDrawOffset(&move[b], xy);\n    ::Queue(move[b]);\n    port_view_repeat(this);\n}\n', 1),
-    # With the wide view BigGrid's packets are made anew in each frame (port/decomp/layer/wide_layers.c).
+    # With the wide view BigGrid's packets are made anew in each frame (port/cxx/extra/wide_layers.cc).
     ('drawable.cc', 'void BigGrid::Queue() {\n', 'void BigGrid::Queue() {\n    if (port_view_wide_grid(this)) return;\n', 1),
     ('drawable.cc', '    xy[0] = 0;\n    xy[1] = b << 8;\n    SetDrawOffset(&reset[b], xy);\n',
      '    xy[0] = 0;\n    xy[1] = 0;\n    SetDrawOffset(&reset[b], xy);\n', 1),

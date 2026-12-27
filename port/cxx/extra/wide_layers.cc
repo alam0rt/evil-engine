@@ -1,5 +1,5 @@
 /* =============================================================================
- * wide_layers.c  --  tile layers in a picture wider than 320 pixels
+ * wide_layers.cc  --  tile layers in a picture wider than 320 pixels
  * =============================================================================
  * - Layers that repeat (SmallGrid, MidGrid) hold every tile once. The renderer
  *   is told how far apart the copies are (SetRepeat).
@@ -14,28 +14,21 @@
  * - A level of one screen's width (three of the bosses) has nothing beside it, so
  *   all its layers are continued like that.
  *
- * The packets come from host memory: the game's heap keeps its layout.
+ * The packets come from host memory: the game's heap keeps its layout. It is written like
+ * src/cxx, for the names of the fields; the functions are in view.h.
  * ========================================================================== */
-#include "common.h"
-#include "globals.h"
+#include "game.hh"
 #include "view.h"
 #include "port_hooks.h"
 #include "port_runtime.h"
-#include <stdlib.h>
 
+extern "C" {
+char *getenv(const char *name);
 int g_viewMargin, g_viewMarginY, g_viewEdge, g_viewAround, g_viewFree;
 int g_viewAdaptive, g_viewTransition;
 int g_playMargin, g_playMarginY, g_playEdge, g_viewKept;
 int (*g_viewFar)(void);
-
-extern void AddPrim(void *ot, void *prim);
-extern void AddPrims(void *ot, void *head, void *tail);
-extern void CatPrim(void *p0, void *p1);
-extern void SetSprt16(void *p);
-extern void SetShadeTex(void *p, int tge);
-extern void SetSemiTrans(void *p, int abe);
-extern void SetDrawTPage(DR_TPAGE *p, int dfe, int dtd, int tpage);
-extern void SetDrawOffset(void *p, u16 *ofs);
+}
 
 typedef struct {
     void *grid;
@@ -53,7 +46,7 @@ static u32       s_next;
 
 void port_view_note_layer(void *grid, int firstColumn, int columns, int w, int h,
                           int wrapX, int wrapY, int scrollX, int speedX, int levelWidth) {
-    LayerNote *n = NULL;
+    LayerNote *n = 0;
     u32 i;
     if (g_portHooks.layer_made) g_portHooks.layer_made(grid);
     /* A new layer can get the memory of one from an earlier level. */
@@ -77,7 +70,7 @@ void port_view_note_layer(void *grid, int firstColumn, int columns, int w, int h
      * reaches from one side of the screen to the other. One that is said to
      * repeat but never moves was never seen to, and does not fit itself. */
     if ((!wrapX || (scrollX == 0 && speedX == 0)) && scrollX >= 0 && scrollX < 0x10000 && firstColumn == 0) {
-        s32 needed = 320 + (s32)(((s64)(levelWidth - 320) * scrollX) >> 16);
+        s32 needed = 320 + (s32)(((long long)(levelWidth - 320) * scrollX) >> 16);
         if (levelWidth >= 320 && columns * 16 + 15 >= needed) {
             n->stepX = columns * 16;
             n->mirror = REPEAT_MIRROR_X;
@@ -108,7 +101,7 @@ void port_view_note_rows(void *grid, int firstRow, int rows, int wrapY, int scro
     if (n && n->room && wrapY && speedY) n->stepX = n->mirror = 0;
     if (!n || scrollY < 0 || scrollY >= 0x10000 || firstRow != 0) return;
     if (!wrapY || (scrollY == 0 && speedY == 0)) {
-        s32 needed = 240 + (s32)(((s64)(levelHeight - 240) * scrollY) >> 16);
+        s32 needed = 240 + (s32)(((long long)(levelHeight - 240) * scrollY) >> 16);
         if (levelHeight >= 240 && rows * 16 + 15 >= needed) {
             n->stepY = rows * 16;
             n->mirror |= REPEAT_MIRROR_Y;
@@ -121,7 +114,7 @@ static LayerNote *find_note(void *grid) {
     for (i = 0; i < 64; i++) {
         if (s_notes[i].grid == grid) return &s_notes[i];
     }
-    return NULL;
+    return 0;
 }
 
 void port_view_layer_size(void *grid, int *stepX, int *stepY) {
@@ -137,13 +130,13 @@ static u32 s_used[2];
 static s32 s_poolBuffer = -1;
 
 static u8 *take(u32 bytes) {
-    s32 buf = *(u8 *)((u8 *)g_pScreen + 0xA088);
+    s32 buf = g_pScreen->buffer;
     u8 *p;
     if (buf != s_poolBuffer) {
         s_poolBuffer = buf;
         s_used[buf] = 0;
     }
-    if (s_used[buf] + bytes > POOL_BYTES) return NULL;
+    if (s_used[buf] + bytes > POOL_BYTES) return 0;
     p = s_pool[buf] + s_used[buf];
     s_used[buf] += bytes;
     return p;
@@ -153,10 +146,6 @@ void *port_view_packet(unsigned bytes) {
     static u8 spare[256];       /* written to, but never seen */
     u8 *p = take((bytes + 7) & ~7u);
     return p ? p : spare;
-}
-
-static u32 *current_ot(void) {
-    return *(u32 **)(*(u8 **)((u8 *)g_pScreen + 0xA084) + 0x70);
 }
 
 /* Zoomed out, W pixels are shown where the original showed 320. What is behind the level was made
@@ -175,7 +164,6 @@ static float made_for(s32 shown, s32 level, s32 scroll) {
 }
 
 static int fit_layer(const LayerNote *n, s16 drawX, s16 drawY, Fit *f) {
-    u8 *world = (u8 *)g_pGameState;
     s32 wide = VIEW_W + 2 * g_viewMargin, high = VIEW_H + 2 * g_viewMarginY;
     float wasX, wasY, isX, isY, x, y;
     if ((!g_viewMarginY && !g_viewAdaptive) || !n || n->room || !n->levelH || (n->wrapX && n->wrapY)) return 0;
@@ -190,23 +178,23 @@ static int fit_layer(const LayerNote *n, s16 drawX, s16 drawY, Fit *f) {
     f->moveX = -g_viewMargin * (1.0f - share(n->scrollX)) - (f->size * wasX - isX) / 2;
     f->moveY = -g_viewMarginY * (1.0f - share(n->scrollY)) - (f->size * wasY - isY) / 2;
     /* What it moves by itself grows too, as it starts again after one of its lengths. */
-    if (n->speedX) f->moveX += (f->size - 1) * (drawX + (*(s16 *)(world + 0x44) * n->scrollX >> 16));
-    if (n->speedY) f->moveY += (f->size - 1) * (drawY + (*(s16 *)(world + 0x46) * n->scrollY >> 16));
+    if (n->speedX) f->moveX += (f->size - 1) * (drawX + (g_pGameState->camX * n->scrollX >> 16));
+    if (n->speedY) f->moveY += (f->size - 1) * (drawY + (g_pGameState->camY * n->scrollY >> 16));
     return 1;
 }
 
 int port_view_layer_out(void *grid, int firstX, int columns, int firstY, int rows, int wrapX, int wrapY) {
-    s16 *draw = (s16 *)grid, *screen = (s16 *)g_pScreen;
-    float x = draw[0], y = draw[1], size = 1.0f;
+    Drawable *layer = (Drawable *)grid;
+    float x = layer->drawX, y = layer->drawY, size = 1.0f;
     s32 beyondX = g_viewMargin + g_viewAround, beyondY = g_viewMarginY + g_viewAround;
     Fit f;
-    if (fit_layer(find_note(grid), draw[0], draw[1], &f)) {
+    if (fit_layer(find_note(grid), layer->drawX, layer->drawY, &f)) {
         x += f.moveX;
         y += f.moveY;
         size = f.size;
     }
-    if (!wrapX && (x + size * (firstX + columns) * 16 <= -beyondX || x + size * firstX * 16 >= screen[0] + beyondX)) return 1;
-    if (!wrapY && (y + size * (firstY + rows) * 16 <= -beyondY || y + size * firstY * 16 >= screen[1] + beyondY)) return 1;
+    if (!wrapX && (x + size * (firstX + columns) * 16 <= -beyondX || x + size * firstX * 16 >= g_pScreen->w + beyondX)) return 1;
+    if (!wrapY && (y + size * (firstY + rows) * 16 <= -beyondY || y + size * firstY * 16 >= g_pScreen->h + beyondY)) return 1;
     return 0;
 }
 
@@ -218,7 +206,7 @@ static int add_fit(const LayerNote *n, s16 drawX, s16 drawY, s32 stepX, s32 step
     if (!p) return 0;
     SetRepeat(p, stepX, stepY, 0);
     SetRepeatSize(p, f.size, f.moveX, f.moveY);
-    AddPrim(current_ot(), p);
+    ADD(p);
     return 1;
 }
 
@@ -228,13 +216,14 @@ static void add_repeat(LayerNote *n, s32 stepX, s32 stepY) {
     p = take(REPEAT_PACKET_SIZE);
     if (!p) return;
     SetRepeat(p, stepX, stepY, n->mirror);
-    AddPrim(current_ot(), p);
+    ADD(p);
 }
 
 void port_view_repeat(void *grid) {
+    Drawable *layer = (Drawable *)grid;
     LayerNote *n = find_note(grid);
     if (!n) return;
-    if (add_fit(n, *(s16 *)grid, *(s16 *)((u8 *)grid + 2), n->wrapX ? n->stepX : 0, n->wrapY ? n->stepY : 0)) return;
+    if (add_fit(n, layer->drawX, layer->drawY, n->wrapX ? n->stepX : 0, n->wrapY ? n->stepY : 0)) return;
     add_repeat(n, (n->mirror & REPEAT_MIRROR_X) && !g_viewMargin ? 0 : n->stepX,
                   (n->mirror & REPEAT_MIRROR_Y) && !g_viewMarginY ? 0 : n->stepY);
 }
@@ -244,19 +233,21 @@ static s32 wrapped(s32 v, s32 size) {
     return v < 0 ? v + size : v;
 }
 
-int port_view_wide_grid(void *layer) {
-    u8  *c = (u8 *)layer;
-    LayerNote *n = find_note(layer);
-    s16  drawX = *(s16 *)(c + 0x00), drawY = *(s16 *)(c + 0x02);
-    s16  left = *(s16 *)(c + 0x74), top = *(s16 *)(c + 0x76);
-    s16  cols = *(s16 *)(c + 0x78), rows = *(s16 *)(c + 0x7A);
-    s16  wrapX = *(s16 *)(c + 0x7C), wrapY = *(s16 *)(c + 0x7E);
-    s32  screenH = *(s16 *)((u8 *)g_pScreen + 2);
+int port_view_wide_grid(void *grid) {
+    BigGrid *layer = (BigGrid *)grid;
+    LayerNote *n = find_note(grid);
+    s16  drawX = layer->drawX, drawY = layer->drawY;
+    s16  left = layer->area.l, top = layer->area.t;
+    s16  cols = layer->area.r, rows = layer->area.b;        /* how many, here */
+    s16  wrapX = layer->wrapW, wrapY = layer->wrapH;
+    s32  screenH = g_pScreen->h;
     s32  x0 = (-drawX - g_viewMargin) >> 4, x1 = (-drawX + 320 + g_viewMargin - 1) >> 4;
     s32  y0 = (-drawY - g_viewMarginY) >> 4, y1 = (-drawY + screenH + g_viewMarginY - 1) >> 4;
     int  mirror = g_viewMargin && n && (n->mirror & REPEAT_MIRROR_X);
     int  mirrorY = g_viewMarginY && n && (n->mirror & REPEAT_MIRROR_Y);
-    u8  *offset, *head = NULL, *tail = NULL;
+    u8  *offset;
+    DrMode *head = 0;
+    Sprt16 *tail = 0;
     u16  ofs[2];
     s32  x, y;
     Fit  f;
@@ -291,33 +282,34 @@ int port_view_wide_grid(void *layer) {
         for (x = x0; x <= x1; x++) {
             s32 mx = (wrapX && !mirror ? wrapped(x, wrapX) : x) - left;
             u16 cell;
-            u16 *tile;
-            u8  *tint, *mode;
-            SPRT_16 *p;
+            TileInfo *tile;
+            Color *tint;
+            DrMode *mode;
+            Sprt16 *p;
             if (mx < 0 || mx >= cols) continue;
-            cell = (*(u16 **)(c + 0x6C))[mx + my * cols];
+            cell = layer->map[mx + my * cols];
             if (!cell) continue;
-            mode = take(8 + 16);
+            mode = (DrMode *)take(sizeof(DrMode) + sizeof(Sprt16));
             if (!mode) break;
-            p = (SPRT_16 *)(mode + 8);
-            tile = (u16 *)(*(u8 **)(c + 0x68) + (cell & 0xFFF) * 8);
-            tint = *(u8 **)(c + 0x70) + (cell >> 12) * 3;
-            SetDrawTPage((DR_TPAGE *)mode, 0, 0, (s32)((u32)tile[0] | ((u32)c[0x80] << 5)));
+            p = (Sprt16 *)(mode + 1);
+            tile = layer->tiles + (cell & 0xFFF);
+            tint = layer->colors + (cell >> 12);
+            SetDrawTPage(mode, 0, 0, tile->tpage | layer->blend << 5);
             SetSprt16(p);
-            SetSemiTrans(p, ((u8 *)tile)[6]);
+            SetSemiTrans(p, tile->semi);
             SetShadeTex(p, 0);
-            p->r0 = tint[0];
-            p->g0 = tint[1];
-            p->b0 = tint[2];
+            p->r0 = tint->r;
+            p->g0 = tint->g;
+            p->b0 = tint->b;
             p->x0 = (s16)(x << 4);
             p->y0 = (s16)(y << 4);
-            p->u0 = (u8)tile[2];
-            p->v0 = ((u8 *)tile)[5];
-            p->clut = tile[1];
+            p->u0 = tile->u;
+            p->v0 = tile->v;
+            p->clut = tile->clut;
             CatPrim(mode, p);
             if (tail) CatPrim(tail, mode);
             else head = mode;
-            tail = (u8 *)p;
+            tail = p;
         }
     }
     if (!head) return 1;
@@ -326,14 +318,14 @@ int port_view_wide_grid(void *layer) {
     offset = take(16);
     if (!offset) return 1;
     SetDrawOffset(offset, ofs);
-    AddPrim(current_ot(), offset);
-    AddPrims(current_ot(), head, tail);
+    ADD(offset);
+    AddPrims(g_pScreen->frame->ot, head, tail);
     ofs[0] = (u16)drawX;
     ofs[1] = (u16)drawY;
     offset = take(16);
     if (!offset) return 1;
     SetDrawOffset(offset, ofs);
-    AddPrim(current_ot(), offset);
+    ADD(offset);
     /* In the other direction all that is shown is there already. */
     if (fits) add_fit(n, drawX, drawY, 0, 0);
     else if (mirror || mirrorY) add_repeat(n, mirror ? n->stepX : 0, mirrorY ? n->stepY : 0);
