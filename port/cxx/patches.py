@@ -61,6 +61,19 @@ PATCHES = [
      '    if ((g_pGameState->frame & 7) == 0 && spriteId && !port_heap_crowded()) {\n        Spark *s', 1),
     ('objects.cc', '        g_pGameState->Add(new Shrapnel(0x8000, px, py, 0, 0));\n',
      '        if (!port_heap_crowded()) g_pGameState->Add(new Shrapnel(0x8000, px, py, 0, 0));\n', 1),
+    # A thing can name a path or a moving set of tiles that the level does not have. A path is then one that stays
+    # where it is (two points, as the game divides by how many there are), and such a set is not made.
+    ('level_data.cc', 'u16 LevelData::SwitchMapWidth(u16 n) {\n    n--;\n    if (switchMaps) return ((SwitchMap *)switchMaps->Get(n))->width;\n    return 0;',
+     'static u32 noMap[8];\nstatic SwitchMap *MapOr(LevelData *d, u16 n) {\n    u16 m = n - 1;\n'
+     '    if (m < d->SwitchMapCount()) return (SwitchMap *)d->switchMaps->Get(m);\n'
+     '    SwitchMap *none = (SwitchMap *)noMap;\n    none->width = 2;\n    return none;\n}\n'
+     'u16 LevelData::SwitchMapWidth(u16 n) {\n    return MapOr(this, n)->width;', 1),
+    ('level_data.cc', '    n--;\n    if (switchMaps) return ((SwitchMap *)switchMaps->Get(n))->tiles;\n    return 0;',
+     '    return MapOr(this, n)->tiles;', 1),
+    ('level_data.cc', '    if (switchMaps) {\n        n--;\n        return ((SwitchMap *)switchMaps->Get(n))->at;',
+     '    if (switchMaps) {\n        return MapOr(this, n)->at;', 1),
+    ('gamestate.cc', '    Add(new TileSet(s, z, onPath, parallax));',
+     '    if ((u16)(s->group - 1) < level.SwitchMapCount()) Add(new TileSet(s, z, onPath, parallax));', 1),
     # An effect of a sprite that the level does not have reads through an empty pointer as well.
     ('resident_seqs.cc', 'u16 FrameRef::Count() { return seq->count; }', 'u16 FrameRef::Count() { return seq ? seq->count : 0; }', 1),
     # Reads through an empty pointer, which do no harm on a PlayStation: a rope that has just left
