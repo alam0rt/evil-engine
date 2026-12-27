@@ -39,6 +39,8 @@ static const PortSetting k_settings[] = {
       SETTING_GAME, "FILMS", "SHOWS THE FILMS. ANY BUTTON SKIPS ONE" },
     { "volume", &g_host_options.volume, 0, 100, "- and = while playing",
       SETTING_SOUND, "VOLUME", "EVERYTHING TOGETHER", .step = 5, .changed = set_volume },
+    { "clear_sound", &g_host_options.clear_sound, 0, 1, "sound effects with more of their high tones than the console plays",
+      SETTING_SOUND, "CLEAR SOUNDS", "MORE HIGH TONES THAN THE PLAYSTATION PLAYS" },
 };
 enum { OWN_SETTINGS = sizeof(k_settings) / sizeof(k_settings[0]) };
 

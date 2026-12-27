@@ -380,6 +380,15 @@ extern "C" void port_title_sound(int which) {
     PlaySoundEffect(sounds[which], 0xA0, 1);
 }
 extern "C" int port_title_hush(int force) { return g_titleTouring && !force; }
+extern "C" int port_title_is_menu(unsigned sound, int force) {
+    switch (sound) {
+    case FX_MENU_TOGGLE_UP_DOWN: case FX_MENU_SELECT: case FX_MENU_CYCLE: case FX_MENU_PASSWORD:
+    case FX_MENU_SKULL_SCREAM: case FX_MENU_DOOR_OPEN: case FX_MENU_DOOR_CLOSE: case FX_MENU_WILLIE_BLINK: case FX_MENU_WILLIE_ENTER: case FX_MENU_WILLIE_EXIT:
+    case FX_UNNAMED_RESULTS_COUNT: case FX_UNNAMED_RESULTS_DONE: case FX_BUTTON_PAUSE: case FX_BUTTON_UNPAUSE: return 1;
+    case FX_BUTTON_BUZZER: return force;        /* in a level Klaymen has nothing to throw */
+    }
+    return 0;
+}
 
 extern "C" void port_title_apply(int what) {
     int value = g_titleSettings[what];

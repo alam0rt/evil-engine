@@ -30,7 +30,9 @@
 #include "port_runtime.h"
 #include "port_hal.h"
 #include "disc.h"
+#include "spu_curve.h"
 
+#include <math.h>
 #include <string.h>
 #include <stdlib.h>
 
@@ -46,19 +48,23 @@
 static const int s_adpcm_f0[5] = { 0, 60, 115, 98, 122 };
 static const int s_adpcm_f1[5] = { 0,  0, -52, -55, -60 };
 
+enum { TAPS = 8 };                  /* samples that are looked at for one that is heard; see sample_at */
+
 typedef struct {
     const unsigned char *data;
     unsigned int   bytes;
     unsigned int   start_addr;      /* SPU RAM address programmed by attr.addr */
     unsigned int   cur_addr;        /* next block to decode                    */
     unsigned int   repeat_addr;     /* loop point (flag bit2)                  */
-    short          buf[SPU_BLOCK_SAMPLES];
-    int            pos;             /* sample index within buf                 */
+    short          buf[TAPS - 1 + SPU_BLOCK_SAMPLES];  /* the last ones of the block before, and this one */
+    int            pos;             /* sample index within the block           */
     unsigned int   frac;            /* 1/4096ths of a sample                   */
     int            prev1, prev2;    /* ADPCM history                           */
     unsigned short pitch;
     short          vol_l, vol_r;
     unsigned char  keyed;           /* voice is producing output               */
+    unsigned char  jumps;           /* it goes on otherwise than it was: see jump() */
+    int            out_l, out_r;    /* what was heard of it last               */
 } PortVoice;
 
 static PortVoice     s_voice[SPU_NUM_VOICES + 1];  /* the last is for the port's own UI */
@@ -134,13 +140,14 @@ static int spu_decode_block(PortVoice *v) {
         v->repeat_addr = v->cur_addr;
     }
 
+    memmove(v->buf, v->buf + SPU_BLOCK_SAMPLES, (TAPS - 1) * sizeof(v->buf[0]));
     for (i = 0; i < SPU_BLOCK_SAMPLES; i++) {
         int nib = (b[2 + (i >> 1)] >> ((i & 1) ? 4 : 0)) & 0x0F;
         int s   = (int)(short)(nib << 12) >> shift;
         int out = s + ((f0 * v->prev1 + f1 * v->prev2) >> 6);
         if (out >  32767) out =  32767;
         if (out < -32768) out = -32768;
-        v->buf[i] = (short)out;
+        v->buf[TAPS - 1 + i] = (short)out;
         v->prev2 = v->prev1;
         v->prev1 = out;
     }
@@ -163,6 +170,7 @@ static void spu_key_on(PortVoice *v) {
     v->prev1 = v->prev2 = 0;
     v->pos   = 0;
     v->frac  = 0;
+    v->jumps = 1;
     memset(v->buf, 0, sizeof(v->buf));
     if (spu_decode_block(v) == 0) {
         v->keyed = 0;
@@ -241,73 +249,110 @@ static void mix_stream(short *out, int frames) {
     }
 }
 
-/* ---- mixer (SDL audio thread) ------------------------------------------- */
+/* ---- mixer (SDL audio thread) ------------------------------------------- *
+ * The effects have 11025 or 22050 samples a second. What is between two of them decides how they sound: the
+ * console bends a curve through the last four (spu_curve.h). With clear_sound it is a longer one that
+ * keeps more of the high tones. */
+static float s_sharp[256][TAPS];
+
+static void make_sharp(void) {
+    int i, k;
+    for (i = 0; i < 256; i++) {
+        double sum = 0;
+        for (k = 0; k < TAPS; k++) {            /* the last sample is TAPS / 2 ahead */
+            double x = k - (TAPS / 2 - 1) - i / 256.0, w = cos(x * M_PI / TAPS);
+            sum += s_sharp[i][k] = (float)((fabs(x) < 1e-9 ? 1 : sin(x * M_PI) / (x * M_PI)) * w * w);
+        }
+        for (k = 0; k < TAPS; k++) s_sharp[i][k] /= (float)sum;
+    }
+}
+
+/* Between the samples, frac 1/4096ths after the one before the last. */
+static int sample_at(const PortVoice *v) {
+    const short *last = &v->buf[TAPS - 1 + v->pos];
+    int i = v->frac >> 4, k;
+    if (g_host_options.clear_sound) {
+        float sum = 0;
+        for (k = 0; k < TAPS; k++) sum += last[k - (TAPS - 1)] * s_sharp[i][k];
+        return (int)sum;
+    }
+    return (k_curve[255 - i] * last[-3] + k_curve[511 - i] * last[-2] + k_curve[256 + i] * last[-1] + k_curve[i] * last[0]) >> 15;
+}
+
+/* Many sounds at once: up to ROUND as it is, above that bent, so that the top is never cut off flat. */
+static short limit(int v) {
+    enum { ROUND = 26000, ROOM = 32767 - ROUND };
+    int over = abs(v) - ROUND;
+    if (over <= 0) return (short)v;
+    over = ROUND + (int)((long long)over * ROOM / (over + ROOM));
+    return (short)(v < 0 ? -over : over);
+}
+
+/* A voice that stops, begins anew or gets another volume jumps, and a jump is a click. What is
+ * missing at that moment goes on from there to nothing, in about 2 ms: s_jump by frame, s_rest what is left. */
+enum { PART = 1024 };
+static float s_jump[PART][2], s_rest[2];
+
+static void jump(PortVoice *v, int at, int l, int r) {
+    s_jump[at][0] += v->out_l - l;
+    s_jump[at][1] += v->out_r - r;
+    v->jumps = 0;
+}
+
+static void mix_voice(PortVoice *v, int (*sum)[2], int frames) {
+    int i, l = 0, r = 0;
+    for (i = 0; i < frames && v->keyed && v->pitch; i++) {
+        int s;
+        if (v->pos >= SPU_BLOCK_SAMPLES) {
+            v->pos -= SPU_BLOCK_SAMPLES;
+            if (!spu_decode_block(v)) { v->keyed = 0; break; }
+            if (v->pos >= SPU_BLOCK_SAMPLES) v->pos = 0;
+        }
+        s = sample_at(v);
+        l = ((s * v->vol_l) >> 15) * s_master_vol >> 14;
+        r = ((s * v->vol_r) >> 15) * s_master_vol >> 14;
+        if (v->jumps) jump(v, i, l, r);
+        v->out_l = l;
+        v->out_r = r;
+        sum[i][0] += l;
+        sum[i][1] += r;
+        v->frac += v->pitch;
+        v->pos  += (int)(v->frac >> 12);
+        v->frac &= 0xFFF;
+    }
+    if (i < frames && (v->out_l || v->out_r)) {
+        jump(v, i, 0, 0);
+        v->out_l = v->out_r = 0;
+    }
+}
+
+static void mix_part(short *out, int frames) {
+    static int sum[PART][2];
+    static short music[PART * 2];
+    int i, side, vi;
+
+    memset(sum, 0, sizeof(sum));
+    memset(s_jump, 0, sizeof(s_jump));
+    for (vi = 0; vi <= SPU_NUM_VOICES; vi++) mix_voice(&s_voice[vi], sum, frames);
+    for (i = 0; i < frames; i++) for (side = 0; side < 2; side++) {
+        s_rest[side] = s_rest[side] * 0.97f + s_jump[i][side];
+        out[i * 2 + side] = limit(sum[i][side] + (int)s_rest[side]);
+    }
+    if (g_portHooks.sound) g_portHooks.sound(out, frames, 0);
+    memset(music, 0, (size_t)frames * 4);
+    mix_stream(music, frames);
+    if (g_portHooks.sound) g_portHooks.sound(music, frames, 1);
+    for (i = 0; i < frames * 2; i++) out[i] = (short)(limit(out[i] + music[i]) * s_host_vol / 100);
+}
+
 static void SDLCALL spu_mix(void *ud, Uint8 *stream, int len) {
     short *out = (short *)stream;
-    int frames = len / (int)(2 * sizeof(short));
-    int i, vi;
+    int frames = len / (int)(2 * sizeof(short)), from, n;
     (void)ud;
-
-    memset(stream, 0, (size_t)len);
-
-    for (vi = 0; vi <= SPU_NUM_VOICES; vi++) {
-        PortVoice *v = &s_voice[vi];
-        if (!v->keyed || v->pitch == 0) {
-            continue;
-        }
-        for (i = 0; i < frames; i++) {
-            int s, l, r;
-
-            if (v->pos >= SPU_BLOCK_SAMPLES) {
-                v->pos -= SPU_BLOCK_SAMPLES;
-                if (!spu_decode_block(v)) { v->keyed = 0; break; }
-                if (v->pos >= SPU_BLOCK_SAMPLES) { v->pos = 0; }
-            }
-
-            s = v->buf[v->pos];
-            l = (s * v->vol_l) >> 15;
-            r = (s * v->vol_r) >> 15;
-            l = (l * s_master_vol) >> 14;
-            r = (r * s_master_vol) >> 14;
-
-            {
-                int ol = out[i * 2 + 0] + l;
-                int or_ = out[i * 2 + 1] + r;
-                if (ol >  32767) ol =  32767;
-                if (ol < -32768) ol = -32768;
-                if (or_ >  32767) or_ =  32767;
-                if (or_ < -32768) or_ = -32768;
-                out[i * 2 + 0] = (short)ol;
-                out[i * 2 + 1] = (short)or_;
-            }
-
-            v->frac += v->pitch;
-            v->pos  += (int)(v->frac >> 12);
-            v->frac &= 0xFFF;
-        }
+    for (from = 0; from < frames; from += n) {
+        n = frames - from < PART ? frames - from : PART;
+        mix_part(out + from * 2, n);
     }
-
-    if (g_portHooks.sound) {
-        static short music[2048 * 2];
-        int from, n;
-        g_portHooks.sound(out, frames, 0);
-        for (from = 0; from < frames; from += n) {
-            n = frames - from < 2048 ? frames - from : 2048;
-            memset(music, 0, (size_t)n * 4);
-            mix_stream(music, n);
-            g_portHooks.sound(music, n, 1);
-            for (i = 0; i < n * 2; i++) out[from * 2 + i] = add_clip(out[from * 2 + i], music[i]);
-        }
-    } else {
-        mix_stream(out, frames);
-    }
-
-    if (s_host_vol != 100) {
-        for (i = 0; i < frames * 2; i++) {
-            out[i] = (short)(out[i] * s_host_vol / 100);
-        }
-    }
-
     if (s_dump) {
         fwrite(stream, 1, (size_t)len, s_dump);
         s_dump_bytes += (unsigned int)len;
@@ -322,6 +367,7 @@ int port_spu_init(void) {
         s_voice[i].bytes = SPU_RAM_SIZE;
     }
     memset(s_spu_ram, 0, sizeof(s_spu_ram));
+    make_sharp();
     s_xfer_addr = 0;
     s_host_vol = g_host_options.volume;
     spu_dump_open();
@@ -426,6 +472,7 @@ int SpuSetVoiceAttr(void *attr) {
         if (voices & (1u << v)) {
             s_voice[v].vol_l      = vol_l;
             s_voice[v].vol_r      = vol_r;
+            s_voice[v].jumps      = 1;
             s_voice[v].pitch      = pitch;
             s_voice[v].start_addr = addr & (SPU_RAM_SIZE - 1);
         }
@@ -453,6 +500,7 @@ void SpuSetVoiceVolume(int voice, short l, short r) {
         SPU_LOCK();
         s_voice[voice].vol_l = l;
         s_voice[voice].vol_r = r;
+        s_voice[voice].jumps = 1;
         SPU_UNLOCK();
     }
 }
