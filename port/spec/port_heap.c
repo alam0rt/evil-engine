@@ -37,6 +37,7 @@
 
 #include "common.h"
 #include "globals.h"
+#include "game_ptr.h"
 #include "disc.h"
 #include "port_runtime.h"
 #include "port_hal.h"
@@ -50,6 +51,10 @@
 #define PSX_HEAP_OWNER 0x800907ECu
 
 static unsigned char *s_arena;      /* host address of PSX 0x80000000        */
+#if __SIZEOF_POINTER__ > 4
+_Alignas(4096) unsigned char g_gameMemory[GAME_MOST];
+_Static_assert(ARENA_TOTAL == GAME_MOST, "the numbers of game_ptr.h");
+#endif
 static int            s_mirrored;   /* 1 = arena really sits at 0x80000000   */
 static int            s_arena_mmap; /* 1 = release with munmap, 0 = free     */
 
@@ -61,14 +66,19 @@ void *port_psx2host(unsigned int psx_addr) {
 }
 
 /* Where the program ends, and its memory for loading levels begins: Screen::Init asks. */
-int ProgEnd(void) { return (int)(uintptr_t)port_psx2host(0x800AE3E0u); }
+int ProgEnd(void) { return (int)port_number(port_psx2host(0x800AE3E0u)); }
 
 int port_heap_init(void) {
     if (s_arena) {
         return 0;
     }
 
-#if PORT_HAVE_MMAP && defined(MAP_FIXED_NOREPLACE)
+#if __SIZEOF_POINTER__ > 4
+    /* In the program itself, so that it is there before anything runs: the objects of the game's own
+     * program are made before main(). */
+    s_arena = g_gameMemory;
+    memset(s_arena, 0, ARENA_TOTAL);
+#elif PORT_HAVE_MMAP && defined(MAP_FIXED_NOREPLACE)
     if (!getenv("PORT_NO_FIXED_ARENA")) {
         void *want = (void *)(uintptr_t)PSX_RAM_BASE;
         void *got = mmap(want, ARENA_TOTAL, PROT_READ | PROT_WRITE,
@@ -162,7 +172,9 @@ void port_heap_shutdown(void) {
         } else
 #endif
         {
+#if __SIZEOF_POINTER__ == 4
             free(s_arena);
+#endif
         }
         s_arena = NULL;
         s_mirrored = 0;

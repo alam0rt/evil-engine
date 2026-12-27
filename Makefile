@@ -4,11 +4,13 @@
 # make check-game  the others; GAME=path/to/GAME.BLB
 # make check-sanitize  plays with gcc's sanitizers; GAME=path/to/GAME.BLB, JOBS=how many at once
 # make check-psx   which mods run on a PlayStation; LAB=breaking-the-mold, built; DISC=image; needs pcsx-redux
+# make BITS=64     a 64-bit program, in build64; not with `release`. It needs a 64-bit SDL (PORT_PKG_CONFIG_PATH).
 CC32  ?= $(shell command -v port-cc || echo gcc)
 MODS  ?= all
-BUILD ?= build
+BITS  ?= 32
+BUILD ?= build$(BITS:32=)
 SDL   ?= build-sdl
-CMAKE  = cmake -S port -G Ninja -DCMAKE_C_COMPILER="$(CC32)" -DMODS="$(MODS)"
+CMAKE  = cmake -S port -G Ninja -DCMAKE_C_COMPILER="$(CC32)" -DMODS="$(MODS)" -DBITS=$(BITS)
 
 .PHONY: all run release test check-game check-psx clean
 all:

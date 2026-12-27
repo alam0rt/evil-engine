@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_ptr.h"
 #include "crc32.h"
 #include "disc_assets.h"
 #include "evil.h"
@@ -128,13 +129,13 @@ static int make(const Tiles *t, const U8 *image) {
     int palettes = (int)get32(t->palettes), p, n, at, i, changed = 0, lost = 0, wide = ACROSS * SIDE;
     U16 *want = malloc((size_t)t->count * TILE * sizeof(U16));
     U8 *was = malloc((size_t)t->count * TILE), *numbers = malloc((size_t)t->count * TILE), *own = calloc((size_t)t->count, 1);
-    free(s_pixels);
-    free(s_palettes);
-    s_pixels = malloc(t->pixelsSize);
-    s_palettes = malloc(t->palettesSize);
+    port_lend_back(s_pixels);
+    port_lend_back(s_palettes);
+    s_pixels = port_lend(t->pixelsSize);
+    s_palettes = port_lend(t->palettesSize);
     if (!want || !was || !numbers || !own || !s_pixels || !s_palettes) {
-        free(s_pixels);
-        free(s_palettes);
+        port_lend_back(s_pixels);
+        port_lend_back(s_palettes);
         s_pixels = s_palettes = NULL;
         goto out;
     }

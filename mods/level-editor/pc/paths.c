@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_ptr.h"
 #include "maps.h"
 #include "stage.h"
 
@@ -178,7 +179,7 @@ void *path_list(const Stage *s, StageObject *things) {
         counts[i] = path_points(&s->map.paths[i], points[i], POINTS);
         all += 8 + (unsigned)counts[i] * 4;
     }
-    list = calloc(all, 1);
+    list = port_lend(all);
     memcpy(list, &n, 4);
     for (i = 0; i < had; i++) {             /* the list before them is longer now */
         unsigned item[3];

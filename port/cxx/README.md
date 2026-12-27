@@ -62,3 +62,19 @@ What else is C in `port/decomp`:
 - `boot/`: the static `GameState`, which the PlayStation's start-up code makes, and a variable outside its program.
 - `blbacc/DecodeRLESpriteCore.c`, `mem/`: assembly in the original, and not in `src/cxx`.
 - `data/`: generated tables.
+
+## 64 bits
+
+`make BITS=64` builds a 64-bit program in `build64`; it needs a 64-bit SDL2. The 32-bit one is the default, and the only one that is released.
+
+- The game's pointers keep their 4 bytes, but are numbers there: a place in the console's memory, in the program, or in what is lent to the
+  game. `port/include/game_ptr.h` says which numbers. None depends on where the system has put anything.
+- `pointers64.py` is a last step of `translate.py`: pointers in classes and arrays become `Ptr<T>` (`psx_abi.hh`). Its list `CASTS` has the
+  places where the game puts a pointer into a number by hand, or a number into a pointer. The compiler stops at one that is missing. For
+  constants such as `(Shape *)1` it needs `-O1` at least; without that they end the program when it follows them.
+- Nothing notices when the address of a local pointer goes through a `void *`: the game then writes 4 bytes of 8. `SwitchMap()` was one.
+- What C code makes for the game to keep has to come from `port_lend()`, not from `malloc()`. A pointer to anything else ends the program
+  with a message as soon as the game keeps it.
+- C code must not use the structs of `include/Game`: their pointers have 8 bytes there.
+- `tools/check_same.py build/skullmonkeys build64/skullmonkeys` plays recordings of the first with both and compares all of the
+  console's memory in each step.

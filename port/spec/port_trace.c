@@ -34,6 +34,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_ptr.h"
 #include "port_hal.h"
 #include "port_runtime.h"
 
@@ -243,8 +244,8 @@ static void port_trace_init(void) {
 
 /* ---- check sums, for tools/check_mods.py ----------------------------------
  * Two builds of the port have their functions in different places. Whatever may be the address of
- * something in the program counts as the same, so that the rest of the game's memory can be
- * compared; run it without random addresses (personality ADDR_NO_RANDOMIZE). */
+ * something in the program counts as the same, so that the rest of the game's memory can be compared;
+ * run it without random addresses (personality ADDR_NO_RANDOMIZE). */
 #define PROGRAM_FROM 0x56000000u
 #define PROGRAM_TO   0x60000000u
 /* The free pieces of the heap: one more if a mod lends the game memory (mods/evil-engine, lend.cc). */
@@ -260,6 +261,19 @@ void port_trace_note(unsigned address, unsigned pitch, int left, int right) {
     for (i = 0; i < 4; i++) g_notes = (g_notes ^ v[i]) * 16777619u;
 }
 
+/* Also of what a 64-bit build lends the game, at most the first 64 MB. In every build: some of the game's own data look like that. */
+static int is_program(unsigned v) { return (v >= PROGRAM_FROM && v < PROGRAM_TO) || v - LENT_NUMBER < 0x4000000u; }
+
+/* The game takes a block of its heap. What was there before is still in it, and the new owner may write over half of an
+ * old pointer, for example beside a field of two bytes that nothing uses. The other half would differ between two builds,
+ * so old pointers to the program go, as long as there are sums. */
+void port_trace_taken(void *at, unsigned whole) {
+    unsigned *w = at, n = whole / 4;
+    if (!g_init) port_trace_init();
+    if (!g_sums) return;
+    for (; n--; w++) if (is_program(*w)) *w = PROGRAM_FROM;
+}
+
 /* It reads all of the memory, also what the game has freed (cxx/extra/heap_marks.cc). */
 __attribute__((no_sanitize("address")))
 static unsigned sum_words(const unsigned *w, unsigned n) {
@@ -267,7 +281,7 @@ static unsigned sum_words(const unsigned *w, unsigned n) {
     unsigned sum = 2166136261u;
     for (; n--; w++) {
         unsigned v = *w;
-        if ((v >= PROGRAM_FROM && v < PROGRAM_TO) || (w >= from && w < to)) v = PROGRAM_FROM;
+        if (is_program(v) || (w >= from && w < to)) v = PROGRAM_FROM;
         sum = (sum ^ v) * 16777619u;
     }
     return sum;

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Rewrite src/cxx/*.{cc,hh} so a modern 32-bit compiler keeps the PSX ABI.
 
-Usage: translate.py [--mods=NAME,...] SRCDIR OUTDIR [FILE.cc ...]
+Usage: translate.py [--bits=64] [--mods=NAME,...] SRCDIR OUTDIR [FILE.cc ...]
 
 With files, only those are translated, together with the headers of SRCDIR that
 they include. That is for the port's own C++ (port/cxx/extra) and that of the mods.
+--bits=64: with 4-byte pointers in the game's memory (pointers64.py).
 --mods: the changes of these are made too, in that order (mods/mods.py).
 
 The sources are written for gcc 2.7.2 and matched against the ROM, and stay
@@ -40,6 +41,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../
 import cxx_symbols
 import mods
 import patches
+import pointers64
 
 MEMBER_TYPEDEF = re.compile(r'typedef\s+([\w ]+?[\s*]+)\((\w+)::\*(\w+)\)\s*\(([^)]*)\)\s*;')
 CLASS = re.compile(r'\bstruct\s+(\w+)\s*(?::\s*(?:public\s+)?(\w+)\s*)?\{')
@@ -471,6 +473,7 @@ def read(path, names):
 
 
 def main():
+    wide = sys.argv[1] == '--bits=64' and bool(sys.argv.pop(1))
     changes = [('port/cxx/patches.py', patches.PATCHES, patches.HEADERS)]
     if sys.argv[1].startswith('--mods='):
         for mod in filter(None, sys.argv.pop(1)[7:].split(',')):
@@ -537,6 +540,11 @@ def main():
                       for c, k in classes.items() if k.polymorphic]
             body = '\n'.join(['#include "psx_abi.hh"', *(f'#include "{h}"' for h in needed), *aliases, f'namespace {space} {{', *tables,
                               f'#line 1 "{path}"', main_text, *bridge, '}', ''])
+        if wide:
+            try:
+                body = pointers64.rewrite(name, body, blank, close, apply)
+            except ValueError as e:
+                sys.exit(f'{name}: {e}')
         dest = os.path.join(out, name)
         if not os.path.exists(dest) or open(dest).read() != body:
             with open(dest, 'w') as f:

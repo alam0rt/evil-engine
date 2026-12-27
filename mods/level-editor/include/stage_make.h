@@ -16,6 +16,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "game_ptr.h"
 #include "own_stage.h"
 #include "stage.h"
 
@@ -337,7 +338,7 @@ UNUSED U8 *pack(const Item *items, int n, U32 *total) {
     U32 at = 4 + (U32)n * 12, i;
     U8 *to;
     for (i = 0; i < (U32)n; i++) at += (items[i].size + 3) & ~3u;
-    to = calloc(at + 64, 1);
+    to = port_lend(at + 64);
     if (total) *total = at;
     memcpy(to, &n, 4);
     for (at = 4 + (U32)n * 12, i = 0; i < (U32)n; i++) {
@@ -367,7 +368,7 @@ static U32 s_tileFileSize, s_mapFileSize, s_levelFileSize;
 static OwnData s_data;
 
 UNUSED U8 *file_copy(const U8 *from, U32 size) {
-    U8 *to = calloc(size + 2048, 1);
+    U8 *to = port_lend(size + 2048);
     memcpy(to, from, size);
     return to;
 }
@@ -423,7 +424,7 @@ UNUSED void finish(const Source *base, const U8 *const *lists, int listCount) {
     }
     s_levelFileSize = file_size(base->stage->levelFile);
     s_stage->levelFile = file_copy(base->stage->levelFile, s_levelFileSize);
-    free(px); free(palettes); free(flags); free(paletteList); free(sprites);
+    free(px); free(palettes); free(flags); port_lend_back(paletteList); port_lend_back(sprites);
     #define FROM(file, number) (void *)stage_asset(file, number, 0)
     s_data = (OwnData){ FROM(s_mapFile, 100), FROM(s_mapFile, 200), FROM(s_mapFile, 201), FROM(s_mapFile, 500), FROM(s_mapFile, 501), FROM(s_mapFile, 502),
                           FROM(s_tileFile, 300), FROM(s_tileFile, 301), FROM(s_tileFile, 302), FROM(s_tileFile, 400), FROM(s_tileFile, 401), FROM(s_mapFile, 600) };

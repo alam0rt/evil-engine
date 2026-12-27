@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game_ptr.h"
 #include "assets.h"
 #include "crc32.h"
 #include "disc_assets.h"
@@ -102,7 +103,7 @@ int evil_tile_sums(const U8 *file, const U8 *header, unsigned *sums, int most) {
 /* Only the lists are read to find something. */
 static U8 *part(int release, U32 sector, U32 from, U32 size) {
     U32 first = from / 2048, count = (from + size + 2047) / 2048 - first;
-    U8 *all = size && size < 1u << 22 ? art_read_source(release, sector + first, count) : NULL, *to = all ? malloc(size) : NULL;
+    U8 *all = size && size < 1u << 22 ? art_read_source(release, sector + first, count) : NULL, *to = all ? port_lend(size) : NULL;
     if (to) memcpy(to, all + from % 2048, size);
     free(all);
     return to;
@@ -120,16 +121,16 @@ static U8 *in_block(int release, U32 sector, U32 sectors, unsigned id, unsigned 
     free(start);
     if (size < 4 || at > most || size > most - at || !(start = part(release, sector, at, 4))) return NULL;
     n = get32(start);
-    free(start);
+    port_lend_back(start);
     if (n && n < 5000 && 4 + n * 12 <= size) list = part(release, sector, at, 4 + n * 12);
     for (i = 0; list && i < n; i++) {
         e = list + 4 + i * 12;
         if (get32(e) != id) continue;
         if (get32(e + 8) <= size && get32(e + 4) <= size - get32(e + 8)) found = part(release, sector, at + get32(e + 8), get32(e + 4));
-        if (found && sum && evil_sprite_sum(found, id) != sum) { free(found); found = NULL; }
+        if (found && sum && evil_sprite_sum(found, id) != sum) { port_lend_back(found); found = NULL; }
         break;
     }
-    free(list);
+    port_lend_back(list);
     return found;
 }
 static U8 *in_release(int release, unsigned id, unsigned sum) {
@@ -173,6 +174,6 @@ void evil_sprite_discs(unsigned id, unsigned sum, char *out, size_t size) {
             memcpy(out + n, serial, k + 1);
             n += k;
         }
-        free(file);
+        port_lend_back(file);
     }
 }

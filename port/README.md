@@ -135,6 +135,10 @@ title menu are theirs. Code in `port/` must not refer to a mod; it offers hooks
 
 See [the first page](../README.md).
 
+`make BITS=64` makes a 64-bit program, in `build64`. It needs a 64-bit SDL2, and `PORT_PKG_CONFIG_PATH` where its `sdl2.pc` is.
+It plays the same game, step for step: [cxx/README.md](cxx/README.md) says how it keeps the game's pointers in 4 bytes, and
+`tools/check_same.py` compares the two. Releases, GitHub's builds and `flake.nix` are 32-bit only.
+
 ### Where a crash was
 
 A crash in the log file is a list of places, the innermost first: `skullmonkeys+0x51691` is so many bytes from the start
@@ -179,7 +183,7 @@ the computer free.
 To start the program by hand, take `skullmonkeys` in that folder and not the one above it: with random addresses
 ASan sometimes prints without end, and whatever collects that fills the memory.
 
-- One build has both, and the PlayStation's memory is at its usual address, 0x80000000.
+- One build has both, and in 32 bits the PlayStation's memory is at its usual address, 0x80000000.
 - What the game takes from its own memory is checked too: `cxx/extra/heap_marks.cc` tells ASan what of the heap is taken, so use of
   something deleted, a write behind the end of an object, and freeing twice are reported. Each block is 16 bytes longer for it.
   What does the deleting is not in the report. Start the run again with `PORT_HEAP_WATCH=` and the address in it: that prints who

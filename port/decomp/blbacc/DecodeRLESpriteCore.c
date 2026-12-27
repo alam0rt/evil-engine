@@ -18,15 +18,15 @@
  * are omitted here.
  * ---------------------------------------------------------------------------*/
 #include "common.h"
-#include <stdint.h>
+#include "game_ptr.h"
 
 u8 DecodeRLESpriteCore(void *ctx, void *state, u16 maxRows) {
     int *rle_state = state;
     short max_rows = (short)maxRows;
     int rows = rle_state[0];
-    unsigned short *token = (unsigned short *)rle_state[3];
-    unsigned char *pixel = (unsigned char *)rle_state[4];
-    unsigned char *dst = (unsigned char *)rle_state[2];
+    unsigned short *token = port_pointer(rle_state[3]);
+    unsigned char *pixel = port_pointer(rle_state[4]);
+    unsigned char *dst = port_pointer(rle_state[2]);
     int stride = rle_state[1];
     unsigned char *rowBase = dst;
     int n;
@@ -88,9 +88,9 @@ u8 DecodeRLESpriteCore(void *ctx, void *state, u16 maxRows) {
                 suspend:
                     if (rows != 0) {
                         rle_state[0] = rows;
-                        rle_state[3] = (int)(intptr_t)token;
-                        rle_state[4] = (int)(intptr_t)pixel;
-                        rle_state[2] = (int)(intptr_t)rowBase;
+                        rle_state[3] = (int)port_number(token);
+                        rle_state[4] = (int)port_number(pixel);
+                        rle_state[2] = (int)port_number(rowBase);
                         return 0;
                     }
                     return 1;

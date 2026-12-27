@@ -6,6 +6,7 @@
  * ========================================================================== */
 #define MAKE_GROUND 9                       /* Skullmonkey Gate */
 #define MAKE_GROUND_END 11
+#include "game_ptr.h"
 #include "stage_make.h"
 #include "atmosphere.h"
 #include "flight_suit.inc"
@@ -438,8 +439,8 @@ static int make(void) {
         make_things();
         port_log("free fall: %d tiles in %d of %d cells, %d palettes, %d layers", s_tileCount, s_cells, MOST_CELLS, s_paletteCount, s_stage->layerCount);
         finish(&weed, lists, 6);
-        free((void *)lists[0]);
-        free((void *)lists[5]);
+        port_lend_back((void *)lists[0]);
+        port_lend_back((void *)lists[5]);
     }
     stage_close(weed.stage);
     stage_close(soar.stage);

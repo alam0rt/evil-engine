@@ -16,3 +16,8 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         -fno-toplevel-reorder)          # the symbol aliases must reach the assembler before the code
                                         # that uses them; Clang always puts them first
 endif()
+if(BITS EQUAL 64)
+    # A pointer that is put into a number, or made of one, by hand: pointers64.py has to know of it.
+    list(REMOVE_ITEM GAME_CXX_OPTIONS -w -fpermissive)
+    list(APPEND GAME_CXX_OPTIONS -Wno-write-strings -Werror=int-to-pointer-cast)
+endif()

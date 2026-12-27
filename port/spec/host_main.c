@@ -65,13 +65,18 @@ static void start_optional(Uint32 part, const char *what) {
     if (SDL_InitSubSystem(part) != 0) port_log("%s could not be started, going on without: %s", what, SDL_GetError());
 }
 
+#if __SIZEOF_POINTER__ == 4
+#  define BITS "32"
+#else
+#  define BITS "64"
+#endif
 static const char k_no_start[] =
     "Skullmonkeys cannot use the screen of this computer.\n"
-    "It is a 32-bit program: please check that the 32-bit system libraries are\n"
+    "It is a " BITS "-bit program: please check that the " BITS "-bit system libraries are\n"
     "installed. README.md says which.";
 static const char k_no_window[] =
     "Skullmonkeys cannot open its window, because OpenGL does not work.\n"
-    "It is a 32-bit program: please install the 32-bit graphics driver too.\n"
+    "It is a " BITS "-bit program: please install the " BITS "-bit graphics driver too.\n"
     "README.md says how.";
 
 static int host_sdl_init(void) {
