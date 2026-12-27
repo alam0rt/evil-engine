@@ -23,15 +23,15 @@ typedef unsigned U32;
 
 enum { WHOLE = 0x10000, SCREEN_W = 320, SCREEN_H = 240, FORMAT = 1 };
 /* LevelData::Flags: what he can do stays that of the base, but not how a stage begins or ends. */
-enum { FLAGS_KEPT = 0x08 | 0x20 | 0x80 | 0x800 | 0x4000 | 0x8000, FROM_ABOVE = 4 };
+enum { FLAGS_KEPT = 0x08 | 0x20 | 0x80 | 0x800 | 0x4000 | 0x8000, FROM_ABOVE = 4, RUNS = 0x50 };
 
 int map_base_can(const char *id) {
-    static const char k_can[][5] = { "PHRO", "SCIE", "TMPL", "BOIL", "SNOW", "FOOD", "BRG1", "GLID", "CAVE", "WEED", "EGGS", "CLOU", "CRYS", "CSTL", "MOSS", "EVIL", "FINN" };
+    static const char k_can[][5] = { "PHRO", "SCIE", "TMPL", "BOIL", "SNOW", "FOOD", "BRG1", "GLID", "CAVE", "WEED", "EGGS", "CLOU", "CRYS", "CSTL", "MOSS", "EVIL", "FINN", "RUNN" };
     unsigned i;
     for (i = 0; i < sizeof(k_can) / sizeof(k_can[0]); i++) if (!strcmp(k_can[i], id)) return 1;
     return 0;
 }
-int map_play_of(const char *base) { return !strcmp(base, "FINN") ? MAP_WATER : MAP_FOOT; }
+int map_play_of(const char *base) { return !strcmp(base, "FINN") ? MAP_WATER : !strcmp(base, "RUNN") ? MAP_RUN : MAP_FOOT; }
 static Stage *open_base(const char *id, int part) {
     StageLevel levels[32];
     int i, n = stage_levels(levels, 32);
@@ -39,6 +39,7 @@ static Stage *open_base(const char *id, int part) {
     for (i = 0; i < n; i++) if (!strcmp(levels[i].id, id)) return stage_open(i, part);
     return NULL;
 }
+Stage *map_base(const char *id, int part) { return open_base(id, part); }
 static int slot(void) {
     StageLevel levels[32];
     int i, n = stage_levels(levels, 32);
@@ -59,7 +60,7 @@ static void empty(Stage *s, int width, int height) {
     s->header.height = (short)height;
     s->header.startX = 4;
     s->header.startY = (short)(height / 2);
-    s->header.flags = (U16)((s->header.flags & FLAGS_KEPT) | (canal_map(s) ? FROM_ABOVE : 0));
+    s->header.flags = (U16)((s->header.flags & FLAGS_KEPT) | (canal_map(s) ? FROM_ABOVE : course_map(s) ? RUNS : 0));
     s->header.movingTiles = s->header.paths = s->header.bonusTarget = s->header.secrets = 0;
     s->objectCount = s->zoneCount = s->needCount = 0;
     free(s->kinds);
@@ -293,7 +294,8 @@ static void clean(char *to, const char *from, size_t size) {
 static int zone_allowed(const Stage *s, StageZone *z) {
     U32 k = z->kind;
     if (z->r <= z->l || z->b <= z->t) return 0;
-    if (canal_map(s) && k == 0) { z->arg = 99; return 1; }                          /* the way out of it */
+    if (k == 43 && course_map(s)) return z->arg >= 0 && z->arg < 256;              /* a bomb is dropped */
+    if ((canal_map(s) || course_map(s)) && k == 0) { z->arg = 99; return 1; }                          /* the way out of it */
     if (k == 42) return 1;
     if ((k >= 61 && k <= 65) || (k >= 2 && k <= 7) || (k >= 21 && k <= 40)) return z->arg >= 0 && z->arg < 256;
     return (k == 81 || k == 82 || k == 101 || k == 102 || k == 121 || k == 122) && z->arg >= 0 && z->arg < 256;
@@ -302,7 +304,7 @@ static int thing_allowed(const Stage *s, StageObject *o) {
     const ObjectKind *k = object_kind(o);
     if (!k || o->x < 0 || o->y < 0 || o->x >= s->header.width * 16 || o->y >= s->header.height * 16) return 0;
     if (o->layer != k->layer || o->channel > 63 || o->group < 0 || o->group > 4095) return 0;
-    if (canal_map(s) && !canal_thing(o)) return 0;
+    if ((canal_map(s) && !canal_thing(o)) || (course_map(s) && !course_thing(o))) return 0;
     if (o->layer == 1 && o->type >= 141 && o->type <= 145) return 0;                /* a boss ends his own level */
     if (path_kind(o) && o->group > path_most(s) && (o->group < PATH_OWN || o->group >= PATH_OWN + s->map.pathCount)) o->group = 0;
     if (o->layer == 2 && o->type >= 27 && o->type <= 31 && !o->group) return 0;     /* it is the shape itself */

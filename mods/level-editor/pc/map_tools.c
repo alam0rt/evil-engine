@@ -98,12 +98,14 @@ static void meter(int x, int *y, int w, const char *name, int now, int most) {
     *y += 14 * U;
 }
 
+static void course_wide(int w);
 static void resize(int dw, int dh) {
     int w = s_now->header.width + dw, h = s_now->header.height + dh;
     if (!dw && !dh) return;
     w = (int)limit(w, MAP_NARROW, MAP_WIDE);
     h = (int)limit(h, MAP_LOW, MAP_HIGH);
     if (w * h > MAP_CELLS) { note("A map can have %d tiles at most", MAP_CELLS); return; }
+    if (course_map(s_now)) { course_wide(w); return; }
     change();
     if (canal_map(s_now)) { map_size(s_now, w, h, 0, 0); return; }
     map_size(s_now, w, h, 0, h - s_now->header.height);     /* at the top, so that the pit stays below */
@@ -120,7 +122,7 @@ void map_panel(int x, int y, int w) {
     d = number_row(x, y, w, "Width", buf); y += 12 * U;
     if (d) resize(d * (canal_map(s_now) ? 3 * CANAL : 10), 0);
     snprintf(buf, sizeof(buf), "%d", s_now->header.height);
-    d = number_row(x, y, w, "Height", buf); y += 16 * U;
+    d = course_map(s_now) ? 0 : number_row(x, y, w, "Height", buf); y += 16 * U;
     if (d) resize(0, d * (canal_map(s_now) ? CANAL : 2));
 
     text(x, y, GREY, "A PlayStation's"); y += 9 * U;
@@ -393,6 +395,60 @@ void canal_panel(int x, int y, int w) {
     lines(x, y, w, GREY, "He comes in swimming to the right. Leave him room there, and behind the exit.");
 }
 
+/* ---- the road -------------------------------------------------------------------- */
+
+static int s_mark;                          /* a column: what is to the left of it stays */
+static MapRecipe s_course = { "RUNN", 1, 0, 16, 1, 0, 1, 2, 2 };
+static void course_new(int from, int width) {
+    Stage *m;
+    int tries;
+    strcpy(s_course.base, s_now->map.base);
+    s_course.part = s_now->map.part;
+    s_course.width = width;
+    for (tries = 0; tries < 12; tries++) {
+        MapIssue bad[1];
+        s_course.seed = s_course.seed % 99999 + 1;
+        m = course_generate(&s_course, s_now, from);
+        if (!m || !map_check(m, bad, 1) || bad[0].how != MAP_WRONG || tries == 11) break;
+        stage_close(m);
+    }
+    if (!m) { note("There is no way from there to the end: begin farther to the left, or make it wider"); return; }
+    editor_put(m);
+}
+static void course_wide(int w) {
+    int from = (w < s_now->header.width ? w : s_now->header.width) - COURSE_LEAST;
+    if (w < COURSE_LEAST) { note("A start and an end need %d tiles", COURSE_LEAST); return; }
+    course_new(from > 0 ? from : 0, w);
+}
+void course_use(int here, int tx) {
+    int i;
+    if (here && in.click) s_mark = tx;
+    s_mark = (int)limit(s_mark, 0, s_now->header.width);
+    for (i = 0; i < s_now->zoneCount; i++) if (s_now->zones[i].kind == 0) {
+        const StageZone *z = &s_now->zones[i];
+        box(to_x(z->l), to_y(z->t), (z->r - z->l) * s_zoom, (z->b - z->t) * s_zoom, 0x30FF6040);
+        text((int)to_x(z->l), (int)to_y(z->t) - 9 * U, GREEN, "EXIT");
+    }
+    box(to_x(s_mark * TILE), to_y(0), (s_now->header.width - s_mark) * TILE * s_zoom, s_now->header.height * TILE * s_zoom, 0x4080FF18);
+    box(to_x(s_mark * TILE), to_y(0) - 6 * U, 2 * U, s_now->header.height * TILE * s_zoom + 12 * U, YELLOW);
+}
+int course_key(int key) {
+    if (key != SDLK_n) return 0;
+    course_new(s_mark, s_now->header.width);
+    return 1;
+}
+void course_panel(int x, int y, int w) {
+    static const char *const how[4] = { "none", "few", "some", "all" }, *const rough[4] = { "easy", "some", "more", "wild" };
+    y = lines(x, y, w, WHITE, "He runs by himself on Drivey, and you jump.") + 4 * U;
+    s_course.rough = (int)limit(s_course.rough + number_row(x, y, w, "Gaps", rough[s_course.rough]), 0, 3); y += 12 * U;
+    s_course.enemies = (int)limit(s_course.enemies + number_row(x, y, w, "Bombers", how[s_course.enemies]), 0, 3); y += 12 * U;
+    s_course.treats = (int)limit(s_course.treats + number_row(x, y, w, "Treats", how[s_course.treats]), 0, 3); y += 16 * U;
+    if (button(x, y, w, 0, s_mark ? "Another way from there" : "Another road")) course_new(s_mark, s_now->header.width);
+    y += 17 * U;
+    y = lines(x, y, w, GREY, "Click on the map: what is to the left of the line stays as it is.") + 4 * U;
+    lines(x, y, w, GREY, "The road is that of the level, and goes on elsewhere where two places are the same. So no join can be seen.");
+}
+
 /* ---- the air --------------------------------------------------------------------- */
 
 /* A preset says only what is not as in map_air_new(), by the words of the file. */
@@ -534,7 +590,7 @@ void make_panel(int x, int y, int w) {
     static char of[17];
     const StageLevel *l;
     MapRecipe was;
-    int d, half = w / 2 - U, again = 0, water;
+    int d, half = w / 2 - U, again = 0, water, runs;
     char buf[32];
     if (s_now->map.on && strcmp(of, s_now->map.key)) {          /* it goes on from the map that is open */
         strcpy(of, s_now->map.key);
@@ -542,7 +598,7 @@ void make_panel(int x, int y, int w) {
         strcpy(s_recipe.base, s_now->map.base);
         s_recipe.part = s_now->map.part;
         s_recipe.width = (int)limit(s_now->header.width, 40, MAP_WIDE);
-        s_recipe.height = (int)limit(s_now->header.height, 26, MAP_HIGH);
+        s_recipe.height = (int)limit(s_now->header.height, course_map(s_now) ? MAP_LOW : 26, MAP_HIGH);
     }
     l = &s_levels[level_of(s_recipe.base)];
     was = s_recipe;
@@ -555,22 +611,29 @@ void make_panel(int x, int y, int w) {
     s_recipe.part = (int)limit(s_recipe.part + d, 1, l->stages);
     water = map_play_of(s_recipe.base) == MAP_WATER;
     if (water && map_play_of(was.base) != MAP_WATER) { s_recipe.closed = 0; s_recipe.height = 52; s_recipe.width = 200; }
-    if (water) {
+    runs = map_play_of(s_recipe.base) == MAP_RUN;
+    if (runs) {
+        s_recipe.closed = 0;
+        s_recipe.height = course_height(s_recipe.base, s_recipe.part);
+        if (map_play_of(was.base) != MAP_RUN) s_recipe.width = 500;
+        if (s_recipe.width < COURSE_LEAST) s_recipe.width = COURSE_LEAST;
+        lines(x, y, w, WHITE, "He runs by himself.");
+    } else if (water) {
         if (button(x, y, half, !s_recipe.closed, "One way")) s_recipe.closed = 0;
         if (button(x + w / 2, y, half, s_recipe.closed, "Islands")) s_recipe.closed = 1;
     } else if (button(x, y, half, !s_recipe.closed, "Open") && s_recipe.closed) { s_recipe.closed = 0; s_recipe.height = 40; s_recipe.width = 160; }
-    if (!water && button(x + w / 2, y, half, s_recipe.closed, "Floors") && !s_recipe.closed) { s_recipe.closed = 1; s_recipe.height = 60; s_recipe.width = 80; }
+    if (!water && !runs && button(x + w / 2, y, half, s_recipe.closed, "Floors") && !s_recipe.closed) { s_recipe.closed = 1; s_recipe.height = 60; s_recipe.width = 80; }
     y += 15 * U;
     snprintf(buf, sizeof(buf), "%d", s_recipe.width);
     d = number_row(x, y, w, "Width", buf); y += 12 * U;
-    s_recipe.width = (int)limit(s_recipe.width + d * 10, 40, MAP_WIDE);
+    s_recipe.width = (int)limit(s_recipe.width + d * (runs ? 50 : 10), runs ? COURSE_LEAST : 40, MAP_WIDE);
     snprintf(buf, sizeof(buf), "%d", s_recipe.height);
-    d = number_row(x, y, w, "Height", buf); y += 12 * U;
-    s_recipe.height = (int)limit(s_recipe.height + d * 2, 26, MAP_HIGH);
+    d = runs ? 0 : number_row(x, y, w, "Height", buf); y += 12 * U;
+    if (!runs) s_recipe.height = (int)limit(s_recipe.height + d * 2, 26, MAP_HIGH);
     if (s_recipe.width * s_recipe.height > MAP_CELLS) { s_recipe.width = was.width; s_recipe.height = was.height; }
-    d = number_row(x, y, w, water ? "Turns" : "Jumps", rough[s_recipe.rough]); y += 12 * U;
+    d = number_row(x, y, w, water ? "Turns" : runs ? "Gaps" : "Jumps", rough[s_recipe.rough]); y += 12 * U;
     s_recipe.rough = (int)limit(s_recipe.rough + d, 0, 3);
-    d = number_row(x, y, w, water ? "Mines" : "Monkeys", how[s_recipe.enemies]); y += 12 * U;
+    d = number_row(x, y, w, water ? "Mines" : runs ? "Bombers" : "Monkeys", how[s_recipe.enemies]); y += 12 * U;
     s_recipe.enemies = (int)limit(s_recipe.enemies + d, 0, 3);
     d = number_row(x, y, w, "Treats", how[s_recipe.treats]); y += 12 * U;
     s_recipe.treats = (int)limit(s_recipe.treats + d, 0, 3);
@@ -580,13 +643,14 @@ void make_panel(int x, int y, int w) {
     if (button(x, y, w, 0, "Another one")) { s_recipe.seed = s_recipe.seed % 99999 + 1; again = 1; }
     y += 13 * U;
     if (button(x, y, w, 0, "Surprise me")) {
-        int n = roll(17);
+        int n = roll(18);
         while (n-- >= 0) step_base(1);
         s_recipe.part = 1 + roll(s_levels[level_of(s_recipe.base)].stages);
         s_recipe.closed = roll(4) == 0;
         s_recipe.width = s_recipe.closed ? 60 + roll(5) * 10 : 120 + roll(16) * 10;
         s_recipe.height = s_recipe.closed ? 50 + roll(5) * 10 : 36 + roll(4) * 4;
         if (map_play_of(s_recipe.base) == MAP_WATER) { s_recipe.width = 160 + roll(12) * 12; s_recipe.height = 44 + roll(6) * 8; }
+        if (map_play_of(s_recipe.base) == MAP_RUN) { s_recipe.width = 400 + roll(9) * 50; s_recipe.height = course_height(s_recipe.base, s_recipe.part); s_recipe.closed = 0; }
         s_recipe.rough = roll(4);
         s_recipe.enemies = 1 + roll(3);
         s_recipe.treats = 1 + roll(3);

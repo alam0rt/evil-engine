@@ -78,7 +78,7 @@ def main():
     ap.add_argument('--jobs', type=int, default=min(4, os.cpu_count() or 1))
     ap.add_argument('--broken', type=int, default=100)
     ap.add_argument('--first', type=int, default=1)
-    ap.add_argument('--levels', default='PHRO SCIE SNOW WEED FINN')
+    ap.add_argument('--levels', default='PHRO SCIE SNOW WEED FINN RUNN')
     ap.add_argument('--out')
     a = ap.parse_args()
     blb = os.environ.get('SKULLMONKEYS_BLB') or sys.exit('SKULLMONKEYS_BLB has to name the game\'s data')

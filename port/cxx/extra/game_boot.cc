@@ -88,7 +88,12 @@ extern "C" void port_trace_step(void *game) {
         static u32 step;
         Player *p = (Player *)gs->player;
         step++;
-        if (p) {
+        if (p && gs->level.Flags() & (LEVEL_GLIDE | LEVEL_SOAR | LEVEL_RUNN | LEVEL_MENU | LEVEL_FINN)) {     /* not a Player */
+            Entity *e = p;
+            /* On Drivey the picture follows something else, that nobody sees. He has the same size as Klaymen. */
+            if (gs->level.Flags() & LEVEL_SOAR) for (TickNode *l = gs->ticking; l; l = l->next) if (l->item->allocSize == 0x3E8) e = (Entity *)l->item;
+            port_log("plr f=%u x=%d y=%d tick=%p render=%p", step, e->x, e->y, (void *)e->tick.fn, (void *)e->render.fn);
+        } else if (p) {
             Pad *in = p->pInput;
             port_log("plr f=%u x=%d y=%d face=%d/%d vx=%d spd=%d push=%d held=%04x prs=%04x tick=%p render=%p",
                      step, p->x, p->y, p->flipX, p->flipY, p->stepX, p->maxVel, p->push,

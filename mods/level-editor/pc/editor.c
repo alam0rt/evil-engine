@@ -673,11 +673,11 @@ static void place_new(const ObjectKind *k, int x, int y) {
 enum { BOSSES = 141 };                          /* the end of a level hangs on them */
 static int object_offered(const ObjectKind *k) {
     int i;
-    if (canal_map(s_now)) {
+    if (canal_map(s_now) || course_map(s_now)) {
         StageObject o = { 0 };
         o.layer = k->layer;
         o.type = k->type;
-        if (!canal_thing(&o)) return 0;
+        if (canal_map(s_now) ? !canal_thing(&o) : !course_thing(&o)) return 0;
     }
     if (k->sprite && (k->type < BOSSES || stage_sprite(s_disc, k->sprite))) return picture(k->sprite)->w != 0;
     for (i = 0; i < s_disc->objectCount; i++) if (object_kind(&s_disc->objects[i]) == k) return 1;
@@ -692,6 +692,7 @@ static const char *zone_name(unsigned kind) {
     switch (kind) {
     case 0: return "To another stage";
     case 0x2D: return "Out, or 3 Swirly Qs";
+    case 43: return "A bomb is dropped";
     case 42: return "Slide";
     case 61: return "Wind left";
     case 62: return "Wind right";
@@ -909,7 +910,7 @@ static void draw_bar(void) {
     y += 13 * U;
     x = 2 * U;
     for (i = 0; i < TOOLS; i++) {
-        const char *name = i == TOOL_PLATFORMS && canal_map(s_now) ? "6 Canals" : names[i];
+        const char *name = i == TOOL_PLATFORMS && canal_map(s_now) ? "6 Canals" : i == TOOL_PLATFORMS && course_map(s_now) ? "6 Road" : names[i];
         int w = pen_width(name) * U / 2 + 6 * U;
         if (i >= TOOL_MAP && !s_now->map.on) break;
         if (button(x, y, w, s_tool == i, name)) { s_tool = i; s_add = -1; }
@@ -1334,7 +1335,7 @@ static void draw_panel(void) {
     case TOOL_GROUND: list(x, y, w, s_map_b - y - 2 * U, kind_row(-1, 0, 0, 0), 12 * U, kind_row); break;
     case TOOL_OBJECTS: objects_panel(x, y, w); break;
     case TOOL_ZONES: zones_panel(x, y, w); break;
-    case TOOL_PLATFORMS: if (canal_map(s_now)) canal_panel(x, y, w); else platform_panel(x, y, w); break;
+    case TOOL_PLATFORMS: if (canal_map(s_now)) canal_panel(x, y, w); else if (course_map(s_now)) course_panel(x, y, w); else platform_panel(x, y, w); break;
     case TOOL_MAP: map_panel(x, y, w); break;
     case TOOL_AIR: air_panel(x, y, w); break;
     case TOOL_MAKE: make_panel(x, y, w); break;
@@ -1568,6 +1569,7 @@ static void use_map(void) {
         break;
     }
     if (s_tool == TOOL_PLATFORMS && canal_map(s_now)) canal_use(here, tx, ty);
+    else if (s_tool == TOOL_PLATFORMS && course_map(s_now)) course_use(here, tx);
     else if (s_tool == TOOL_PLATFORMS) platform_use(here, tx, ty);
     if (!in.left && drag != PICK) drag = NONE;
 }
@@ -1627,7 +1629,8 @@ static void draw_foot(void) {
         "Fog, wind, clouds, snow. They are seen in the game: F5 plays from here",
         "Each change makes the whole map anew. Undo brings the last one back",
     };
-    const char *tells = s_tool == TOOL_PLATFORMS && canal_map(s_now) ? "Drag to draw, right: land. [ and ]: size of the brush. N: water, land, exit" : help[s_tool];
+    const char *tells = s_tool == TOOL_PLATFORMS && canal_map(s_now) ? "Drag to draw, right: land. [ and ]: size of the brush. N: water, land, exit" :
+        s_tool == TOOL_PLATFORMS && course_map(s_now) ? "Click where another way shall begin. N: a new one from there" : help[s_tool];
     box(0, s_map_b, s_map_w, s_h - s_map_b, DARK);
     if ((int)(s_note_until - SDL_GetTicks()) > 0) {
         text(3 * U, s_map_b + 2 * U, YELLOW, "%s", s_note);
@@ -1656,7 +1659,7 @@ static void key_down(SDL_Keycode key, int mod) {
         }
         return;
     }
-    if (!ctrl && s_tool == TOOL_PLATFORMS && (canal_map(s_now) ? canal_key(key) : platform_key(key))) return;
+    if (!ctrl && s_tool == TOOL_PLATFORMS && (canal_map(s_now) ? canal_key(key) : course_map(s_now) ? course_key(key) : platform_key(key))) return;
     if (ctrl) {
         switch (key) {
         case SDLK_z: step_back(shift); break;

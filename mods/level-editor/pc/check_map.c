@@ -137,6 +137,20 @@ static void check_canal(const Stage *s, int x, int y) {
     free(been);
 }
 
+static void check_course(const Stage *s) {
+    int i, exits = 0, last, got = course_run(s, &last, NULL, 0), right = 0, y;
+    for (i = 0; i < s->zoneCount; i++) if (s->zones[i].kind == 0) { exits++; if (s->zones[i].r / 16 > right) right = s->zones[i].r / 16; }
+    for (y = s->header.height - 1; y > 0 && !stage_kind_at(s, last, y); y--) { }
+    if (!exits) say(MAP_WRONG, -1, -1, "THERE IS NO EXIT: A ZONE OF KIND 0 IS ONE");
+    else if (!got) say(MAP_WRONG, last, y, "HE CANNOT GET PAST HERE, HOWEVER HE JUMPS");
+    else if (s->header.width - right < 45) say(MAP_ODD, right, y, "HE RUNS ON BEHIND THE EXIT: LEAVE HIM 45 TILES OF ROAD");
+    for (i = 0; i < s->objectCount; i++) {
+        int ox = s->objects[i].x / 16, oy = s->objects[i].y / 16;
+        if (ox < 0 || ox >= s->header.width || oy >= s->header.height) { say(MAP_WRONG, -1, -1, "A THING IS OUTSIDE OF THE MAP"); continue; }
+        if (!course_thing(&s->objects[i])) say(MAP_WRONG, ox, oy, "THIS THING ONLY WORKS WHERE HE IS ON FOOT");
+    }
+}
+
 static void check_foot(const Stage *s, int x, int y) {
     int i, k, exits = 0, near = 0, lost = 0, away = 0, awayX = 0, awayY = 0;
     static short way[300][2];
@@ -187,6 +201,7 @@ int map_check(const Stage *s, MapIssue *out, int most) {
     s_most = most;
     if (x < 0 || y < 0 || x >= s->header.width || y >= s->header.height) { say(MAP_WRONG, -1, -1, "THE START IS OUTSIDE OF THE MAP"); return s_count; }
     if (canal_map(s)) check_canal(s, x, y);
+    else if (course_map(s)) check_course(s);
     else check_foot(s, x, y);
     map_load_of(s, &load);
     if (load.things > load.thingsMost) { snprintf(text, sizeof(text), "PC ONLY: %d THINGS, THE ORIGINAL HAS %d AT MOST", load.things, load.thingsMost); say(MAP_PC_ONLY, -1, -1, text); }
@@ -204,7 +219,7 @@ void map_test(const char *folder) {
     for (i = 0; i < n; i++) for (k = 1; map_base_can(levels[i].id) && (!only || strstr(only, levels[i].id)) && k <= levels[i].stages; k++) {
         Stage *base = stage_open(i, k);
         Joiner *j = base ? joiner_new(base) : NULL;
-        most = map_play_of(levels[i].id) == MAP_WATER ? 12 : 2;
+        most = map_play_of(levels[i].id) != MAP_FOOT ? 12 : 2;
         for (c = 0; c < most; c++) {
             MapRecipe r = { "", 0, 180, 0, 0, 0, 0, 0, 0 };
             char path[1200], why[200] = "";
@@ -214,9 +229,11 @@ void map_test(const char *folder) {
             strcpy(r.base, levels[i].id);
             r.part = k; r.closed = c; r.height = c ? 60 : 40; r.width = c ? 80 : 180; r.seed = i * 100 + k; r.rough = k % 4; r.enemies = 2; r.treats = 2;
             if (most > 2) { r.closed = c & 1; r.rough = c % 4; r.width = 60 + c * 37; r.height = 16 + c * c % 7 * 13; r.enemies = c / 3; r.seed = c * 991 + 1; }
+            if (map_play_of(r.base) == MAP_RUN) { r.width += COURSE_LEAST; r.height = course_height(r.base, k); }
             map = map_generate(&r, j);
             if (!map) { port_log("maps: %s %d has no floor to build with", r.base, k); break; }
             made++;
+            r.width = map->header.width; r.height = map->header.height;
             snprintf(map->map.title, sizeof(map->map.title), "%s %d %s", r.base, k, c ? "FLOORS" : "OPEN");
             snprintf(path, sizeof(path), "%s/%s-%d-%s%s%.0d.smm", folder, r.base, k, c & 1 ? "closed" : "open", c > 1 ? "-" : "", c > 1 ? c : 0);
             if (!map_save(map, path)) { port_log("maps: %s cannot be written", path); bad++; }
@@ -229,6 +246,14 @@ void map_test(const char *folder) {
                 differ |= map->objectCount != again->objectCount || memcmp(map->objects, again->objects, sizeof(map->objects[0]) * (size_t)map->objectCount) != 0;
                 differ |= map->map.pathCount != again->map.pathCount || memcmp(map->map.paths, again->map.paths, sizeof(map->map.paths[0]) * (size_t)map->map.pathCount) != 0;
                 differ |= strcmp(map->map.key, again->map.key) || strcmp(map->map.title, again->map.title);
+            }
+            if (course_map(map)) {                              /* so that a test can play it */
+                static int plan[200][2];
+                char way[1600] = "";
+                int last;
+                course_run(map, &last, plan, 200);
+                for (q = 0; plan[q][0] >= 0 && strlen(way) < 1500; q++) snprintf(way + strlen(way), 40, " %d/%d", plan[q][0], plan[q][1]);
+                port_log("maps: %s: jumps at%s", path + strlen(folder) + 1, way);
             }
             count = again ? map_check(again, issues, 20) : 0;
             for (q = 0; q < count; q++) if (issues[q].how) port_log("maps: %s: %s", path + strlen(folder) + 1, issues[q].text);

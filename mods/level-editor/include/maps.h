@@ -26,8 +26,9 @@ enum {
 
 int  map_base_can(const char *id);          /* can this level be a base? Not where he flies or fights a boss */
 /* What he does in it goes with its base. MAP_WATER: he swims with Finn, seen from above (the level FINN). */
-enum { MAP_FOOT, MAP_WATER };
+enum { MAP_FOOT, MAP_WATER, MAP_RUN };      /* MAP_RUN: he runs by himself on Drivey (RUNN) */
 int  map_play_of(const char *base);
+struct Stage *map_base(const char *base, int part);     /* the stage of the disc; to be closed. 0 = not one that can be a base */
 struct Stage *map_new(const char *base, int part, int width, int height);       /* empty; 0 = no such stage */
 struct Stage *map_blank(const struct Stage *map);   /* the same without what was put into it */
 int  map_size(struct Stage *map, int width, int height, int dx, int dy);        /* what is there moves by dx, dy */
@@ -111,6 +112,17 @@ enum { CANAL_LINES = 16 };
 extern const short k_canalLines[CANAL_LINES][2][2];
 void *canal_walls(const struct Stage *s, int first, unsigned short *count);
 struct Stage *canal_generate(const MapRecipe *r);
+
+/* ---- course.c: maps with MAP_RUN ----------------------------------------------
+ * The road is that of the disc, going on somewhere else where two of its columns are the same. */
+int  course_map(const struct Stage *s);
+int  course_thing(const struct StageObject *o);             /* can it be there? */
+int  course_height(const char *base, int part);
+/* old, keep: that one stays as it is up to that column. Not every width is possible: it gets the nearest. */
+enum { COURSE_LEAST = 270 };
+struct Stage *course_generate(const MapRecipe *r, const struct Stage *old, int keep);
+int  course_exit(const struct Stage *s, int x, int y);      /* in pixels */
+int  course_run(const struct Stage *s, int *farthest, int (*plan)[2], int most);     /* can he come to an exit without left and right? */
 
 /* ---- check_map.c: can it be played? ------------------------------------------ */
 enum { MAP_WRONG = 2, MAP_ODD = 1, MAP_PC_ONLY = 0 };   /* not legal; worth a look; too much for a PlayStation */

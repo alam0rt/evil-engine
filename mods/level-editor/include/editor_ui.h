@@ -98,6 +98,9 @@ int  platform_key(int key);
 void canal_panel(int x, int y, int w);          /* TOOL_PLATFORMS too, in a map seen from above */
 void canal_use(int here, int tx, int ty);
 int  canal_key(int key);
+void course_panel(int x, int y, int w);         /* and where he runs by himself */
+void course_use(int here, int tx);
+int  course_key(int key);
 void map_marks(void);                           /* what is wrong, on the map */
 int  map_typing(void);                          /* a word is being typed: the keys are for it */
 void map_type(const char *text);
