@@ -162,7 +162,6 @@ int  vapour_lake_wanted(void);
 int  vapour_also_wanted(void);
 int  vapour_gusts_wanted(void);              /* in Worm Graveyard; Ynt Eggs always has them */
 void vapour_falls(const VapourFalls *f, int x, int down, unsigned time, void *ot, int buffer);
-void vapour_sky(const VapourLake *lake, int camX, unsigned time, void *ot, int buffer);
 void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, int buffer);
 void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int camX, unsigned time, void *ot, int buffer);
 

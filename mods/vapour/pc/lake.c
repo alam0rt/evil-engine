@@ -42,34 +42,35 @@ extern void AddPrim(void *ot, void *p);
     "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-0.75 * sum)), 1.0);\n" \
     "}\n"
 
-/* A long cloud, as thin as a veil: at x, so many pixels above its middle. It has drifted so far to the left. A gust
- * lets it swing, and more where the gust is now; it goes through it from one side to the other. */
-#define BAND \
-    "float band(float x, float up, float high, float wide, float seed, float t, float gone, float gust) {\n" \
+/* A long roll of cloud: at x, so many pixels above its middle, `high` from there to its edge. Rounded, so light above
+ * and darker below, with thicker and thinner places and round ends. It has drifted so far to the left. A gust lets it swing,
+ * where the gust is now, but never as far as the next one. */
+#define ROLL \
+    "float roll(float x, float up, float high, float wide, float seed, float t, float gone, float gust) {\n" \
     "  float u = (x + gone) / wide + seed * 7.31;\n" \
-    "  up -= high * ((0.10 + 1.15 * gust) * sin(x / wide * 5.0 + t * 1.0 + seed) + 0.60 * gust * sin(x / wide * 11.0 + t * 1.8 + seed * 3.0));\n" \
-    "  if (abs(up) > high * 3.6) return 0.0;\n" \
-    "  vec2 p = vec2(u, seed * 5.0 + t * 0.03);\n" \
-    "  float there = smoothstep(0.34, 0.86, 0.75 * cloud(vec2(u * 0.80, seed * 9.0)) + 0.25 * cloud(vec2(u * 2.3, seed * 4.0)) + 0.06);\n" \
-    "  float v = up / high + 1.5 * (cloud(p * vec2(1.6, 1.0)) - 0.5) + 0.5 * (cloud(p * vec2(5.0, 1.0) + 7.7) - 0.5);\n" \
-    "  float thick = (0.55 + 0.90 * cloud(vec2(u * 1.3 + 4.0, seed * 3.0)) + 0.30 * gust) * (0.45 + 0.75 * there);\n" \
-    "  float body = exp(-v * v / (thick * thick));\n" \
-    "  float silk = 0.55 * cloud(vec2(u * 3.2 + v * 0.3, v * 1.1 + seed)) + 0.30 * cloud(vec2(u * 8.0 + v * 0.8, v * 2.0 + seed)) + 0.15 * cloud(vec2(u * 19.0 + v, v * 3.4));\n" \
-    "  return there * body * (0.25 + 0.75 * smoothstep(0.22, 0.78, silk));\n" \
+    "  if (abs(up) > high * 3.0) return 0.0;\n" \
+    "  up -= high * ((0.16 + 0.75 * gust) * sin(x / wide * 5.0 + t * 1.0 + seed) + 0.35 * gust * sin(x / wide * 11.0 + t * 1.8 + seed * 3.0));\n" \
+    "  up -= high * 0.7 * (cloud(vec2(u * 1.7, seed)) - 0.5);\n" \
+    "  float there = smoothstep(0.40, 0.72, cloud(vec2(u * 0.95, seed * 9.0)));\n" \
+    "  float a = (x + gone) / high, side = up > 0.0 ? 0.0 : 5.0;\n" \
+    "  float puffs = 0.60 * cloud(vec2(a * 0.22, seed * 3.0 + side + t * 0.05)) + 0.40 * cloud(vec2(a * 0.62, seed * 5.0 + side - t * 0.07));\n" \
+    "  float v = up / (high * sqrt(there) * (0.40 + 1.10 * puffs) + 0.01), edge = 1.0 - smoothstep(0.15, 1.35, abs(v));\n" \
+    "  float inside = 0.55 + 0.55 * cloud(vec2(a * 0.30 + v * 0.4, up / high * 1.3 + seed)) + 0.25 * cloud(vec2(a * 0.9, up / high * 2.6 + seed));\n" \
+    "  return edge * there * inside * (0.68 + 0.42 * clamp(v, -1.0, 1.0));\n" \
     "}\n"
 #define STRIPS(strip) \
     "#version 120\n" \
     "uniform vec4 uLight;\n" \
     "uniform sampler2D uFlow;\n" \
     "const float STRIP = " strip ";\n" \
-    AIR_NOISE BAND \
+    AIR_NOISE ROLL \
     "void main() {\n" \
     "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.5)).xy;\n" \
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, y = gl_TexCoord[0].y, cam = gl_TexCoord[0].x - sx, t = uLight.w, sum = 0.0;\n" \
     "  for (int i = 0; i < 3; i++) {\n" \
     "    float s = (STRIP + (float(i) + 0.5) / 3.0) / 4.0;\n"               /* 0 = far, 1 = near */ \
-    "    float base = 153.0 + 80.0 * pow(s, 1.15), near = pow((base - 148.0) / 68.0, 1.25) * 0.5;\n" \
-    "    sum += (0.58 + 0.10 * s) * band(sx + cam * near, base - y, 2.6 + 7.4 * s, 110.0 + 260.0 * s, s * 12.0 + 1.0, t, air.x * (5.0 + 30.0 * s), air.y);\n" \
+    "    float base = 98.0 + 132.0 * pow(s, 1.15), near = 0.02 + 0.48 * pow(s, 1.5);\n" \
+    "    sum = max(sum, (0.50 + 0.50 * s) * roll(sx + cam * near, base - y, 3.4 + 5.0 * s, 150.0 + 260.0 * s, s * 12.0 + 1.0, t, air.x * (5.0 + 30.0 * s), air.y));\n" \
     "  }\n" \
     "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-1.5 * sum)), 1.0);\n" \
     "}\n"
@@ -460,36 +461,3 @@ void vapour_falls(const VapourFalls *f, int x, int down, unsigned time, void *ot
 
 /* What makes the far things large: clouds that hang so low that their tops are in them, and haze where the lake ends.
  * Both hardly move. */
-static const char k_sky[] =
-    "#version 120\n"
-    "uniform vec4 uLight;\n"
-    "uniform sampler2D uFlow;\n"
-    AIR_NOISE BAND
-    "void main() {\n"
-    "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.5)).xy;\n"
-    "  float x = gl_TexCoord[0].x, y = gl_TexCoord[0].y, t = uLight.w, sum = 0.0;\n"
-    "  for (int i = 0; i < 4; i++) {\n"                                   /* the lower, the further away */
-    "    float s = 1.0 - (float(i) + 0.5) / 4.0;\n"
-    "    sum += (0.26 + 0.16 * s) * band(x, 126.0 - 112.0 * pow(s, 1.3) - y, 3.0 + 10.0 * s, 120.0 + 230.0 * s, s * 11.0 + 40.0, t, air.x * (3.0 + 11.0 * s), air.y * 0.5);\n"
-    "  }\n"
-    "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-1.3 * sum)), 1.0);\n"
-    "}\n";
-
-void vapour_sky(const VapourLake *lake, int camX, unsigned time, void *ot, int buffer) {
-    static LightProgram shader = { .fragment = k_sky };
-    static LightPacket packets[2];
-    LightPacket *p = &packets[buffer];
-    SetLightField(p);
-    p->soft = 1;
-    p->shader = &shader;
-    p->flow = breeze(time);
-    p->cell = 1024.0f / p->flow->w;
-    p->offX = p->offY = -0.5f;
-    p->x = camX * 0.02f;                /* the picture behind stands still; these all but */
-    p->y = 0;
-    p->time = time * 0.02f;
-    p->r = lake->r * 0.0095f;
-    p->g = lake->g * 0.0095f;
-    p->b = lake->b * 0.0095f;
-    AddPrim(ot, p);
-}
