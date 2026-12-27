@@ -22,7 +22,7 @@ extern "C" const int vapour_shownCount = COUNT(vapour_shown);
 #define FIRES(level) { level, 0, 0, 0, 0, 0, 0, 0, 0, 1, VAPOUR_NOTHING, 0, { 0, 0, 0, 0, 0, 25 }, 1, 0, 0 }
 
 /* The Castle: fog in front of Klaymen (1000) and behind the ramparts (1050 and more), and its burning skulls. */
-#define CASTLE(stage, thick, high) { 20, stage, 119, 60, 54, 1040, 0, 0, 0, 1, VAPOUR_NOTHING, 0, { 0, 0, 0, 0, 0, 15 }, 1, thick, high }
+#define CASTLE(stage, thick, high) { 20, stage, 60, 30, 27, 1040, 0, 0, 0, 1, VAPOUR_NOTHING, 0, { 0, 0, 0, 0, 0, 15 }, 1, thick, high }
 
 /* Monkey Shrines: mist from the pool and the falls, which the wind takes over the floors and off the blocks. */
 #define SHRINE(stage, r, g, b, thick, high) { 3, stage, r, g, b, 1040, 0, 0, 0, 1, VAPOUR_NOTHING, 0, { 14, 0, 0, VAPOUR_WEATHER, 0, 20 }, 1, thick, high }
@@ -31,10 +31,10 @@ extern "C" const VapourPlace vapour_places[] = {
     /* level, stage, tint, depth, layers to hide, cues; among, grains, how many, wind; fires; fog, how high */
     FIRES(0),               /* wherever something explodes */
     { 18, 1, 46, 58, 66, 800, 1 | 2, soarHead, COUNT(soarHead), 0, 0, 0, { 0, 0, 0, 0, 0, 0 }, 0, 0, 0 },   /* Soar Head: its two strips of clouds */
-    SHRINE(1, 84, 70, 38, 90, 44),
-    SHRINE(2, 72, 40, 104, 90, 44),
-    SHRINE(3, 56, 51, 43, 110, 52),
-    SHRINE(4, 62, 58, 26, 110, 52),
+    SHRINE(1, 25, 21, 11, 90, 44),
+    SHRINE(2, 22, 12, 31, 90, 44),
+    SHRINE(3, 18, 16, 14, 110, 52),
+    SHRINE(4, 19, 17, 8, 110, 52),
     FIRES(6),               /* the Boiler: its vents */
     CASTLE(1, 115, 52),
     CASTLE(2, 115, 52),
