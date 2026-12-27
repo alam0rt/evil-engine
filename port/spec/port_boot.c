@@ -9,6 +9,7 @@
  * PORT_HAL_HARNESS=1 runs a loop without any game code instead, to look for
  * mistakes in the backends alone.
  * ========================================================================== */
+#include "budget.h"
 #include "port_runtime.h"
 #include "port_hal.h"
 #include "host_options.h"
@@ -117,6 +118,7 @@ int port_game_main(void) {
     }
 
     port_game_boot_init();
+    port_budget_start();
     port_log("game boot prologue complete; entering frame loop.");
 
     for (;;) {
@@ -133,7 +135,10 @@ int port_game_main(void) {
 
         music_pump();
         port_gpu_begin_frame();
-        port_game_boot_frame();     /* one game frame */
+        {
+            BUDGET(BUDGET_GAME);
+            port_game_boot_frame(); /* one game frame */
+        }
         /* Fire the registered VSync ISR (Screen_Init installs
          * TriggerBufferSwapIfReady): if the frame is ready it runs
          * Screen_Swap -> DrawOTag, rendering the OT to the GL back
@@ -144,12 +149,14 @@ int port_game_main(void) {
         shown = g_portHooks.show && g_portHooks.show();
         if (!shown)
             port_gpu_present();
+        port_budget_step();
         port_bios_advance_frame();
         if (frame_cap && port_bios_vblank_count() >= frame_cap) break;
         if (!shown) port_pace_frame();
     }
 
 done:
+    port_budget_end();
     if (g_portHooks.quit) g_portHooks.quit();
     port_log("shutdown after %u frames.", port_bios_vblank_count());
     port_spu_shutdown();

@@ -1,4 +1,5 @@
 /* water_pc.c  --  the setting, and what happens in each step. */
+#include "budget.h"
 #include <stdlib.h>
 
 #include "evil.h"
@@ -19,6 +20,7 @@ int canal_wanted(void) { return wanted(4, s_canal); }
 int canal_push_wanted(void) { return wanted(8, s_push); }
 
 static void frame(void) {
+    BUDGET(BUDGET_FLUID);
     if (canal_wanted()) canal_frame();
     else canal_forget();
     if (!water_wanted()) return;

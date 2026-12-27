@@ -29,7 +29,7 @@
 /* 0 if the driver has none. Whoever calls them asks first. */
 #define PORT_GL_OPTIONAL(X) \
     X(Uniform4f) X(Uniform4fv) X(Uniform3fv) X(ActiveTexture) X(BlendEquation) X(BlendColor) X(GenFramebuffers) X(BindFramebuffer) \
-    X(FramebufferTexture2D) X(CheckFramebufferStatus) X(BlitFramebuffer)
+    X(FramebufferTexture2D) X(CheckFramebufferStatus) X(BlitFramebuffer) X(GenQueries) X(BeginQuery) X(EndQuery) X(GetQueryObjectuiv)
 
 #define PORT_GL_POINTER(name) extern __typeof__(gl##name) *pgl##name;
 PORT_GL_NEEDED(PORT_GL_POINTER)

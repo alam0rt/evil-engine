@@ -2,6 +2,7 @@
 #include <math.h>
 #include "gpu_parts.h"
 #include "view.h"
+#include "budget.h"
 
 enum { ADDED = 1 << 5, PER_PIXEL = 2, HAZE_REACH = 6 };
 
@@ -116,6 +117,7 @@ static void light_draw(const OwnPacket *own) {
     if (!at.haveShader || !pglUniform4f) return;
     if (!(p->only.l | p->only.t | p->only.r | p->only.b)) c = (SheetBox){ -9999, -9999, 9999, 9999 };
     if (!box_cut(&c, &at) || !program_use(p->shader)) return;
+    port_budget_draws(p->shader->name);
     if (at.haveFbo && at.w > w) {
         GLuint small = small_picture(w, h, &texture);
         if (small) {
@@ -132,6 +134,7 @@ static void light_draw(const OwnPacket *own) {
     blend_for_abe(1, ADDED);
     if (p->covers) glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     if (texture) {
+        port_budget_draws("enlarge");
         pglUseProgram(0);
         glEnable(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, texture);
@@ -156,6 +159,7 @@ static void haze_draw(const OwnPacket *own) {
     SheetBox c = { p->l + (int)floorf(at.moveX), p->t + (int)floorf(at.moveY), p->r + (int)ceilf(at.moveX), p->b + (int)ceilf(at.moveY) };
     GLuint small = 0;
     if (!at.haveShader || !pglUniform4f || !pglActiveTexture || !box_cut(&c, &at) || !program_use(s)) return;
+    port_budget_draws(s->name);
     {   /* That part, and what may be bent into it. */
         int from = p->seen && p->seen < c.t ? p->seen : c.t;
         bind_scene((c.l + at.marginX - HAZE_REACH) * at.w / fullW, (VIEW_H + at.marginY - c.b - HAZE_REACH) * at.h / fullH,

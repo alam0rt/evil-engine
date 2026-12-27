@@ -2,6 +2,7 @@
  *
  * The console has two layers of 21 by 16 tiles with a few pictures one after the other. Here their flakes are cut out, start where
  * they were drawn, and then each goes with the wind. Those at Klaymen's distance are grains (grains.c). */
+#include "budget.h"
 #include <math.h>
 #include <string.h>
 
@@ -112,6 +113,7 @@ void flakes_whirl(float x, float y, float *dx, float *dy) {
 
 /* scroll: how fast its layer goes with the camera, 0x10000 = as the level. */
 void vapour_snow(int near, int camX, int camY, int scroll, unsigned time, void *ot, int buffer) {
+    BUDGET(BUDGET_EFFECTS);
     enum { MOST = 16000 };
     static Dot dots[2][2][MOST];
     static DotPacket packets[2][2];

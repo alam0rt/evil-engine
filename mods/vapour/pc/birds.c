@@ -2,6 +2,7 @@
  * They are the game's own flamingo (SQ_SMALL_BIRD_FLY_01) from the player's disc, made small and in one dark colour.
  * They beat for a while and then glide. Where a bird is, is worked out from the time alone: each flies where the
  * leader flew a moment ago, a little beside it, and the wind that moves the clouds moves them. */
+#include "budget.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -122,6 +123,7 @@ static Bird circling(const VapourBirds *f, int i, float t, float *turn) {
 }
 
 void vapour_birds(const VapourBirds *f, int camX, int camY, int scrollX, int scrollY, unsigned time, void *ot, int buffer) {
+    BUDGET(BUDGET_EFFECTS);
     static DotPacket packets[2];
     DotPacket *p = &packets[buffer];
     float t, gone;

@@ -65,6 +65,7 @@ typedef struct LightProgram {
     const char *fragment;
     unsigned program;                   /* the renderer's: 0 at first, and if it cannot be used */
     int tried, places[7];
+    const char *name;                   /* for budget.h */
 } LightProgram;
 typedef struct SheetBox { int l, t, r, b; } SheetBox;
 typedef struct LightPacket {

@@ -1,6 +1,7 @@
 /* lamps.c -- light of a fire on what is near it.
  * There is no picture of light: the tiles and sprites get their own colours back (gpu_gl.c), sprites most of all at the
  * edge towards the fire. */
+#include "budget.h"
 #include <math.h>
 #include <string.h>
 #include "surface.h"
@@ -50,6 +51,7 @@ static void step(const VapourLamp *lamps, int count, unsigned time) {
 }
 
 void vapour_lamps(const VapourLamp *lamps, int count, int where, unsigned time, int camX, int camY, void *ot, int buffer) {
+    BUDGET(BUDGET_EFFECTS);
     static const float parts[3] = { 0, 1, 0.16f };      /* in front of all, where Klaymen is, far behind him */
     static LampPacket packets[2][3];
     static Lamp lists[2][3][MAX_LAMPS];

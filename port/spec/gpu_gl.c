@@ -40,6 +40,7 @@
 #include "gpu_parts.h"
 #include "view.h"
 #include "port_hooks.h"
+#include "budget.h"
 #include "lag.h"
 #include <time.h>
 #include <math.h>
@@ -1451,13 +1452,25 @@ static u_int render_prim(u_char *p) {
         mesh_draw((MeshPacket *)p, rawcode & 1, (rawcode & 2) != 0);
         break;
     case GP_OWN:
-        ((OwnPacket *)p)->draw((OwnPacket *)p);
+        {
+            const char *was = port_budget_draws("own");
+            ((OwnPacket *)p)->draw((OwnPacket *)p);
+            port_budget_draws(was);
+        }
         break;
     case GP_NET:
-        net_draw((NetPacket *)p);
+        {
+            const char *was = port_budget_draws("water net");
+            net_draw((NetPacket *)p);
+            port_budget_draws(was);
+        }
         break;
     case GP_SURFACE:
-        surface_draw((SurfacePacket *)p);
+        {
+            const char *was = port_budget_draws("water");
+            surface_draw((SurfacePacket *)p);
+            port_budget_draws(was);
+        }
         break;
     case GP_REPEAT: {
         s_repeat.stepX = ((short *)p)[2];
@@ -1479,6 +1492,7 @@ static u_int render_prim(u_char *p) {
 
 void DrawOTag(u_int *ot) {
 #if GPU_USE_GL
+    BUDGET(BUDGET_DRAW);
     u_int p;
     int guard = 0;
     if (!ot) {
@@ -2144,7 +2158,9 @@ static void show_offscreen(void) {
 void port_gpu_begin_frame(void) {
 #if GPU_USE_GL
     int w = 0, h = 0;
+    BUDGET(BUDGET_DRAW);
     if (!s_window) return;
+    port_budget_gpu(1);
     SDL_GL_GetDrawableSize(s_window, &w, &h);
     if (w <= 0 || h <= 0) return;
     /* 4:3 without a margin, like the TV; the rest of the window stays black. */
@@ -2372,8 +2388,14 @@ static void save_screenshot(void) {
 
 void port_gpu_present(void) {
 #if GPU_USE_GL
-    show_offscreen();
-    if (g_portHooks.draw_over) g_portHooks.draw_over();
+    {
+        BUDGET(BUDGET_SHOW);
+        port_budget_draws("show");
+        show_offscreen();
+        if (g_portHooks.draw_over) g_portHooks.draw_over();
+        port_budget_gpu(0);
+    }
+    port_budget_picture();
     /* Optional VRAM dump: PORT_VRAM_DUMP=path.ppm writes the full 1024x512 VRAM
      * (BGR555 -> RGB, mask bit ignored) once, so textures/CLUTs can be inspected. */
     {

@@ -2,6 +2,7 @@
  *
  * Each strip becomes three sheets that stand on the water one behind the other, seen from the
  * side. The further away, the flatter, the higher up in the picture and the slower. */
+#include "budget.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -336,21 +337,28 @@ static void rows(LightPacket *p, const VapourLake *lake, int strip) {
 }
 
 void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int side, int camX, unsigned time, void *ot, int buffer) {
+    BUDGET(BUDGET_EFFECTS);
     static LightProgram shaders[2][LAKE_STRIPS] = {
-        { { .fragment = SHADER("0.0", "0.0") }, { .fragment = SHADER("1.0", "0.0") },
-          { .fragment = SHADER("2.0", "0.0") }, { .fragment = SHADER("3.0", "0.0") } },
-        { { .fragment = SHADER("0.0", "1.0") }, { .fragment = SHADER("1.0", "1.0") },
-          { .fragment = SHADER("2.0", "1.0") }, { .fragment = SHADER("3.0", "1.0") } } };
+        { { .fragment = SHADER("0.0", "0.0"), .name = "lake mist" }, { .fragment = SHADER("1.0", "0.0"), .name = "lake mist" },
+          { .fragment = SHADER("2.0", "0.0"), .name = "lake mist" }, { .fragment = SHADER("3.0", "0.0"), .name = "lake mist" } },
+        { { .fragment = SHADER("0.0", "1.0"), .name = "lake mist" }, { .fragment = SHADER("1.0", "1.0"), .name = "lake mist" },
+          { .fragment = SHADER("2.0", "1.0"), .name = "lake mist" }, { .fragment = SHADER("3.0", "1.0"), .name = "lake mist" } } };
     static LightProgram clouds[2][LAKE_STRIPS] = {
-        { { .fragment = STRIPS("0.0", "0.0") }, { .fragment = STRIPS("1.0", "0.0") },
-          { .fragment = STRIPS("2.0", "0.0") }, { .fragment = STRIPS("3.0", "0.0") } },
-        { { .fragment = STRIPS("0.0", "1.0") }, { .fragment = STRIPS("1.0", "1.0") },
-          { .fragment = STRIPS("2.0", "1.0") }, { .fragment = STRIPS("3.0", "1.0") } } };
+        { { .fragment = STRIPS("0.0", "0.0"), .name = "clouds" }, { .fragment = STRIPS("1.0", "0.0"), .name = "clouds" },
+          { .fragment = STRIPS("2.0", "0.0"), .name = "clouds" }, { .fragment = STRIPS("3.0", "0.0"), .name = "clouds" } },
+        { { .fragment = STRIPS("0.0", "1.0"), .name = "clouds" }, { .fragment = STRIPS("1.0", "1.0"), .name = "clouds" },
+          { .fragment = STRIPS("2.0", "1.0"), .name = "clouds" }, { .fragment = STRIPS("3.0", "1.0"), .name = "clouds" } } };
     static LightProgram sky[LAKE_STRIPS] = {
-        { .fragment = SKY("0.0", "0.80") }, { .fragment = SKY("1.0", "0.88") }, { .fragment = SKY("2.0", "0.92") }, { .fragment = SKY("3.0", "0.55") } };
-    static LightProgram thin = { .fragment = SKY("3.0", "0.26") };         /* before Klaymen, who has to be seen */
+        { .fragment = SKY("0.0", "0.80"), .name = "sky" },
+        { .fragment = SKY("1.0", "0.88"), .name = "sky" },
+        { .fragment = SKY("2.0", "0.92"), .name = "sky" },
+        { .fragment = SKY("3.0", "0.55"), .name = "sky" } };
+    static LightProgram thin = { .fragment = SKY("3.0", "0.26"), .name = "near sky" };         /* before Klaymen, who has to be seen */
     static LightProgram haze[LAKE_STRIPS] = {
-        { .fragment = HAZE("0.0", "0.50") }, { .fragment = HAZE("1.0", "0.34") }, { .fragment = HAZE("2.0", "0.20") }, { .fragment = HAZE("3.0", "0.10") } };
+        { .fragment = HAZE("0.0", "0.50"), .name = "depth haze" },
+        { .fragment = HAZE("1.0", "0.34"), .name = "depth haze" },
+        { .fragment = HAZE("2.0", "0.20"), .name = "depth haze" },
+        { .fragment = HAZE("3.0", "0.10"), .name = "depth haze" } };
     int woods = lake->also >= ALSO_WOODS, covers = woods || !lake->also;
     static LightPacket packets[2][LAKE_STRIPS];
     LightPacket *p = &packets[buffer][strip];
@@ -431,8 +439,9 @@ static const char k_water[] =
     "}\n";
 
 void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int camX, unsigned time, void *ot, int buffer) {
+    BUDGET(BUDGET_EFFECTS);
     enum { CELLS = 32, TENDRILS = 16 };
-    static LightProgram shader = { .fragment = k_water };
+    static LightProgram shader = { .fragment = k_water, .name = "lake water" };
     static HazePacket packets[2];
     static float cells[2][CELLS * 4];
     static SurfaceTable tables[2];
@@ -509,8 +518,11 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int
     "}\n"
 
 void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, int buffer) {
+    BUDGET(BUDGET_EFFECTS);
     static LightProgram shaders[3] = {
-        { .fragment = WISPS("7.0", "250.0", "210.0") }, { .fragment = WISPS("15.0", "340.0", "330.0") }, { .fragment = WISPS("52.0", "900.0", "760.0") } };
+        { .fragment = WISPS("7.0", "250.0", "210.0"), .name = "wisps" },
+        { .fragment = WISPS("15.0", "340.0", "330.0"), .name = "wisps" },
+        { .fragment = WISPS("52.0", "900.0", "760.0"), .name = "wisps" } };
     static LightPacket packets[2][3];
     static AirEven air;
     LightPacket *p = &packets[buffer][w->size];
@@ -543,7 +555,8 @@ static const char k_falls[] =
     "}\n";
 
 void vapour_falls(const VapourFalls *f, int x, int down, unsigned time, void *ot, int buffer) {
-    static LightProgram shader = { .fragment = k_falls };
+    BUDGET(BUDGET_EFFECTS);
+    static LightProgram shader = { .fragment = k_falls, .name = "falls" };
     static HazePacket packets[2];
     static AirEven light;
     HazePacket *p = &packets[buffer];

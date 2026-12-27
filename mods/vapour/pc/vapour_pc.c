@@ -1,3 +1,4 @@
+#include "budget.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <math.h>
@@ -130,7 +131,7 @@ static const char k_haze[] =
     "}\n";
 
 static void haze(const VapourField *f, const Mist *mist, void *ot, int buffer) {
-    static LightProgram shader = { .fragment = k_haze };
+    static LightProgram shader = { .fragment = k_haze, .name = "shimmer" };
     static HazePacket packets[2];
     HazePacket *p = &packets[buffer];
     p->fumes = mist_fumes(&p->l, &p->t, &p->r, &p->b);
@@ -240,6 +241,7 @@ static void write_sums(const VapourField *f, const Mist *mist) {
 /* Who asks first in a step has the air computed. */
 static float air_took;
 static Mist *air_now(const VapourField *f) {
+    BUDGET(BUDGET_FLUID);
     static unsigned step;
     Uint64 from = SDL_GetPerformanceCounter();
     Mist *mist = mist_flow(f);
@@ -255,6 +257,7 @@ Mist *mist_now(const VapourField *source) {
 
 /* Grains, in front of the ground. They go on by one step with the air. */
 void vapour_front(const VapourField *source, void *ot, int buffer) {
+    BUDGET(BUDGET_EFFECTS);
     static DotPacket packets[2];
     static Dot dots[2][GRAINS_MOST * 2];
     static unsigned step;
@@ -268,6 +271,7 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
     if (!mist) return;
     from = SDL_GetPerformanceCounter();
     if (step != field.time || !grains_at(0, &(int){ 0 }, &(int){ 0 })) {
+        BUDGET(BUDGET_FLUID);
         GrainAir air = { place->flakes ? snow_air : grain_air, ground_blocked, place->flakes ? off_bodies : 0, 0, 0, 0, 0,
                          field.windX / 256.0f, field.windY / 256.0f };
         standingCount = place->flakes ? lake_bodies(standing) : 0;
@@ -290,6 +294,7 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
 }
 
 void vapour_render(const VapourField *source, void *ot, int buffer) {
+    BUDGET(BUDGET_EFFECTS);
     VapourField field = as_set(source);
     const VapourField *f = &field;
     static float travelX, travelY;
@@ -300,7 +305,7 @@ void vapour_render(const VapourField *source, void *ot, int buffer) {
         return;
     }
     if (!(f->r | f->g | f->b)) return;
-    static LightProgram shader = { .fragment = k_mist }, on_floors = { .fragment = k_fog };
+    static LightProgram shader = { .fragment = k_mist, .name = "mist" }, on_floors = { .fragment = k_fog, .name = "fog" };
     static LightPacket packets[2];
     LightPacket *p = &packets[buffer];
     SetLightField(p);

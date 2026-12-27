@@ -1,4 +1,5 @@
 /* woods.c  --  Ynt Weeds: what lifts Klaymen up there, and its rain. The mist between the trees is in lake.c. */
+#include "budget.h"
 #include <math.h>
 
 #include "air.h"
@@ -52,7 +53,8 @@ static const char k_lifts[] =
     "}\n";
 
 void vapour_lifts(const VapourWoods *w, const VapourField *air, const short *x, int count, int camX, int camY, unsigned time, void *ot, int buffer) {
-    static LightProgram shader = { .fragment = k_lifts };
+    BUDGET(BUDGET_EFFECTS);
+    static LightProgram shader = { .fragment = k_lifts, .name = "lifts" };
     static LightPacket packets[2];
     static AirEven calm;
     LightPacket *p = &packets[buffer];
@@ -226,7 +228,8 @@ static void draw_drops(int camX, int camY, void *ot, int buffer) {
 }
 
 void vapour_rain(int near, const VapourBody *bodies, int count, int camX, int camY, unsigned time, void *ot, int buffer) {
-    static LightProgram shaders[2] = { { .fragment = k_far }, { .fragment = k_near } };
+    BUDGET(BUDGET_EFFECTS);
+    static LightProgram shaders[2] = { { .fragment = k_far, .name = "far rain" }, { .fragment = k_near, .name = "near rain" } };
     static LightPacket packets[2][2];
     static float cells[2][2][RAYS * 4 * 2];
     static SurfaceTable tables[2][2];
