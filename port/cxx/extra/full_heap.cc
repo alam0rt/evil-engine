@@ -28,6 +28,7 @@ extern "C" int port_heap_full(int units) {
     if (size > most) size = most;
     if (units * 16 > size) return 0;
     s32 before = SCREEN->unitsLeft;
+    port_heap_lent(port_psx2host(SPARE_AT), (size + 19 + HEAP_GUARD) & ~15);
     FreeFromHeap(g_pScreen, (u8 *)port_psx2host(SPARE_AT) + 4, size, 1);
     g_heapSpare = SCREEN->unitsLeft - before;
     if (g_heapSpare) port_log("heap: full, some things of this level are left out");
