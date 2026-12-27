@@ -311,6 +311,7 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
           { .fragment = STRIPS("2.0", "1.0") }, { .fragment = STRIPS("3.0", "1.0") } } };
     static LightProgram sky[LAKE_STRIPS] = {
         { .fragment = SKY("0.0", "0.80") }, { .fragment = SKY("1.0", "0.88") }, { .fragment = SKY("2.0", "0.92") }, { .fragment = SKY("3.0", "0.55") } };
+    static LightProgram thin = { .fragment = SKY("3.0", "0.26") };         /* before Klaymen, who has to be seen */
     static LightProgram haze[LAKE_STRIPS] = {
         { .fragment = HAZE("0.0", "0.50") }, { .fragment = HAZE("1.0", "0.34") }, { .fragment = HAZE("2.0", "0.20") }, { .fragment = HAZE("3.0", "0.10") } };
     int woods = lake->also >= ALSO_WOODS, covers = woods || !lake->also;
@@ -322,7 +323,7 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
     p->soft = 1;
     nears[strip] = side / 65536.0f;
     tops[strip] = -down;
-    p->shader = lake->also == ALSO_HAZE ? &haze[strip] : lake->also == ALSO_SKY ? &sky[strip] : covers ? &clouds[woods][strip] : &shaders[lake->thick][strip];
+    p->shader = lake->also == ALSO_HAZE ? &haze[strip] : lake->also == ALSO_SKY ? lake->sky && strip == 3 ? &thin : &sky[strip] : covers ? &clouds[woods][strip] : &shaders[lake->thick][strip];
     p->flow = covers ? breeze(lake, time, camX) : &air;
     p->covers = covers;
     p->cell = 1024.0f / p->flow->w;          /* so that .z goes over 1024 pixels */

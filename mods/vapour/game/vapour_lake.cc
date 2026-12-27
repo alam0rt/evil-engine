@@ -20,6 +20,11 @@ extern "C" const VapourLake vapour_lakes[] = {
     { 7, 2, { 0, 1, 2, NO_STRIP }, 0, 38, 30, 14, 0, 0, 0, { 158, 178, 216 }, ALSO_SKY, 0, 0, 0, 0 },
     { 7, 3, { NO_STRIP, NO_STRIP, 0, NO_STRIP }, 0, 38, 30, 14, 0, 0, 0, { 158, 178, 216 }, ALSO_SKY, 0, 0, 0, 1 << 1 | 1 << 5 },
     { 7, 4, { 0, 1, NO_STRIP, 5 }, 0, 32, 26, 12, 0, 0, 0, { 172, 188, 220 }, ALSO_SKY, 0, 0, 0, 1 << 5 },
+    /* Soar Head, where one falls: clouds behind the moon, before it, and before all; how fast they come up: fallSpeeds. */
+    { 18, 1, { 1, 2, 2, 5 }, 0, 34, 48, 38, 0, 0, 0, { 14, 62, 40 }, ALSO_SKY, 1, 0, 0, 0 },
+    { 18, 2, { 1, 2, 2, 5 }, 0, 28, 32, 46, 0, 0, 0, { 14, 18, 44 }, ALSO_SKY, 1, 0, 0, 0 },
+    { 18, 3, { 1, 2, 2, 5 }, 0, 28, 32, 46, 0, 0, 0, { 14, 18, 44 }, ALSO_SKY, 1, 0, 0, 0 },
+    { 18, 4, { 2, 2, 2, 5 }, 0, 34, 22, 32, 0, 0, 0, { 32, 10, 24 }, ALSO_SKY, 1, 0, 0, 0 },
     /* Ynt Death Garden: haze between its three rows of plants. */
     { 11, 1, { 0, 1, 2, NO_STRIP }, 0, 34, 34, 15, 0, 0, 0, { 58, 62, 16 }, ALSO_HAZE, 0, 0, 0, 0 },
     { 11, 2, { 0, 1, 2, NO_STRIP }, 0, 34, 34, 15, 0, 0, 0, { 58, 62, 16 }, ALSO_HAZE, 0, 0, 0, 0 },
@@ -249,13 +254,18 @@ extern "C" int lake_hides(void *grid) {
     return 0;
 }
 
+/* Its backdrop stands still, so they have speeds of their own: so many percent of the camera's, to the side and down. */
+static const short fallSpeeds[LAKE_STRIPS][2] = { { 6, 12 }, { 20, 32 }, { 55, 68 }, { 130, 150 } };
+static int Side(int i) { return lake->also == ALSO_SKY && lake->sky ? fallSpeeds[i][0] * 65536 / 100 : g_pGameState->level.Layer(lake->strips[i])->scrollX; }
+static int Sink(int i) { return lake->also == ALSO_SKY && lake->sky ? fallSpeeds[i][1] * 65536 / 100 : g_pGameState->level.Layer(lake->strips[i])->scrollY; }
+
 /* The lake of Ynt Eggs does not go up and down with the camera. The others do, each strip as the layer whose
  * place it takes, and the sludge as its furthest crust. */
 static int StripDown(int i) {
     LayerDef *d = g_pGameState->level.Layer(lake->strips[i]);
     /* In a wood its ground, which is seen at the bottom of the level */
     if (lake->also == ALSO_WOODS) return 210 + 7 * i + (((g_pGameState->levelBottom - 240 - g_pGameState->camY) * d->scrollY) >> 16);
-    return lake->also ? -((g_pGameState->camY * d->scrollY) >> 16) : 0;
+    return lake->also ? -((g_pGameState->camY * Sink(i)) >> 16) : 0;
 }
 static int Down() { return lake->also >= ALSO_WATER ? -((g_pGameState->camY * g_pGameState->level.Layer(lake->strips[0])->scrollY) >> 16) : 0; }
 static void Water() {
@@ -440,6 +450,5 @@ static void Before(void *grid) {
     if (woods) Woods(grid);
     if (snow && (grid == woodGrids[snow->far] || grid == woodGrids[snow->near])) Snow(grid == woodGrids[snow->near]);
     for (i = LAKE_STRIPS - 1; i >= 0; i--)     /* the last that is added is behind the others */
-        if (strips[i] == grid) vapour_lake(lake, i, StripDown(i), lake->also ? g_pGameState->level.Layer(lake->strips[i])->scrollY : 0,
-            g_pGameState->level.Layer(lake->strips[i])->scrollX, g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+        if (strips[i] == grid) vapour_lake(lake, i, StripDown(i), lake->also ? Sink(i) : 0, Side(i), g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
 }

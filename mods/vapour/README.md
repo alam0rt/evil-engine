@@ -185,6 +185,9 @@ into drops that fly on with the wind, and behind it is dry.
 Ynt Death Garden has haze between its three rows of plants (`HAZE` in `lake.c`): thicker at the back, rising very slowly, with
 light that comes in aslant from above.
 
+In Soar Head, where Klaymen falls, long clouds come up behind the moon, before it, and faintly before everything, each row at a
+speed of its own (`fallSpeeds` in `vapour_lake.cc`; part of `lake_also`, the setting for the other levels).
+
 Now and then a flock of the game's own flamingos, read from the player's disc, passes far away as dark shapes (`far_birds`, off by default): over the falls of the Shrines, before the
 Castle's moon, between the houses of Sno. In the Ynt Eggs a few circle the great egg. `birdsAt` in `vapour_lake.cc` says where.
 

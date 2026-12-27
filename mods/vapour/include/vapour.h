@@ -146,7 +146,8 @@ typedef struct VapourLake {
     unsigned char deep[3];
     unsigned char also;                     /* not Ynt Eggs, a setting of its own: its strips stay, and the mist
                                              * lies between them; ALSO_WATER = and its water mirrors what is above */
-    unsigned char sky;                      /* clouds hang down to about this line, over what stands far away; 0 = none */
+    unsigned char sky;                      /* clouds hang down to about this line, over what stands far away; 0 = none.
+                                             * ALSO_SKY: 1 = they go up and down at speeds of their own */
     unsigned char at;                       /* the water lies before this layer, and over what is behind it */
     unsigned char thick;                    /* 1 = the mist is high, and curls. ALSO_HAZE: so many percent of it, and without rays of light; 0 = all */
     unsigned short hide;                    /* layers it takes the place of, a bit for each */
