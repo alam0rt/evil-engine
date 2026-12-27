@@ -4,7 +4,8 @@
     tools/check_build.py PORT [--release] [--symbols FILE]
 
 The small tests in C; and that the program starts, opens a window and says that there is no game,
-also where sound cannot be started; and that a crash is in the log file.
+also where sound cannot be started; that a crash is in the log file; and that C and C++ declare
+the same functions alike (tools/check_types.py).
 --release: also that it needs only libraries every system has, and can use the
 usual ways to picture and sound.
 --symbols: where the names of its functions are, if PORT has none.
@@ -23,6 +24,7 @@ import time
 import zipfile
 import zlib
 
+import check_types
 import crash_names
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -153,8 +155,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for test, include in TESTS.items():
             strict = ['-g', '-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all'] if test in (FORMATS, FILES) else []
-            if test == WIND:                # as in the game, see its build.cmake: where a grain is depends on how it is rounded
-                strict = ['-O2', '-msse2', '-mfpmath=sse']
+            if test == WIND:                # as in the game, see port/CMakeLists.txt: where a grain is depends on how it is rounded
+                strict = ['-O2', '-msse2', '-mfpmath=sse', '-ffp-contract=off']
             subprocess.run([os.environ.get('CC', 'gcc'), *strict, *(f'-I{ROOT}/{i}' for i in include.split()), f'{ROOT}/{test}', '-o', f'{tmp}/t', '-lm'], check=True)
             if run_test(f'{tmp}/t', files_for_formats(tmp) if test == FORMATS else [], f'{tmp}/said'):
                 bad.append(test)
@@ -185,6 +187,9 @@ def main():
         if not version or version == 'unknown':
             bad.append('no version')
         bad += crash(port, args.symbols or port, tmp)
+    wrong, compared = check_types.check(args.symbols or port)
+    print(compared, 'functions and variables compared')
+    bad += wrong if compared > 500 else ['the program has no debugging information to compare declarations']
     # What it has in common with the C library must not be seen by other libraries, see port/exports.map.
     listed = subprocess.run(['nm', '-D', '--defined-only', port], capture_output=True, text=True, check=True).stdout
     seen = {l.split()[-1].split('@')[0] for l in listed.splitlines()} - {'__bss_start', '_edata', '_end', '_IO_stdin_used'}

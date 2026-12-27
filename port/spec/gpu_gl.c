@@ -174,7 +174,7 @@ void port_gpu_set_window(void *sdl_window) {
 /* =============================================================================
  * Texture-page / CLUT addressing (pure PSX bit-packing -- exact, unit-testable)
  * ========================================================================== */
-long GetTPage(int tp, int abr, int x, int y) {
+int GetTPage(u_char tp, int abr, int x, int y) {
     return ((tp & 3) << 7) | ((abr & 3) << 5)
          | ((y & 0x100) >> 4) | ((x & 0x3FF) >> 6) | ((y & 0x200) << 2);
 }
@@ -306,10 +306,10 @@ int MoveImage(RECT *rect, int x, int y) {
 
 int LoadTPage(RECT *rect, int tp, int abr, int x, int y, int w, int h) {
     (void)rect; (void)w; (void)h;
-    return (int)(GetTPage(tp, abr, x, y) & 0xFFFF);
+    return GetTPage((u_char)tp, abr, x, y) & 0xFFFF;
 }
 
-int LoadClut(u_int *clut, int x, int y) {
+u_short LoadClut(u_int *clut, int x, int y) {
     RECT r;
     r.x = (short)x; r.y = (short)y; r.w = 256; r.h = 1;
     if (getenv("PORT_GPU_DEBUG")) {
@@ -1657,8 +1657,8 @@ DISPENV *SetDefDispEnv(DISPENV *env, int x, int y, int w, int h) {
  * calls PutDrawEnv immediately before DrawOTag. Doing the clear here (rather
  * than in port_gpu_begin_frame) keeps it in the right place in the frame and
  * picks up the current frame's colour with no lag. */
-void PutDrawEnv(DRAWENV *env) {
-    if (!env) return;
+DRAWENV *PutDrawEnv(DRAWENV *env) {
+    if (!env) return env;
     s_draw_env = *env;
 #if GPU_USE_GL
     if (env->isbg) {
@@ -1672,8 +1672,9 @@ void PutDrawEnv(DRAWENV *env) {
         glClear(GL_COLOR_BUFFER_BIT);
     }
 #endif
+    return env;
 }
-void PutDispEnv(DISPENV *env) { if (env) s_disp_env = *env; }
+DISPENV *PutDispEnv(DISPENV *env) { if (env) s_disp_env = *env; return env; }
 
 int SetDispMask(int mask) { (void)mask; return 0; }
 void ResetGraph(int mode) { (void)mode; }
@@ -1683,7 +1684,7 @@ int GetVideoMode(void) { return 1; }   /* 1 = PAL */
 
 /* DrawSync(0): wait for the GPU. On PC the OT is rendered synchronously in
  * DrawOTag, so there is nothing to wait for. */
-void DrawSync(int mode) { (void)mode; }
+int DrawSync(int mode) { (void)mode; return 0; }
 
 /* =============================================================================
  * Debug font (Fnt) -- minimal: accepted, no glyphs yet (Phase 2 overlay).
@@ -1692,7 +1693,7 @@ void FntLoad(int x, int y) { (void)x; (void)y; }
 int  FntOpen(int x, int y, int w, int h, int isbg, int n) {
     (void)x; (void)y; (void)w; (void)h; (void)isbg; (void)n; return 0;
 }
-int  FntPrint(int id, const char *fmt, ...) { (void)id; (void)fmt; return 0; }
+void FntPrint(const char *fmt, ...) { (void)fmt; }
 u_int *FntFlush(int id) { (void)id; return 0; }
 void SetDumpFnt(int id) { (void)id; }
 

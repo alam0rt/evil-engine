@@ -504,7 +504,7 @@ int port_pad_quit_requested(void) {
  * walks right, "230:40" jumps). The boot frame loop calls PadRead ONCE per
  * frame (both pads' halves come from the same word), so every call advances
  * the frame counter. */
-u_long PadRead(int id) {
+unsigned PadRead(int id) {
     static long s_calls = 0;
     unsigned inject = 0;
     long frame;
@@ -531,7 +531,7 @@ u_long PadRead(int id) {
         }
     }
     (void)id;
-    return (u_long)((s_buttons | inject) & 0xFFFF);
+    return ((s_buttons | inject) & 0xFFFF);
 }
 
 void PadInit(int mode)               { (void)mode; }

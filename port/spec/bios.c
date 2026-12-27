@@ -37,34 +37,33 @@ void ExitCriticalSection(void) {
  * posts completion events (0xF0000003 / 0x0020|0x0040). With the synchronous
  * host CD backend (cd_files.c) there is nothing to wake, so this is a no-op
  * that simply records the last event for debugging. */
-static u_long s_last_event_class;
-static u_long s_last_event_spec;
+static u_int s_last_event_class;
+static u_int s_last_event_spec;
 
-long DeliverEvent(u_long ev_class, u_long spec) {
+int DeliverEvent(u_int ev_class, u_int spec) {
     s_last_event_class = ev_class;
     s_last_event_spec = spec;
     return 0;
 }
 
 /* ---- callback registry --------------------------------------------------- *
- * The PSX registers handlers via *Callback(func); each returns the previous
- * handler. We keep the pointers so the frame loop can fire the VSync handler,
+ * The PSX registers handlers via *Callback(func); on the console each returns
+ * the previous handler. We keep the pointers so the frame loop can fire the VSync handler,
  * and so CD data-ready callbacks can be invoked by cd_files.c if needed. */
 static PortCallback s_vsync_cb;
 static PortCallback s_interrupt_cb;
 static PortCallback s_dma_cb[8];
-static PortCallback s_reset_cb;
 
-void *VSyncCallback(void (*f)(void)) {
-    void *old = (void *)s_vsync_cb;
-    s_vsync_cb = (PortCallback)f;
-    return old;
+/* The game declares the result of this one and of ResetCallback as a number, and does not look at it. */
+int VSyncCallback(void (*f)(void)) {
+    s_vsync_cb = f;
+    return 0;
 }
 
 void *InterruptCallback(int irq, void (*f)(void)) {
     void *old = (void *)s_interrupt_cb;
     (void)irq;
-    s_interrupt_cb = (PortCallback)f;
+    s_interrupt_cb = f;
     return old;
 }
 
@@ -74,14 +73,11 @@ void *DMACallback(int dma, void (*f)(void)) {
         return 0;
     }
     old = (void *)s_dma_cb[dma];
-    s_dma_cb[dma] = (PortCallback)f;
+    s_dma_cb[dma] = f;
     return old;
 }
 
-void *ResetCallback(void) {
-    void *old = (void *)s_reset_cb;
-    return old;
-}
+int ResetCallback(void) { return 0; }
 
 /* Fire the registered VSync handler (called once per presented frame by the
  * host frame loop in port_boot.c). */
