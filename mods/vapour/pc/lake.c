@@ -46,17 +46,17 @@ extern void AddPrim(void *ot, void *p);
  * and darker below, with thicker and thinner places and round ends. It has drifted so far to the left. A gust lets it swing,
  * where the gust is now, but never as far as the next one. */
 #define ROLL \
-    "float roll(float x, float up, float high, float wide, float seed, float t, float gone, float gust) {\n" \
+    "vec2 roll(float x, float up, float high, float wide, float seed, float t, float gone, float gust) {\n" \
     "  float u = (x + gone) / wide + seed * 7.31;\n" \
-    "  if (abs(up) > high * 3.0) return 0.0;\n" \
+    "  if (abs(up) > high * 3.2) return vec2(0.0);\n" \
     "  up -= high * ((0.16 + 0.75 * gust) * sin(x / wide * 5.0 + t * 1.0 + seed) + 0.35 * gust * sin(x / wide * 11.0 + t * 1.8 + seed * 3.0));\n" \
     "  up -= high * 0.7 * (cloud(vec2(u * 1.7, seed)) - 0.5);\n" \
     "  float there = smoothstep(0.40, 0.72, cloud(vec2(u * 0.95, seed * 9.0)));\n" \
     "  float a = (x + gone) / high, side = up > 0.0 ? 0.0 : 5.0;\n" \
     "  float puffs = 0.60 * cloud(vec2(a * 0.22, seed * 3.0 + side + t * 0.05)) + 0.40 * cloud(vec2(a * 0.62, seed * 5.0 + side - t * 0.07));\n" \
-    "  float v = up / (high * sqrt(there) * (0.40 + 1.10 * puffs) + 0.01), edge = 1.0 - smoothstep(0.15, 1.35, abs(v));\n" \
-    "  float inside = 0.55 + 0.55 * cloud(vec2(a * 0.30 + v * 0.4, up / high * 1.3 + seed)) + 0.25 * cloud(vec2(a * 0.9, up / high * 2.6 + seed));\n" \
-    "  return edge * there * inside * (0.68 + 0.42 * clamp(v, -1.0, 1.0));\n" \
+    "  float v = up / (high * sqrt(there) * (0.62 + 0.95 * puffs) + 0.01), edge = 1.0 - smoothstep(0.50, 1.25, abs(v));\n" \
+    "  float inside = 0.72 + 0.38 * cloud(vec2(a * 0.30 + v * 0.4, up / high * 1.3 + seed)) + 0.22 * cloud(vec2(a * 0.9, up / high * 2.6 + seed));\n" \
+    "  return vec2(inside * (0.56 + 0.62 * clamp(v + 0.1, -0.8, 1.0)), edge * smoothstep(0.0, 0.45, there));\n" \
     "}\n"
 #define STRIPS(strip) \
     "#version 120\n" \
@@ -69,8 +69,9 @@ extern void AddPrim(void *ot, void *p);
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, y = gl_TexCoord[0].y, cam = gl_TexCoord[0].x - sx, t = uLight.w, sum = 0.0;\n" \
     "  for (int i = 0; i < 3; i++) {\n" \
     "    float s = (STRIP + (float(i) + 0.5) / 3.0) / 4.0;\n"               /* 0 = far, 1 = near */ \
-    "    float base = 98.0 + 132.0 * pow(s, 1.15), near = 0.02 + 0.48 * pow(s, 1.5);\n" \
-    "    sum = max(sum, (0.50 + 0.50 * s) * roll(sx + cam * near, base - y, 3.4 + 5.0 * s, 150.0 + 260.0 * s, s * 12.0 + 1.0, t, air.x * (5.0 + 30.0 * s), air.y));\n" \
+    "    float base = 94.0 + 138.0 * pow(s, 1.32), near = 0.02 + 0.48 * pow(s, 1.5);\n" \
+    "    vec2 one = roll(sx + cam * near, base - y, 3.4 + 5.2 * s, 150.0 + 260.0 * s, s * 12.0 + 1.0, t, air.x * (5.0 + 30.0 * s), air.y);\n" \
+    "    sum = mix(sum, (0.62 + 0.42 * s) * one.x, one.y);\n"              /* it hides the one behind */ \
     "  }\n" \
     "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-1.5 * sum)), 1.0);\n" \
     "}\n"
