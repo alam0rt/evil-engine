@@ -6,6 +6,7 @@
 
 #include "editor.h"
 #include "evil.h"
+#include "joiner.h"
 #include "own_stage.h"
 #include "port_hal.h"
 #include "port_runtime.h"
@@ -53,6 +54,11 @@ static void loop(void) {
     }
     if (getenv("PORT_RESAVE") && port_bios_vblank_count() >= 5) {
         resave(getenv("PORT_RESAVE"));
+        port_pad_request_quit();
+        return;
+    }
+    if (getenv("PORT_PLATFORMS") && port_bios_vblank_count() >= 60) {
+        joiner_test(getenv("PORT_PLATFORMS"));
         port_pad_request_quit();
         return;
     }

@@ -1,0 +1,40 @@
+/* =============================================================================
+ * joiner.h  --  platforms of any width, made of what a stage has
+ * =============================================================================
+ * The floors of a stage are cut into strips one tile wide, with all that hangs on them.
+ * A platform is a row of such strips. Two may stand side by side if they did so on the
+ * disc, or if the new neighbour looks nearly like the one that was there, and the floor
+ * goes on at the same height. A stage whose pieces do not repeat gives only its own
+ * pieces, whole: so the width can be another than was asked for, but no join is seen.
+ * ========================================================================== */
+#ifndef JOINER_H
+#define JOINER_H
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum { JOIN_UP = 3, JOIN_DOWN = 21, JOIN_ROWS = JOIN_UP + JOIN_DOWN, JOIN_WIDE = 200, JOIN_SEEN = 75, JOIN_BESIDE = 9 };
+
+typedef struct Joiner Joiner;
+struct Stage;
+typedef struct Platform {
+    int width;                              /* of what one stands on */
+    int count, before;                      /* strips; so many of them are left of it */
+    int strip[JOIN_WIDE + 2 * JOIN_BESIDE];
+    int worst, joins;                       /* 0 = all as on the disc, JOIN_SEEN = one begins to see it */
+    int cut;                                /* 1 = an end where it went on: this stage has none that fits */
+} Platform;
+
+Joiner *joiner_new(const struct Stage *disc);       /* 0 = it has no floor */
+void joiner_free(Joiner *j);
+/* The width that comes nearest to `width`. `look`: another one each time. */
+int  joiner_make(Joiner *j, int width, int look, Platform *out);
+/* Its floor begins at that tile. Into a stage made of the same tiles. */
+void joiner_put(const Joiner *j, const Platform *p, struct Stage *to, int x, int y);
+/* For tests: platforms of several widths for each stage of the disc, as pictures and numbers. */
+void joiner_test(const char *folder);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
