@@ -21,6 +21,7 @@ keys and a say in each frame (`evil-engine/include/evil.h`).
 | [`level-editor`](level-editor/README.md) | changes a level while playing; makes whole maps, by hand or by chance, and shares them as `.smm` files | F8 |
 | [`own-files`](own-files/README.md) | your own pictures, sounds and tiles from a folder, and mods that are only files | |
 | `modern-feel` | Klaymen moves like in a modern platformer | F9 |
+| [`weapons`](weapons/README.md) | choose a special weapon and use it with one button; the chosen one is shown in the corner | F, 1 to 4, wheel |
 | `better-enemies` | fixes in how the enemies behave | |
 | `camera` | a smoother camera that stays calm while Klaymen jumps and turns | |
 | `better-water` | reflections with waves, which answer to what lands in the water; the lava lamp and the slime falls bend without kinks; water in the canals where Klaymen swims with Finn (off by default) | |

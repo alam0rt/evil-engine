@@ -24,7 +24,7 @@ MESA = ['/run/opengl-driver{}/share/glvnd/egl_vendor.d/50_mesa.json', '/usr/shar
 def library_folders(port, mesa):
     """The sanitizer calls dlopen in the place of SDL and the others, so the folders that are written
     in those (RUNPATH, as on Nix) would not count. Those of the graphics driver come first: SDL may bring
-    older libraries than it needs."""
+    older libraries than it needs. But each of them may bring a C library, and all need the newest."""
     listed = subprocess.run([port], env={**os.environ, 'LD_TRACE_LOADED_OBJECTS': '1'}, capture_output=True, text=True, timeout=20).stdout
     if 'libasan' not in listed or 'libubsan' not in listed:
         sys.exit(f'{port} is not built with PORT_SANITIZE=address,undefined')
@@ -40,7 +40,18 @@ def library_folders(port, mesa):
             if folder.startswith('/') and folder not in folders:
                 folders.append(folder)
                 libs += glob.glob(f'{folder}/libSDL3.so.0')     # SDL2 may be a shell around it
+    for name, version in ('libstdc++.so.6', rb'GLIBCXX_3\.4\.(\d+)'), ('libc.so.6', rb'GLIBC_2\.(\d+)'):
+        having = [f for f in folders if os.path.exists(f'{f}/{name}')]
+        if having:
+            newest = max(having, key=lambda f: newest_version(f'{f}/{name}', version))
+            folders.remove(newest)
+            folders.insert(0, newest)
     return folders
+
+
+def newest_version(library, pattern):
+    with open(library, 'rb') as f:
+        return max((int(v) for v in re.findall(pattern, f.read())), default=0)
 
 
 def launcher(port, out):
@@ -66,12 +77,11 @@ export LP_NUM_THREADS=1    # Mesa without a graphics card would take all process
 # PulseAudio shares more memory than a file may be large here, and that would end the program.
 export SDL_AUDIODRIVER="${{SDL_AUDIODRIVER:-dummy}}"
 {f"export __EGL_VENDOR_LIBRARY_FILENAMES='{mesa}'" if mesa else ''}
-# PulseAudio makes a file in memory that is larger than the limit below.
-export SDL_AUDIODRIVER="${{SDL_AUDIODRIVER:-dummy}}"
 ulimit -c 0
 ulimit -f {20 * 2048}      # dash counts in 512 bytes, bash too if it is sh
 # --foreground: so that the check's own timeout ends the program too.
-{f"LD_LIBRARY_PATH='{folders}' " if folders else ''}timeout --foreground -k 10 600 setarch "$(uname -m)" -R '{port}' "$@" > "{out}/output.$$" 2>&1
+# The folders are only for the program: timeout and the others can need another C library.
+timeout --foreground -k 10 600 setarch "$(uname -m)" -R env {f"LD_LIBRARY_PATH='{folders}' " if folders else ''}'{port}' "$@" > "{out}/output.$$" 2>&1
 code=$?
 cat "{out}/output.$$"
 exit $code

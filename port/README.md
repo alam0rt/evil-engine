@@ -33,7 +33,8 @@ settings remembers it; Options, Game files can import it later.
 | Key | |
 |---|---|
 | Arrows or WASD | move |
-| Space / Left Shift / Left Ctrl | Cross (jump) / Square (run) / Circle |
+| Space / Left Shift / Left Ctrl | Cross (jump) / Square (run) / Circle (shoot) |
+| Q, E or the wheel; 1 to 4; F | choose the last or next special weapon; choose one at once; use it ([`weapons`](../mods/weapons/README.md)) |
 | Enter or Escape | Start |
 | F11 or Alt+Enter | fullscreen |
 | P or Pause | freeze the port (the game's own pause is Start) |
@@ -136,7 +137,7 @@ title menu are theirs. Code in `port/` must not refer to a mod; it offers hooks
 See [the first page](../README.md).
 
 `make BITS=64` makes a 64-bit program, in `build64`. It needs a 64-bit SDL2, and `PORT_PKG_CONFIG_PATH` where its `sdl2.pc` is.
-It plays the same game, step for step: [cxx/README.md](cxx/README.md) says how it keeps the game's pointers in 4 bytes, and
+It plays the same game, step for step: `port/cxx/README.md` says how it keeps the game's pointers in 4 bytes, and
 `tools/check_same.py` compares the two. Releases, GitHub's builds and `flake.nix` are 32-bit only.
 
 ### Where a crash was

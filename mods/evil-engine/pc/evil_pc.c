@@ -40,6 +40,7 @@ static const PortSetting *setting(int i) {
     return 0;
 }
 static int key(int sym) { EACH(m, key) if ((*m)->key(sym)) return 1; return 0; }
+static int wheel(int by) { EACH(m, wheel) if ((*m)->wheel(by)) return 1; return 0; }
 static void loop(void) { EACH(m, loop) (*m)->loop(); }
 static void ask_muffle(void);
 static void frame(void) {
@@ -145,6 +146,7 @@ __attribute__((constructor)) static void plug_in(void) {
     g_portHooks.loop = loop;
     g_portHooks.frame = frame;
     g_portHooks.show = show;
+    g_portHooks.wheel = wheel;
     g_portHooks.draw_over = draw_over;
     g_portHooks.quit = quit;
     g_portHooks.drop = drop;

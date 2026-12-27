@@ -23,19 +23,20 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WAYS = ['2000', '2000', '2000', '8000', '4000']         # mostly to the right
 BUTTONS = ['40', '40', '40', '20', '80']
-MODS = {'PORT_FEEL': '1', 'PORT_CAMERA': '1', 'PORT_BETTER_ENEMIES': '1', 'PORT_WATER': '15', 'PORT_CLEAN': '31'}
-KINDS = {'plain': {}, 'mods': MODS, 'wide': {'PORT_VIEW': '568'}, 'far': {'PORT_VIEW': '900', **MODS}, 'pauses': {}}
+WEAPONS = ['10', '10', '4', '8', '200', '400', '600', '201']    # use, back, on, and each of the four
+MODS = {'PORT_FEEL': '1', 'PORT_WEAPONS': '1', 'PORT_CAMERA': '1', 'PORT_BETTER_ENEMIES': '1', 'PORT_WATER': '15', 'PORT_CLEAN': '31'}
+KINDS = {'plain': {}, 'mods': MODS, 'wide': {'PORT_VIEW': '568'}, 'far': {'PORT_VIEW': '900', **MODS}, 'weapons': {'PORT_ITEMS': '3', **MODS}, 'pauses': {}}
 PATIENCE = 1        # --patience
 
 
-def buttons(seed, steps, pauses):
+def buttons(seed, steps, pauses, weapons=False):
     r, t, out = random.Random(seed), 60, []
     while t < steps:
         d = r.randint(8, 90)
         out.append(f'{t}-{t + d}:{r.choice(WAYS)}')
         for _ in range(d // 25 + 1):
             a = t + r.randint(0, d)
-            out.append(f'{a}-{a + r.randint(2, 20)}:{r.choice(BUTTONS)}')
+            out.append(f'{a}-{a + r.randint(2, 20)}:{r.choice(BUTTONS + WEAPONS if weapons else BUTTONS)}')
         t += d
         if pauses and r.random() < 0.3:
             out += [f'{t}-{t + 3}:800', f'{t + 45}-{t + 48}:800']
@@ -62,7 +63,7 @@ def play(port, file, log, view):
 def check(port, out, kind, level, steps):
     name, extra = f'{out}/{kind}-{level}', KINDS[kind]
     code, _ = run(port, name + '.first', steps, PORT_LEVEL=str(level), PORT_RECORD=name + '.replay',
-                  PORT_AUTOINPUT=buttons(level, steps, kind == 'pauses'), **extra)
+                  PORT_AUTOINPUT=buttons(level, steps, kind == 'pauses', kind == 'weapons'), **extra)
     if code or not os.path.exists(name + '.replay'):
         return f'{kind}, level {level}: recording failed, exit {code}'
     length, (code, said) = play(port, name + '.replay', name + '.second', extra)

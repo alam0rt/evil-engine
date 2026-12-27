@@ -29,13 +29,20 @@ extern "C" void port_boot_globals() {
     pad2 = (Pad *)port_psx2host(PSX_PAD_2);
 }
 
-/* PORT_LEVEL and PORT_STAGE, for tests: where a new game begins. */
+/* PORT_LEVEL and PORT_STAGE, for tests: where a new game begins. PORT_ITEMS: how many of each special weapon he has; with
+ * PORT_RECORD, which starts the stage again: the very first start takes them away. */
 extern "C" void port_boot_level() {
-    const char *level = getenv("PORT_LEVEL"), *stage = getenv("PORT_STAGE");
+    const char *level = getenv("PORT_LEVEL"), *stage = getenv("PORT_STAGE"), *items = getenv("PORT_ITEMS");
     if (level && *level) g_pPlayerState->level = strtol(level, 0, 0);
     if (stage && *stage) {
         g_pPlayerState->stage = strtol(stage, 0, 0);
         if (!g_pPlayerState->stage) g_pPlayerState->stage = 1;      /* they count from 1 */
+    }
+    if (items) {
+        u8 n = strtol(items, 0, 0);
+        if (n > 7) n = 7;
+        g_pPlayerState->phoenixHands = g_pPlayerState->phartHeads = n;
+        g_pPlayerState->universeEnemas = g_pPlayerState->superWillies = n;
     }
 }
 
