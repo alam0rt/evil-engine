@@ -546,6 +546,10 @@ void stage_view_make(const Stage *s, StageView *view) {
         for (k = 0; k < cells; k++) used += s->cells[i][k] != 0;
         *l = s->layers[i];
         l->tiles = (U16)used;       /* the game makes that many */
+        /* The game cannot draw one without any: it would follow pointers that were never set (MidGrid). No level of
+         * the disc has one. If the camera stops at its edges it is made as a large one, which can be empty. */
+        if (!used && (l->limitTop || l->limitBottom || l->limitLeft || l->limitRight)) l->tiles = 0xFFFF;
+        else if (!used) l->skip = 1;
     }
     if (s->kinds) {
         short *k = port_lend(8 + (size_t)(s->kindsW * s->kindsH));
