@@ -83,7 +83,7 @@ int port_smooth_forced(void) {
 }
 
 static unsigned hash(const void *p) {
-    return ((unsigned)(uintptr_t)p * 2654435761u) >> 19;     /* 13 bits */
+    return ((unsigned)(uintptr_t)p * 2654435761u) >> 16;     /* as many bits as HASH_SIZE has */
 }
 
 static int find_packet(const void *at) {
