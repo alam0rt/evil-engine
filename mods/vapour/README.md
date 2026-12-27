@@ -185,6 +185,9 @@ into drops that fly on with the wind, and behind it is dry.
 Ynt Death Garden has haze between its three rows of plants (`HAZE` in `lake.c`): thicker at the back, rising very slowly, with
 light that comes in aslant from above.
 
+Now and then a flock of birds passes, far away (`far_birds`, off by default): over the falls of the Shrines, before the
+Castle's moon, between the houses of Sno. In the Ynt Eggs a few circle the great egg. `birdsAt` in `vapour_lake.cc` says where.
+
 Every level that has no weather of its own gets a little haze between its far layers (`depth_haze`, on by default, never in
 Klassic). Nothing is set by hand: the layers' speed says how far away they are, and the colour is that of what stands furthest
 away. The canals, which are seen from above, have none.

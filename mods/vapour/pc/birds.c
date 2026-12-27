@@ -43,12 +43,45 @@ static int count;
 static Dot *put;
 static const VapourBirds *of;
 
+static int hides;                       /* what is behind the egg isn't seen */
+
+static int behind(float x, float y) {
+    float dx = (x - of->eggX) / of->eggWide, dy = (y - of->eggY) / of->eggHigh;
+    return hides && dx * dx + dy * dy < 1;
+}
+
 static void line(const Bird *b, const Bird *was, float x0, float y0, float x1, float y1, int thick) {
     float w = fabsf(x1 - x0), h = fabsf(y1 - y0);
     int n = (int)(w > h ? w : h) + 1, i, k;
-    for (i = 0; i <= n; i++) for (k = 0; k < thick && count < MOST_DOTS; k++)
-        put[count++] = (Dot){ b->x + floorf(x0 + (x1 - x0) * i / n + 0.5f), b->y + floorf(y0 + (y1 - y0) * i / n + 0.5f) + k,
-                              b->x - was->x, b->y - was->y, 1, of->r, of->g, of->b };
+    for (i = 0; i <= n; i++) for (k = 0; k < thick && count < MOST_DOTS; k++) {
+        float x = b->x + floorf(x0 + (x1 - x0) * i / n + 0.5f), y = b->y + floorf(y0 + (y1 - y0) * i / n + 0.5f) + k;
+        if (behind(x, y)) continue;
+        put[count++] = (Dot){ x, y, b->x - was->x, b->y - was->y, 1, of->r, of->g, of->b };
+    }
+}
+
+/* side: how much of it is seen from the side, -1 to 1; 0 when it comes towards us. */
+static void draw(const Bird *b, const Bird *was, float s, float side) {
+    line(b, was, -0.45f * s * side, 0, 0.45f * s * side, 0, 1);
+    if (s >= 5) line(b, was, -0.15f * s * side, 1, 0.25f * s * side, 1, 1);
+    for (int wing = -1; wing <= 1; wing += 2) {
+        float up = fabsf(b->lift), wide = (wing < 0 ? s : 0.8f * s) * (1 - 0.35f * up);
+        float joint = -b->lift * 0.75f * s - 0.18f * s, tip = -b->lift * 1.15f * s + 0.12f * s;
+        line(b, was, 0, 0, wing * 0.45f * wide, joint, 1);
+        line(b, was, wing * 0.45f * wide, joint, wing * wide - 0.25f * s * side, tip, 1);
+    }
+}
+
+/* Bird i on its way round the egg: each has its own height and distance, and they keep loosely together. far: behind it. */
+static Bird circling(const VapourBirds *f, int i, float t, float *turn) {
+    float wide = f->eggWide * (1.25f + 0.45f * any(i * 3 + 2)) + (air_cloud(i * 5.1f, t * 0.10f) - 0.5f) * f->eggWide * 0.3f;
+    Bird b;
+    *turn = t * f->speed / (f->eggWide * 1.45f) - i * 0.42f - (i > f->most / 2 ? 2.2f : 0) + (air_cloud(i * 3.7f, t * 0.12f) - 0.5f) * 0.9f;
+    b.x = f->eggX + cosf(*turn) * wide;
+    b.y = f->top + (f->low - f->top) * any(i * 7 + 4) + sinf(*turn) * wide * 0.17f + (air_cloud(i * 8.3f, t * 0.3f) - 0.5f) * f->span * 2.5f;
+    float beats = (air_cloud(i * 7.3f, t * 0.45f) - 0.45f) * 7;
+    b.lift = 0.22f + (sinf(t * (26.0f / sqrtf(f->span + 1)) + i * 1.9f) - 0.10f) * 0.85f * (beats < 0 ? 0 : beats > 1 ? 1 : beats);
+    return b;
 }
 
 void vapour_birds(const VapourBirds *f, int camX, int camY, int scrollX, int scrollY, unsigned time, void *ot, int buffer) {
@@ -64,6 +97,19 @@ void vapour_birds(const VapourBirds *f, int camX, int camY, int scrollX, int scr
     } else if (time > flock.last) flock.steps += time - flock.last < 5 ? time - flock.last : 1;
     flock.last = time;
     t = flock.steps * 0.02f - FIRST;
+    put = dots[buffer];
+    count = 0;
+    of = f;
+    hides = 0;
+    if (f->eggWide) {
+        for (i = 0; i < f->most; i++) {
+            float turn, before;
+            Bird b = circling(f, i, t + 90, &turn), was = still ? b : circling(f, i, t + 90 - 0.02f, &before);
+            hides = sinf(turn) < 0;
+            draw(&b, &was, s * (1 + 0.15f * sinf(turn)), -sinf(turn));
+        }
+        goto show;
+    }
     if (t < 0) return;
     number = (int)(t / f->every);
     gone = t - number * f->every;
@@ -75,9 +121,6 @@ void vapour_birds(const VapourBirds *f, int camX, int camY, int scrollX, int scr
     number += flock.before;
     birds = f->most / 2 + (int)(any(number * 11 + 5) * (f->most / 2 + 1));
     if (birds > MOST_BIRDS) birds = MOST_BIRDS;
-    put = dots[buffer];
-    count = 0;
-    of = f;
     for (i = 0; i < birds; i++) {
         Bird b = bird(f, number, i, gone), was = still ? b : bird(f, number, i, gone - 0.02f);
         int way = bird(f, number, i, gone + 0.5f).x >= b.x ? 1 : -1;
@@ -85,16 +128,9 @@ void vapour_birds(const VapourBirds *f, int camX, int camY, int scrollX, int scr
         b.x -= x, was.x -= x;
         b.y -= y, was.y -= y;
         if (b.x < -g_viewMargin - 60 || b.x > 380 + g_viewMargin) continue;
-        /* The body, with the head in front; then the wings, the far one shorter. */
-        line(&b, &was, -0.45f * s * way, 0, 0.45f * s * way, 0, 1);
-        if (s >= 5) line(&b, &was, -0.15f * s * way, 1, 0.25f * s * way, 1, 1);
-        for (int wing = -1; wing <= 1; wing += 2) {
-            float up = fabsf(b.lift), wide = (wing < 0 ? s : 0.8f * s) * (1 - 0.35f * up);
-            float joint = -b.lift * 0.75f * s - 0.18f * s, tip = -b.lift * 1.15f * s + 0.12f * s;
-            line(&b, &was, 0, 0, wing * 0.45f * wide, joint, 1);
-            line(&b, &was, wing * 0.45f * wide, joint, wing * wide - 0.25f * s * way, tip, 1);
-        }
+        draw(&b, &was, s, way);
     }
+show:
     if (!count) return;
     p->dots = put;
     p->count = count;

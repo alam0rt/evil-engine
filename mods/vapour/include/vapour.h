@@ -234,8 +234,9 @@ void lamps_before(void *item, void *ground);
 int vapour_lamps_wanted(void);
 int vapour_haze_wanted(void);
 /* A flock of birds that passes before a layer: so many seconds from one to the next, as many birds at most, as wide a wing in
- * pixels, so many pixels in a second, between which lines of the screen, and their colour. */
-typedef struct VapourBirds { unsigned char level, stage, layer, every, most, span, speed, top, low, r, g, b; } VapourBirds;
+ * pixels, so many pixels in a second, between which lines of the screen, and their colour. With an egg (its middle and half
+ * its size), which is painted on the layer, they stay and circle it. */
+typedef struct VapourBirds { unsigned char level, stage, layer, every, most, span, speed, top, low, r, g, b, eggX, eggY, eggWide, eggHigh; } VapourBirds;
 int vapour_birds_wanted(void);
 void vapour_birds(const VapourBirds *f, int camX, int camY, int scrollX, int scrollY, unsigned time, void *ot, int buffer);
 void vapour_lamps(const VapourLamp *lamps, int count, int where, unsigned time, int camX, int camY, void *ot, int buffer);
