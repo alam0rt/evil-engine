@@ -144,6 +144,12 @@ tools/crash_names.py skullmonkeys.log skullmonkeys.debug
 - After a call through a bad pointer the first place is that pointer, and the second the call.
 - Only the main thread can describe a stack that is full.
 
+### When a level has too much in it
+
+The original does not check if its memory is full, and its own levels never fill it. A map made with the editor can. Then
+the port lends the game half a megabyte once, to finish what it was making, and makes nothing new of the level until as
+much is free again (`cxx/extra/full_heap.cc`). The log says `heap: full`. `tools/check_full.py build/skullmonkeys` tries it.
+
 ### With gcc's sanitizers
 
 `make check-sanitize GAME=path/to/GAME.BLB` builds with ASan and UBSan into `build-sanitize`, and plays the

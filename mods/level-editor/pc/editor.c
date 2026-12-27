@@ -1221,6 +1221,8 @@ static void draw_foot(void) {
     box(0, s_map_b, s_map_w, s_h - s_map_b, DARK);
     if ((int)(s_note_until - SDL_GetTicks()) > 0) {
         text(3 * U, s_map_b + 2 * U, YELLOW, "%s", s_note);
+    } else if (g_heapSpare && here && s_tool == TOOL_OBJECTS) {
+        text(3 * U, s_map_b + 2 * U, YELLOW, "Too many things: the memory was full, and some were left out");
     } else if (here) {
         text(3 * U, s_map_b + 2 * U, WHITE, "%d,%d tile %d,%d  %s", (int)floor(wx), (int)floor(wy), (int)floor(wx / TILE), (int)floor(wy / TILE),
              kind_name(stage_kind_at(s_now, (int)floor(wx / TILE), (int)floor(wy / TILE))));
