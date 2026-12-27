@@ -61,6 +61,9 @@ int  evil_hold(unsigned pressed);           /* pc/evil_pc.c */
 void evil_enemy_made(void *enemy, int type);
 void evil_gone(void *entity);
 void evil_pass_on(const EvilEvent *e);      /* pc/evil_pc.c */
+/* The demos of the original look as they did, but with PORT_DEMO=2: to film them. 1 = nothing of ours is to be seen now. */
+int evil_demo_plain(int demo);
+
 #ifdef __cplusplus
 }
 #endif

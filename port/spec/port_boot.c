@@ -139,6 +139,7 @@ int port_game_main(void) {
          * Screen_Swap -> DrawOTag, rendering the OT to the GL back
          * buffer, which port_gpu_present then swaps to screen. */
         port_bios_fire_vsync();
+        port_spu_step();
         port_trace_frame();         /* optional GameState dump (PORT_TRACE_* env) */
         shown = g_portHooks.show && g_portHooks.show();
         if (!shown)

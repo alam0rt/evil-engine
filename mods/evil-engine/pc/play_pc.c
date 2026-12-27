@@ -89,6 +89,11 @@ void evil_check(int (*keep)(const PortSetting *s)) {
 }
 int evil_checking(void) { return s_checking; }
 int evil_test_plain(void) { return host_options_scripted() && !s_checking; }
+int evil_demo_plain(int demo) {
+    static int asked = -1;
+    if (asked < 0) asked = getenv("PORT_DEMO") && atoi(getenv("PORT_DEMO")) == 2;
+    return demo && !asked;
+}
 int evil_wanted(EvilForced *f, int bit, int setting) {
     if (!f->asked) {
         const char *env = getenv(f->name);

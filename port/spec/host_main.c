@@ -94,7 +94,8 @@ static int host_sdl_init(void) {
     g_window = SDL_CreateWindow(
         "Skullmonkeys (PC port)",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        (port_view_forced() ? port_view_forced() : g_portJob == PORT_JOB_CHECK ? HOST_H * 16 / 9 : HOST_W) * g_host_options.window_scale, HOST_H * g_host_options.window_scale,
+        (port_view_forced() ? port_view_forced() : g_portJob == PORT_JOB_CHECK ? HOST_H * 16 / 9 : HOST_W) * g_host_options.window_scale,
+        (port_view_exact() ? 256 : HOST_H) * g_host_options.window_scale,
         SDL_WINDOW_OPENGL | (g_portJob ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN) | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (!g_window) {
         port_fail(k_no_window, "SDL_CreateWindow failed: %s", SDL_GetError());

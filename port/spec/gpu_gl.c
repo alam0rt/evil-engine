@@ -54,7 +54,12 @@
  * twice that; the game itself never uses the lower half. */
 #define VRAM_H 1024
 #define DISP_W VIEW_W
-#define DISP_H VIEW_H
+/* PORT_EXACT=1: as the console draws, for films and for comparing with it: all 256 lines that the PAL game
+ * has, and 5 bits for each colour. */
+static int s_exact;
+static GLuint s_shaded_prog;
+#define DISP_H (s_exact ? 256 : VIEW_H)
+static float shade(int v) { return s_exact ? (v >> 3) / 31.0f : v / 255.0f; }
 
 /* PSX GPU primitive command codes (the `code` byte of each primitive). */
 enum {
@@ -97,7 +102,7 @@ static unsigned s_cur_tpage;   /* current DR_TPAGE selection */
 static short    s_draw_off_x;  /* current DR_OFFSET draw origin (X) */
 static short    s_draw_off_y;  /* current DR_OFFSET draw origin (Y) */
 static int      s_area_w = DISP_W;  /* current DR_AREA clip size; wider than */
-static int      s_area_h = DISP_H;  /* the display => drawing into raw VRAM  */
+static int      s_area_h = VIEW_H;  /* the display => drawing into raw VRAM  */
 /* A picture between two steps of the game (port_gpu_draw_between): how much of the last step
  * is still to come, and where that puts the packet being drawn. */
 static int   s_between;
@@ -148,6 +153,7 @@ static int s_have_fbo;
 /* Blend-equation / constant-colour constants (GL 1.4 / ARB_imaging). */
 #define GL_FUNC_ADD_COMPAT                 0x8006
 #define GL_FUNC_REVERSE_SUBTRACT_COMPAT    0x800B
+#define GL_CONSTANT_COLOR_COMPAT           0x8001
 #define GL_CONSTANT_ALPHA_COMPAT           0x8003
 #define GL_ONE_MINUS_CONSTANT_ALPHA_COMPAT 0x8004
 
@@ -634,7 +640,6 @@ static void quad_tex(short x0, short y0, short x1, short y1,
  * slanted quads. Only screen-sized rectangles extend into the wide view. */
 static void flat_polygon(int n, const short *x, const short *y, u_char r, u_char g, u_char b, int abe) {
     int i, mx = 0, my = 0;
-    float tint = abe && ((s_cur_tpage >> 5) & 3) == 3 ? 0.25f : 1.0f;
     if (n == 4 && x[0] == x[2] && x[1] == x[3] && y[0] == y[1] && y[2] == y[3] &&
         x[0] + s_draw_off_x <= 0 && x[3] + s_draw_off_x >= DISP_W) {
         mx = s_margin;
@@ -642,7 +647,7 @@ static void flat_polygon(int n, const short *x, const short *y, u_char r, u_char
     }
     if (s_have_shader) pglUseProgram(0);
     glDisable(GL_TEXTURE_2D);
-    glColor4f(r * tint / 255.0f, g * tint / 255.0f, b * tint / 255.0f, 1.0f);
+    glColor4f(shade(r), shade(g), shade(b), 1.0f);
     glBegin(GL_TRIANGLE_STRIP);
     for (i = 0; i < n; i++) {
         glVertex2f(x[i] + s_draw_off_x + (i & 1 ? mx : -mx) + s_point_x[i],
@@ -723,8 +728,7 @@ static void ot_log_prim(u_char *p, u_char code) {
 }
 
 /* PSX semi-transparency (ABE): pick the GL blend for the tpage's ABR rate.
- * 0: B/2+F/2  1: B+F  2: B-F  3: B+F/4. Rate 0 is approximated with constant
- * 50% alpha; rate 3 by pre-scaling the source in the tint. */
+ * 0: B/2+F/2  1: B+F  2: B-F  3: B+F/4. The half and the quarter are the constant colour's alpha and rgb. */
 void blend_for_abe(int abe, unsigned tpage) {
     if (!abe) {
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -745,7 +749,7 @@ void blend_for_abe(int abe, unsigned tpage) {
         glBlendEquation_compat(GL_FUNC_REVERSE_SUBTRACT_COMPAT);
         break;
     default:
-        glBlendFunc(GL_ONE, GL_ONE);   /* + F/4 approximated as additive */
+        glBlendFunc(GL_CONSTANT_COLOR_COMPAT, GL_ONE);
         glBlendEquation_compat(GL_FUNC_ADD_COMPAT);
         break;
     }
@@ -1346,18 +1350,19 @@ static u_int render_prim(u_char *p) {
     }
     case GP_POLY_G3: {
         POLY_G3 *q = (POLY_G3 *)p;
+        float half = s_exact ? 0.5f : 0;        /* the console asks at a pixel's corner, not in its middle */
         blend_for_abe(abe, s_cur_tpage);
         if (s_have_shader) {
-            pglUseProgram(0);
+            pglUseProgram(s_shaded_prog);
         }
         glDisable(GL_TEXTURE_2D);
         glBegin(GL_TRIANGLES);
         glColor4f(q->r0 / 255.0f, q->g0 / 255.0f, q->b0 / 255.0f, 1.0f);
-        glVertex2f(q->x0 + s_draw_off_x + s_point_x[0], q->y0 + s_draw_off_y + s_point_y[0]);
+        glVertex2f(q->x0 + s_draw_off_x + half + s_point_x[0], q->y0 + s_draw_off_y + half + s_point_y[0]);
         glColor4f(q->r1 / 255.0f, q->g1 / 255.0f, q->b1 / 255.0f, 1.0f);
-        glVertex2f(q->x1 + s_draw_off_x + s_point_x[1], q->y1 + s_draw_off_y + s_point_y[1]);
+        glVertex2f(q->x1 + s_draw_off_x + half + s_point_x[1], q->y1 + s_draw_off_y + half + s_point_y[1]);
         glColor4f(q->r2 / 255.0f, q->g2 / 255.0f, q->b2 / 255.0f, 1.0f);
-        glVertex2f(q->x2 + s_draw_off_x + s_point_x[2], q->y2 + s_draw_off_y + s_point_y[2]);
+        glVertex2f(q->x2 + s_draw_off_x + half + s_point_x[2], q->y2 + s_draw_off_y + half + s_point_y[2]);
         glEnd();
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glBlendEquation_compat(GL_FUNC_ADD_COMPAT);
@@ -1375,20 +1380,21 @@ static u_int render_prim(u_char *p) {
     }
     case GP_POLY_G4: {
         POLY_G4 *q = (POLY_G4 *)p;
+        float half = s_exact ? 0.5f : 0;
         blend_for_abe(abe, s_cur_tpage);
         if (s_have_shader) {
-            pglUseProgram(0);
+            pglUseProgram(s_shaded_prog);
         }
         glDisable(GL_TEXTURE_2D);
         glBegin(GL_TRIANGLE_STRIP);
         glColor4f(q->r0 / 255.0f, q->g0 / 255.0f, q->b0 / 255.0f, 1.0f);
-        glVertex2f(q->x0 + s_draw_off_x + s_point_x[0], q->y0 + s_draw_off_y + s_point_y[0]);
+        glVertex2f(q->x0 + s_draw_off_x + half + s_point_x[0], q->y0 + s_draw_off_y + half + s_point_y[0]);
         glColor4f(q->r1 / 255.0f, q->g1 / 255.0f, q->b1 / 255.0f, 1.0f);
-        glVertex2f(q->x1 + s_draw_off_x + s_point_x[1], q->y1 + s_draw_off_y + s_point_y[1]);
+        glVertex2f(q->x1 + s_draw_off_x + half + s_point_x[1], q->y1 + s_draw_off_y + half + s_point_y[1]);
         glColor4f(q->r2 / 255.0f, q->g2 / 255.0f, q->b2 / 255.0f, 1.0f);
-        glVertex2f(q->x2 + s_draw_off_x + s_point_x[2], q->y2 + s_draw_off_y + s_point_y[2]);
+        glVertex2f(q->x2 + s_draw_off_x + half + s_point_x[2], q->y2 + s_draw_off_y + half + s_point_y[2]);
         glColor4f(q->r3 / 255.0f, q->g3 / 255.0f, q->b3 / 255.0f, 1.0f);
-        glVertex2f(q->x3 + s_draw_off_x + s_point_x[3], q->y3 + s_draw_off_y + s_point_y[3]);
+        glVertex2f(q->x3 + s_draw_off_x + half + s_point_x[3], q->y3 + s_draw_off_y + half + s_point_y[3]);
         glEnd();
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glBlendEquation_compat(GL_FUNC_ADD_COMPAT);
@@ -1685,7 +1691,7 @@ DRAWENV *PutDrawEnv(DRAWENV *env) {
             port_log("gpu: backdrop -> #%02x%02x%02x", env->r0, env->g0, env->b0);
             last = rgb;
         }
-        glClearColor(env->r0 / 255.0f, env->g0 / 255.0f, env->b0 / 255.0f, 1.0f);
+        glClearColor(shade(env->r0), shade(env->g0), shade(env->b0), 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
     }
 #endif
@@ -1794,6 +1800,7 @@ static const char *k_vs_src =
     /* What is nearly black is meant to be: light would only show the tiles it is made of. */ \
     "  if (uLamps != 0) tint += lamps() * smoothstep(0.06, 0.22, max(own.r, max(own.g, own.b)));\n" \
     "  oColor = vec4(own * tint, 1.0);\n" \
+    "  if (uExact != 0) oColor.rgb = floor(min(floor(floor(own * 31.0 + 0.5) * floor(tint * 128.0 + 0.5) / 16.0), 255.0) / 8.0) / 31.0;\n" \
     "}\n"
 /* The mean of what one pixel of the output covers: no crawling where the picture
  * is squeezed, and clean edges between texels where it is stretched. */
@@ -1833,7 +1840,7 @@ static const char *k_tiles_vs_src =
 #define FS_HEAD \
     "#version 130\n" \
     "uniform usampler2D uVram;\n" \
-    "uniform int   uDebugTransp;\n"
+    "uniform int   uDebugTransp, uExact;\n"
 static const char *k_fs_src =
     FS_HEAD
     "uniform int   uBitDepth;\n"
@@ -1903,8 +1910,8 @@ static const char k_surface_vs[] =
     "#version 120\n"
     "void main() { gl_TexCoord[0] = gl_MultiTexCoord0; gl_Position = ftransform(); }\n";
 
-GLuint field_program(const char *fragment) {
-    GLuint vs = compile_shader(GL_VERTEX_SHADER, k_surface_vs), fs = compile_shader(GL_FRAGMENT_SHADER, fragment), prog;
+static GLuint program_of(const char *vertex, const char *fragment) {
+    GLuint vs = compile_shader(GL_VERTEX_SHADER, vertex), fs = compile_shader(GL_FRAGMENT_SHADER, fragment), prog;
     GLint ok = 0;
     if (!vs || !fs) {
         if (vs) pglDeleteShader(vs);
@@ -1922,6 +1929,7 @@ GLuint field_program(const char *fragment) {
     return ok ? prog : 0;
 }
 
+GLuint field_program(const char *fragment) { return program_of(k_surface_vs, fragment); }
 static GLuint surface_program(void) { return field_program(k_surface_fs); }
 
 /* Light on a net: what it shows of the walls below, how the slopes catch the light, foam. */
@@ -1974,14 +1982,24 @@ static GLuint net_program(void) {
     return ok ? prog : 0;
 }
 
+/* The console cuts a shaded colour to 5 bits before it adds it to the picture. */
+static const char k_shaded_fs[] =
+    "#version 120\n"
+    "void main() { gl_FragColor = vec4(floor(floor(gl_Color.rgb * 255.0 + 0.01) / 8.0) / 31.0, 1.0); }\n";
+static const char k_shaded_vs[] =
+    "#version 120\n"
+    "void main() { gl_FrontColor = gl_Color; gl_Position = ftransform(); }\n";
+
 /* Build the CLUT shader. Returns 1 on success;
  * on failure the backend falls back to the (garbled) direct-sample path. */
 static int gpu_init_shader(void) {
     GLuint vs, fs;
     GLint ok = 0;
+    s_exact = port_view_exact();
+    if (s_exact) s_shaded_prog = program_of(k_shaded_vs, k_shaded_fs);
 
     if (pglBlendColor) {
-        pglBlendColor(0.f, 0.f, 0.f, 0.5f);   /* ABE rate 0: B/2 + F/2 */
+        pglBlendColor(0.25f, 0.25f, 0.25f, 0.5f);     /* see blend_for_abe */
     }
 
     vs = compile_shader(GL_VERTEX_SHADER, k_tiles_vs_src);
@@ -1996,6 +2014,7 @@ static int gpu_init_shader(void) {
             pglUseProgram(s_tiles_prog);
             pglUniform1i(pglGetUniformLocation(s_tiles_prog, "uVram"), 0);
             pglUniform1i(pglGetUniformLocation(s_tiles_prog, "uDebugTransp"), getenv("PORT_SHOW_TRANSP") != NULL);
+            pglUniform1i(pglGetUniformLocation(s_tiles_prog, "uExact"), s_exact);
             pglUseProgram(0);
         } else {
             port_log("gpu: tiles are drawn one by one");
@@ -2028,6 +2047,9 @@ static int gpu_init_shader(void) {
     s_u_smooth      = pglGetUniformLocation(s_clut_prog, "uSmooth");
     s_u_first       = pglGetUniformLocation(s_clut_prog, "uFirst");
     s_u_last        = pglGetUniformLocation(s_clut_prog, "uLast");
+    pglUseProgram(s_clut_prog);
+    pglUniform1i(pglGetUniformLocation(s_clut_prog, "uExact"), s_exact);
+    pglUseProgram(0);
     port_log("gpu: CLUT-expansion shader ready");
     return 1;
 }

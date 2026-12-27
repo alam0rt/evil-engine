@@ -1,6 +1,7 @@
 /* Which strips are mist on a lake, and where they are drawn. See include/vapour.h. */
 #include "game.hh"
 #include "screen.hh"
+#include "events.h"
 #include "vapour.h"
 
 extern "C" void StoreImage(VramRect *r, void *p);
@@ -243,7 +244,7 @@ extern "C" void lake_layer(int number, void *grid) {
 }
 static int Here() {
     GameState *g = g_pGameState;
-    return g && !g->demo && g->level.tileHeader;
+    return g && !evil_demo_plain(g->demo) && g->level.tileHeader;
 }
 static int Shown() { return Here() && lake && (lake == &haze ? vapour_haze_wanted() : lake->also ? vapour_also_wanted() : vapour_lake_wanted()); }
 extern "C" int lake_hides(void *grid) {

@@ -89,6 +89,11 @@ int port_view_forced(void) {
     return width;
 }
 
+int port_view_exact(void) {
+    const char *env = getenv("PORT_EXACT");
+    return env && atoi(env);
+}
+
 int host_options_scripted(void) {
     static const char *const k_test_vars[] = {
         "PORT_MAX_FRAMES", "PORT_AUTOINPUT", "PORT_CAPTURE", "PORT_TRACE_FIFO", "PORT_TRACE_OUT", "PORT_TRACE_SUMS",

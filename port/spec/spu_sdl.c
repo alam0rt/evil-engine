@@ -84,7 +84,8 @@ static int           s_master_vol = 0x3FFF;
 static int           s_host_vol = 100;      /* the player's volume, 0..100 */
 
 /* PORT_AUDIO_DUMP=path.wav records the mixed output, so the audio path can be
- * verified without a speaker (and the result listened to later). */
+ * verified without a speaker (and the result listened to later). With PORT_NO_AUDIO each step of the game gets
+ * just its own part of the sound, however fast it runs: for a film with PORT_CAPTURE. */
 #include <stdio.h>
 static FILE *s_dump;
 static unsigned int s_dump_bytes;
@@ -121,6 +122,7 @@ static void spu_dump_close(void) {
 }
 
 static SDL_AudioDeviceID s_dev;
+static int s_steps;                     /* nobody listens, and the file gets its sound step by step */
 #define SPU_LOCK()   do { if (s_dev) SDL_LockAudioDevice(s_dev); } while (0)
 #define SPU_UNLOCK() do { if (s_dev) SDL_UnlockAudioDevice(s_dev); } while (0)
 
@@ -242,7 +244,7 @@ void port_spu_stream_clear(void) {
 void port_spu_stream_hold(int hold) { s_stream_hold = hold; }
 
 int port_spu_on(void) {
-    return s_dev != 0;
+    return s_dev || s_steps;
 }
 
 static short add_clip(int a, int b) {
@@ -432,6 +434,7 @@ int port_spu_init(void) {
 
     if (getenv("PORT_NO_AUDIO")) {
         port_log("spu: audio disabled (PORT_NO_AUDIO)");
+        s_steps = s_dump != 0;
         return 0;
     }
     {
@@ -453,6 +456,12 @@ int port_spu_init(void) {
                  have.freq, have.channels, have.samples);
     }
     return 0;
+}
+
+/* After each step of the game. */
+void port_spu_step(void) {
+    static short part[SPU_RATE * PORT_FRAME_MS / 1000 * 2];
+    if (s_steps) spu_mix(NULL, (Uint8 *)part, sizeof part);
 }
 
 void port_spu_set_volume(int percent) {

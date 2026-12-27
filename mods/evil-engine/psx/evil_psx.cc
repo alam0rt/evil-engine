@@ -14,6 +14,7 @@ void evil_pass_on(const EvilEvent *e) {
 int evil_hold(unsigned) { return 0; }
 int evil_intro_unwanted() { return 0; }
 int evil_watching() { return 0; }
+int evil_demo_plain(int demo) { return demo; }
 
 int  evil_more_memory() { return 0; }
 void evil_lend_memory() {}

@@ -114,7 +114,7 @@ extern "C" const VapourField *vapour_air() { return enabled && now && place->amo
 
 extern "C" void vapour_begin(void *world) {
     GameState *g = g_pGameState;
-    enabled = place && g && g == world && !g->demo && g->level.tileHeader;
+    enabled = place && g && g == world && !evil_demo_plain(g->demo) && g->level.tileHeader;
     if (enabled) {
         fog.burning = place->fires && vapour_fire_wanted();
         fog.foggy = place->fog && vapour_fog_wanted(place->level);

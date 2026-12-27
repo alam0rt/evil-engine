@@ -9,6 +9,7 @@
 #include "player.hh"
 #include "drawings.hh"
 #include "screen.hh"
+#include "events.h"
 #include "clean.h"
 
 extern "C" void clean_piece_note(void *strip, void *packet);
@@ -160,7 +161,7 @@ static void PlaceOne(GameState *g, Shadow *s) {
 }
 
 static u8 Wanted(GameState *g) {
-    if (!clean_shadows() || g->demo || !g->level.tileHeader || !g->subject) return 0;
+    if (!clean_shadows() || evil_demo_plain(g->demo) || !g->level.tileHeader || !g->subject) return 0;
     return !(g->level.Flags() & (LEVEL_MENU | LEVEL_RESULTS | LEVEL_GLIDE | LEVEL_FINN | LEVEL_SOAR));
 }
 
@@ -229,7 +230,7 @@ static void TintOne(GameState *g, Entity *e) {
 
 static void TintAll(GameState *g) {
     for (s32 i = 0; i < LIT; i++) lit[i].seen = 0;
-    if (clean_tints() && !g->demo && g->level.tileHeader && g->subject) {
+    if (clean_tints() && !evil_demo_plain(g->demo) && g->level.tileHeader && g->subject) {
         for (SolidNode *n = g->solids; n; n = n->next) {
             Entity *e = n->item;
             if (e != g->player && e->ctx && (e->mask & 4) && e->allocSize == 900) TintOne(g, e);
