@@ -49,6 +49,9 @@ static int slot(void) {
 static int with_map(const StageLayer *l) { return l->scrollX == WHOLE && l->scrollY == WHOLE && !l->fromRight && !l->fromBottom; }
 static size_t cells_of(const StageLayer *l) { return (size_t)l->r * (size_t)l->b; }
 
+/* All that is drawn is as on the disc: also what stands before everything, and what moves. */
+static int all_layers(const Stage *s) { return s->map.copy && !s->map.look[0]; }
+
 /* The base becomes an empty map of that size. */
 static void empty(Stage *s, int width, int height) {
     int i, n = 0, still = s->header.bigTiles + s->header.smallTiles;
@@ -61,12 +64,24 @@ static void empty(Stage *s, int width, int height) {
     s->header.startX = 4;
     s->header.startY = (short)(height / 2);
     s->header.flags = (U16)((s->header.flags & FLAGS_KEPT) | (canal_map(s) ? FROM_ABOVE : 0));
-    s->header.movingTiles = s->header.paths = s->header.bonusTarget = s->header.secrets = 0;
+    if (!all_layers(s)) s->header.movingTiles = 0;
+    s->header.paths = s->header.bonusTarget = s->header.secrets = 0;
     s->objectCount = s->zoneCount = s->needCount = 0;
     free(s->kinds);
     s->kinds = NULL;
     s->kindsX = s->kindsY = s->kindsW = s->kindsH = 0;
-    for (i = 0; i < s->layerCount; i++) {
+    for (i = 0; all_layers(s) && i < s->layerCount; i++) {
+        StageLayer *l = &s->layers[i];
+        s->map.layerOf[i] = (signed char)i;
+        s->map.ground[i] = with_map(l) && !l->repeatX && !l->repeatY && !l->stretchX && l->kind != 3 && !l->skip && l->z < 1300;
+        if (!s->map.ground[i]) continue;
+        l->l = l->t = 0;
+        l->r = l->w = (short)width;
+        l->b = l->h = (short)height;
+        free(s->cells[i]);
+        s->cells[i] = calloc(cells_of(l) + 1, 2);
+    }
+    for (i = 0; !all_layers(s) && i < s->layerCount; i++) {
         StageLayer *l = &s->layers[i];
         int ground = with_map(l) && !l->repeatX && !l->repeatY && !l->stretchX;
         size_t k;
@@ -86,11 +101,11 @@ static void empty(Stage *s, int width, int height) {
         s->layers[n] = *l;
         s->cells[n++] = s->cells[i];
     }
-    s->layerCount = n;
+    if (!all_layers(s)) s->layerCount = n;
 }
 
 void map_parallax(Stage *s) {
-    Stage *base = s->map.look[0] ? open_base(s->map.look, s->map.lookPart) : open_base(s->map.base, s->map.part);
+    Stage *base = all_layers(s) ? NULL : s->map.look[0] ? open_base(s->map.look, s->map.lookPart) : open_base(s->map.base, s->map.part);
     int i;
     for (i = 0; base && i < s->layerCount; i++) {
         StageLayer *l = &s->layers[i];
@@ -145,8 +160,7 @@ static int put_look(Stage *s, const char *look, int part) {
     s->map.lookPart = part;
     return 1;
 }
-Stage *map_new(const char *id, int part, int width, int height) { return map_new_look(id, part, NULL, 0, width, height); }
-Stage *map_new_look(const char *id, int part, const char *look, int lookPart, int width, int height) {
+static Stage *make_new(const char *id, int part, const char *look, int lookPart, int width, int height, int copy) {
     Stage *s;
     if (width < MAP_NARROW || height < MAP_LOW || width > MAP_WIDE || height > MAP_HIGH || width * height > MAP_CELLS) return NULL;
     s = open_base(id, part);
@@ -154,6 +168,7 @@ Stage *map_new_look(const char *id, int part, const char *look, int lookPart, in
     memset(&s->map, 0, sizeof(s->map));
     s->map.on = 1;
     s->map.part = part;
+    s->map.copy = copy && width == s->header.width && height == s->header.height;
     snprintf(s->map.base, sizeof(s->map.base), "%s", id);
     if (look && look[0] && !put_look(s, look, lookPart)) { stage_close(s); return NULL; }
     strcpy(s->map.title, "NEW MAP");
@@ -163,10 +178,40 @@ Stage *map_new_look(const char *id, int part, const char *look, int lookPart, in
     map_parallax(s);
     return s;
 }
+Stage *map_new_look(const char *id, int part, const char *look, int lookPart, int width, int height) { return make_new(id, part, look, lookPart, width, height, 0); }
+Stage *map_new(const char *id, int part, int width, int height) { return make_new(id, part, NULL, 0, width, height, 0); }
+Stage *map_new_copy(const char *id, int part, const char *look, int lookPart, int width, int height) { return make_new(id, part, look, lookPart, width, height, 1); }
 Stage *map_blank(const Stage *map) {
-    Stage *s = map_new_look(map->map.base, map->map.part, map->map.look, map->map.lookPart, map->header.width, map->header.height);
+    Stage *s = make_new(map->map.base, map->map.part, map->map.look, map->map.lookPart, map->header.width, map->header.height, map->map.copy);
     if (s) s->map = map->map;
     return s;
+}
+
+/* With another size it is no copy any more: what belongs to the places of the stage goes. */
+static void no_copy(Stage *s) {
+    Stage *plain;
+    int i, k, layers;
+    if (!all_layers(s)) { s->map.copy = 0; return; }
+    plain = map_new(s->map.base, s->map.part, s->header.width, s->header.height);
+    if (!plain) return;
+    for (i = 0; i < plain->layerCount; i++) {
+        size_t c;
+        k = plain->map.layerOf[i];
+        if (!plain->map.ground[i]) continue;
+        for (c = 0; c < cells_of(&plain->layers[i]); c++) if ((s->cells[k][c] & 0xFFF) <= s->header.bigTiles + s->header.smallTiles) plain->cells[i][c] = s->cells[k][c];
+    }
+    for (i = 0; i < STAGE_LAYERS; i++) {
+        U16 *cells = s->cells[i];
+        s->cells[i] = plain->cells[i];
+        plain->cells[i] = cells;
+    }
+    layers = s->layerCount; s->layerCount = plain->layerCount; plain->layerCount = layers;
+    memcpy(s->layers, plain->layers, sizeof(s->layers));
+    memcpy(s->map.layerOf, plain->map.layerOf, sizeof(s->map.layerOf));
+    memcpy(s->map.ground, plain->map.ground, sizeof(s->map.ground));
+    s->header.movingTiles = 0;
+    s->map.copy = 0;
+    stage_close(plain);
 }
 
 int map_size(Stage *s, int width, int height, int dx, int dy) {
@@ -174,6 +219,7 @@ int map_size(Stage *s, int width, int height, int dx, int dy) {
     Stage *old;
     if (width < MAP_NARROW || height < MAP_LOW || width > MAP_WIDE || height > MAP_HIGH || width * height > MAP_CELLS) return 0;
     if (canal_map(s)) { dx -= dx % CANAL; dy -= dy % CANAL; }
+    if (width != s->header.width || height != s->header.height || dx || dy) no_copy(s);
     old = stage_copy(s);
     s->header.width = (short)width;
     s->header.height = (short)height;
@@ -271,6 +317,7 @@ void map_top(void *file, const Stage *s) {
     fprintf(f, "map base %s %d\nmap size %d %d\nmap back %d %d %d\n", s->map.base, s->map.part, s->header.width, s->header.height,
             s->header.back[0], s->header.back[1], s->header.back[2]);
     if (s->map.look[0]) fprintf(f, "map look %s %d\n", s->map.look, s->map.lookPart);
+    if (s->map.copy) fprintf(f, "map copy 1\n");
     air_line(f, &s->map.air);
     /* Which layer of the base each is, how far away, and how fast it goes with the camera (65536 = as it does). */
     for (i = 0; i < s->layerCount; i++) {
@@ -354,7 +401,7 @@ void map_exits(Stage *s) {
 Stage *map_load(const char *path, char *why, size_t size) {
     static char line[8192];
     char base[8] = "", look[8] = "", key[32] = "", title[41] = "", author[41] = "";
-    int format = 0, part = 0, lookPart = 0, w = 0, h = 0, back[3] = { -1, -1, -1 }, a, b, v[5], i, n, bad = 0, gone = 0;
+    int format = 0, part = 0, lookPart = 0, copy = 0, w = 0, h = 0, back[3] = { -1, -1, -1 }, a, b, v[5], i, n, bad = 0, gone = 0;
     long bytes = 0;
     Stage *s;
     FILE *f = fopen(path, "r");
@@ -371,6 +418,7 @@ Stage *map_load(const char *path, char *why, size_t size) {
         if (!strncmp(line, "map author ", 11)) clean(author, line + 11, sizeof(author));
         sscanf(line, "map base %4s %d", base, &part);
         sscanf(line, "map look %4s %d", look, &lookPart);
+        sscanf(line, "map copy %d", &copy);
         sscanf(line, "map size %d %d", &w, &h);
         sscanf(line, "map back %d %d %d", &back[0], &back[1], &back[2]);
     }
@@ -378,7 +426,7 @@ Stage *map_load(const char *path, char *why, size_t size) {
     if (format > FORMAT) { fclose(f); snprintf(why, size, "was made with a newer version of this program"); return NULL; }
     if (!map_base_can(base)) { fclose(f); snprintf(why, size, "is made of a level that cannot be used"); return NULL; }
     if (w < MAP_NARROW || h < MAP_LOW || w > MAP_WIDE || h > MAP_HIGH || w * h > MAP_CELLS) { fclose(f); snprintf(why, size, "has a size that is not possible"); return NULL; }
-    s = map_new_look(base, part, look, lookPart, w, h);
+    s = make_new(base, part, look, lookPart, w, h, copy == 1);
     if (!s) { fclose(f); snprintf(why, size, "needs a stage that is not on your disc: %s %d %s", base, part, look); return NULL; }
     if (strlen(key) == 16) strcpy(s->map.key, key);
     strcpy(s->map.title, title[0] ? title : "MAP");

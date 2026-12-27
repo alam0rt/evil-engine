@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "joiner.h"
 #include "maps.h"
 #include "stage.h"
 
@@ -236,11 +237,11 @@ static int near_one(const int (*put)[2], int count, int x, int y, int far) {
     return 0;
 }
 /* Is there only the filling of a wall, one tile around too? */
-static int in_wall(const Stage *s, const Piece *p, int x, int y, int fill, int layer) {
-    int cx, cy, i;
+static int in_wall(const Stage *s, const Piece *p, int x, int y, const JoinWall *wall) {
+    int cx, cy, i, k;
     if (x < 1 || y < 1 || x + p->w >= s->header.width || y + p->h >= s->header.height) return 0;
-    for (cy = y - 1; cy <= y + p->h; cy++) for (cx = x - 1; cx <= x + p->w; cx++) for (i = 0; i < s->layerCount; i++) {
-        if (s->map.ground[i] && s->cells[i][cy * s->layers[i].r + cx] != (i == layer ? fill : 0)) return 0;
+    for (cy = y - 1; cy <= y + p->h; cy++) for (cx = x - 1; cx <= x + p->w; cx++) for (i = 0; i < wall->layers; i++) {
+        if ((k = piece_layer(s, wall->layer[i])) >= 0 && s->cells[k][cy * s->layers[k].r + cx] != wall->cell[i][cy % wall->h * wall->w + cx % wall->w]) return 0;
     }
     return 1;
 }
@@ -253,7 +254,7 @@ static int on_floor(const Stage *s, const Piece *p, int x, int y) {
     }
     return 1;
 }
-void pieces_strew(Stage *s, int fill, int fillLayer) {
+void pieces_strew(Stage *s, const JoinWall *wall) {
     enum { PUT = 400 };
     static int put[2][PUT][2];
     int have[2] = { 0, 0 }, count, how, x, y, i, k;
@@ -267,7 +268,7 @@ void pieces_strew(Stage *s, int fill, int fillLayer) {
         k = first + roll(kinds);
         p = &all[k];
         if (near_one((const int (*)[2])put[how], have[how], x, y, how == PIECE_INSIDE ? 14 : 20 + p->w)) continue;
-        if (how == PIECE_INSIDE ? !fill || !in_wall(s, p, x, y, fill, fillLayer) : !on_floor(s, p, x, y)) continue;
+        if (how == PIECE_INSIDE ? !wall->w || !in_wall(s, p, x, y, wall) : !on_floor(s, p, x, y)) continue;
         put[how][have[how]][0] = x;
         put[how][have[how]++][1] = y;
         piece_put(s, p, x, how == PIECE_INSIDE ? y : y - p->foot, 0);

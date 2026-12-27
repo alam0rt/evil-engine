@@ -45,20 +45,29 @@ every disc that has those tiles. What a disc lacks is left out, and the game say
 | 1 Tiles, Set pieces | Towers, windows, statues, all that stands about in the level whose tiles the map has. Click one and then the map; each goes to the layers the game has it in, behind him or in front. "With ground": he can stand on it. |
 | 7 Map | Name, author, size, colour behind, and what the check found: click on a line to go there. |
 | 8 Air | Fog, wind, what falls and clouds: twelve to begin with, and each number to change. The author chose it, so it is there whatever effects the player has on, but not in Klassic. |
-| 9 Make | A map by chance: which stage it is like, how large, open over a pit or closed like a cave, how rough, how many enemies and treats. Or, with "As it is", a part of the game in the look of another level. |
+| 9 Make | A map by chance: which stage it is like, how large, open over a pit or closed like a cave, how rough, how many enemies and treats. Or, with "As it is", a part of the game, to go on from. |
 
 What he does in a map goes with the level it is made of. Made of The Amazing Drivey Finn he swims with Finn, seen from
 above, and tool 6 is **Canals**: draw water and land with a brush, and the banks, corners and the walls down to the
 bottom are made to fit. "The exit" goes into the water too. In such a map only mines and treats work; the check looks
 for a way through the water.
 
-**A part of the game in another look**: New map, tool 9, choose the part, "As it is", and below it the level whose look it gets:
-Science Center as the castle, for one. The ground, the start, everything that lives or lies there, the zones and where the
-camera stops are kept, so it plays the same step for step. Only what is drawn is made anew from the pieces of the other level
-(`pc/look.c`): pieces that are as high as the floor there, and what is solid is filled. After that it is a map like
-any other. Different are only the exits, which lead back to the maps. Some parts have no pieces for a slope, and then the
-nearest are used. Some of its set pieces are put where they fit: on floors and in walls, never where they
-would look like a floor.
+**Another tileset**: at the top of tool 1, for every map and for the stages of the game. The arrows and Part change it at
+once: Science Center as the castle, for one. The ground, the start, everything that lives or lies there, the zones and where
+the camera stops are kept, so it plays the same step for step. Only what is drawn is made anew from the pieces of the other
+level (`pc/look.c`): pieces that are as high as the floor there, walls from the inside of its walls, and some of its set
+pieces on floors and in walls, never where they would look like a floor. Some levels have no piece for a slope, and then the
+nearest is used.
+
+- A stage of the game becomes a map of your own by it; the stage stays as it is. Its exits lead back to the maps.
+- Back in a tileset that the map had before, all is as it was there, except where the ground was changed since. A stage of the
+  game in its own tileset is the original again. Undo goes across it too.
+- What you drew by hand in *other* tilesets is remembered until the map is closed. The file has the one that you see.
+- Platforms can still be moved. They are then made of the new pieces.
+- Canals (Finn) have the only tileset that is seen from above.
+
+**Set pieces**: tool 1 has them beside the tiles: towers, statues, torches, whatever the level has standing about. Choose
+one and click where it goes.
 
 A flyer or a moving platform has a **way**: side to side, up and down, a circle, an eight, a swoop, or a line you draw. Drag the
 white points of a drawn one. The dots are 8 steps apart, so where they are close it is slow.
@@ -79,8 +88,9 @@ What `stages/*.txt` has, and first:
     map base SCIE 1              its tiles, backdrops, sprites and music
     map size 80 60               in tiles
     map look CSTL 1              if it is there: tiles, backdrops and colours are from this one; ground, sprites and music from the base
+    map copy 1                   made of that stage of the disc: in its own tileset it has all of its layers
     map air own 0 fog 90 high 44 what is not named is as usual
-    map platform 3 8 48 48 6231  x, y, the width that was asked for, the one it got, which look
+    map platform 3 8 48 48 6231  x, y, the width that was asked for, the one it got, which look; -1 = drawn by another tileset
     map canal 3 00efff00fff0     seen from above, row 3 of the cells of 4 x 4 tiles: a bit for each, 1 = water, the first is the lowest
     map path 0 96 48 4           shape (0 side to side, 1 up and down, 2 circle, 3 eight, 4 swoop, 5 line, 6 ring), width, height,
                                  half pixels in a step; for 5 and 6 the points. A thing's group is 1001 for the first one

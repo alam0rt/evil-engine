@@ -88,6 +88,8 @@ void change(void) {
     s_rev = s_next_rev++;
 }
 void changed_more(void) { s_rev = s_next_rev++; }
+static void tiles_changed(void);
+static const U8 *s_tiles_of;                 /* whose tiles are in the textures */
 static void step_back(int forward) {
     Stage **from = forward ? s_redo : s_undo, **to = forward ? s_undo : s_redo;
     unsigned *fromRev = forward ? s_redo_rev : s_undo_rev, *toRev = forward ? s_undo_rev : s_redo_rev;
@@ -98,6 +100,7 @@ static void step_back(int forward) {
     s_now = from[--*fromCount];
     s_rev = fromRev[*fromCount];
     s_object = s_zone = -1;
+    if (s_tiles_of != s_now->tileFile) tiles_changed();
 }
 
 /* ---- drawing -------------------------------------------------------------- */
@@ -291,12 +294,13 @@ static const Picture *picture(unsigned id) {
 }
 
 static void make_tiles(void) {
-    const U8 *pixels = stage_asset(s_disc->tileFile, 300, NULL), *which = stage_asset(s_disc->tileFile, 301, NULL);
-    const U8 *flags = stage_asset(s_disc->tileFile, 302, NULL), *palettes = stage_asset(s_disc->tileFile, 400, NULL);
-    const U8 *moving = stage_asset(s_disc->tileFile, 303, NULL);
-    const StageHeader *h = &s_disc->header;
+    const U8 *pixels = stage_asset(s_now->tileFile, 300, NULL), *which = stage_asset(s_now->tileFile, 301, NULL);
+    const U8 *flags = stage_asset(s_now->tileFile, 302, NULL), *palettes = stage_asset(s_now->tileFile, 400, NULL);
+    const U8 *moving = stage_asset(s_now->tileFile, 303, NULL);
+    const StageHeader *h = &s_now->header;
     int big = h->bigTiles, still = big + h->smallTiles, count = still + h->movingTiles, t, x, y, mode;
     static const unsigned SHEET = 0x21842018u;
+    s_tiles_of = s_now->tileFile;
     if (count > ATLAS_ROW * ATLAS_ROW - 1) count = ATLAS_ROW * ATLAS_ROW - 1;
     for (mode = 0; mode < 2; mode++) {
         U8 *px = calloc(ATLAS * ATLAS, 4);
@@ -752,9 +756,45 @@ static void look_at(double x, double y) {
     s_y = y - (s_map_b - s_map_t) / s_zoom / 2;
 }
 
-static void open_as(Stage *disc, Stage *now) {
+/* The tilesets that this map has had since it was opened: what it was like then, and the file with the tiles,
+ * which steps to undo go on using. */
+typedef struct Look { char id[5]; int part; Stage *first, *last; unsigned char *tiles; } Look;
+enum { LOOKS = 160 };
+static Look s_looks[LOOKS];
+static int s_look_count;
+
+/* Other tiles, other layers: nothing in hand fits any more. */
+static void tiles_changed(void) {
     int i, most = -1;
+    s_hidden = s_tile_scroll = 0;
+    memset(&s_stamp, 0, sizeof(s_stamp));
+    s_stamp.w = s_stamp.h = 1;
+    s_piece = -1;
+    s_piece_scroll = 0;
+    s_layer = 0;
+    for (i = 0; i < s_now->layerCount; i++) {   /* the busiest that moves with the map */
+        int n = moves_with_map(i) && layer_shown(i) ? s_now->layers[i].tiles : 0;
+        if (n > most) { most = n; s_layer = i; }
+    }
+    make_tiles();
+}
+static Look *look_of(const char *id, int part) {
+    int i;
+    for (i = 0; i < s_look_count; i++) if (!strcmp(s_looks[i].id, id) && s_looks[i].part == part) return &s_looks[i];
+    if (s_look_count == LOOKS) return NULL;
+    memset(&s_looks[s_look_count], 0, sizeof(s_looks[0]));
+    snprintf(s_looks[s_look_count].id, sizeof(s_looks[0].id), "%s", id);
+    s_looks[s_look_count].part = part;
+    return &s_looks[s_look_count++];
+}
+
+static void open_as(Stage *disc, Stage *now) {
+    int i;
     if (s_now) stage_set_live(NULL, -1, 0);
+    while (s_look_count) {
+        stage_free_copy(s_looks[--s_look_count].last);
+        stage_close(s_looks[s_look_count].first);
+    }
     drop(s_undo, &s_undos);
     drop(s_redo, &s_redos);
     stage_free_copy(s_now);
@@ -770,15 +810,8 @@ static void open_as(Stage *disc, Stage *now) {
     s_played = 0;                               /* the game may be somewhere else */
     s_object = s_zone = s_add = -1;
     platform_drop();
-    s_hidden = s_tile_scroll = s_list_scroll = 0;
-    memset(&s_stamp, 0, sizeof(s_stamp));
-    s_stamp.w = s_stamp.h = 1;
-    s_layer = 0;
-    for (i = 0; i < s_now->layerCount; i++) {   /* the busiest that moves with the map */
-        int n = moves_with_map(i) && layer_shown(i) ? s_now->layers[i].tiles : 0;
-        if (n > most) { most = n; s_layer = i; }
-    }
-    make_tiles();
+    s_list_scroll = 0;
+    tiles_changed();
     look_at(s_now->header.startX * TILE + 8, s_now->header.startY * TILE - 40);
 }
 static int open_stage(int level, int stage) {
@@ -813,7 +846,7 @@ void editor_open_map(Stage *map, const char *path) {
 void editor_put(Stage *made) {
     Stage *n = stage_copy(made);
     change();
-    n->tileFile = s_disc->tileFile;
+    n->tileFile = s_now->tileFile;
     n->mapFile = s_disc->mapFile;
     n->levelFile = s_disc->levelFile;
     n->map = made->map;
@@ -826,6 +859,52 @@ void editor_put(Stage *made) {
     s_object = s_zone = -1;
     platform_drop();
     stage_close(made);
+}
+int editor_look_of(char *id, size_t size) {
+    const char *base = s_now->map.on ? s_now->map.look[0] ? s_now->map.look : s_now->map.base : s_now->id;
+    snprintf(id, size, "%s", base);
+    return s_now->map.on ? s_now->map.look[0] ? s_now->map.lookPart : s_now->map.part : s_now->stage;
+}
+void editor_tileset(const char *id, int part) {
+    char now[8];
+    int nowPart = editor_look_of(now, sizeof(now));
+    Look *was, *to;
+    Stage *made;
+    double x, y, zoom;
+    if (!strcmp(now, id) && nowPart == part) return;
+    if (!s_now->map.on) {
+        made = map_switched(s_now, id, part, NULL);
+        if (!made) { note("This stage cannot have another tileset"); return; }
+        x = s_x; y = s_y; zoom = s_zoom;
+        editor_open_map(made, "");
+        if (s_now->map.on) { s_tool = TOOL_TILES; s_x = x; s_y = y; s_zoom = zoom; note("This is a map of your own now. The stage stays as it is"); }
+        return;
+    }
+    was = look_of(now, nowPart);
+    to = look_of(id, part);
+    if (!was || !to) { note("Save the map and open it again first"); return; }
+    if (!was->tiles) was->tiles = s_now->tileFile;
+    stage_free_copy(was->last);
+    was->last = stage_copy(s_now);
+    made = map_switched(s_now, id, part, to->last);
+    if (!made) { note("This tileset cannot be used"); return; }
+    if (to->tiles) {
+        Stage *n = stage_copy(made);
+        stage_close(made);
+        made = n;
+    } else {
+        to->first = made;
+        to->tiles = made->tileFile;
+        made = stage_copy(made);
+    }
+    made->tileFile = to->tiles;
+    made->mapFile = s_now->mapFile;
+    made->levelFile = s_now->levelFile;
+    change();
+    stage_free_copy(s_now);
+    s_now = made;
+    platform_drop();
+    tiles_changed();
 }
 unsigned editor_rev(void) { return s_rev; }
 void editor_tool(int tool) { s_tool = tool; s_add = -1; }
@@ -997,6 +1076,7 @@ static void tiles_panel(int x, int y, int w) {
     static int from = -1;
     char buf[64];
     double scale;
+    y = tileset_rows(x, y, w);
     text(x, y, GREY, "Front layer first");
     y += 10 * U;
     for (n = 0; n < s_now->layerCount; n++) {   /* the frontmost first */
@@ -1697,7 +1777,8 @@ static void draw_foot(void) {
         "Fog, wind, clouds, snow. They are seen in the game: F5 plays from here",
         "Each change makes the whole map anew. Undo brings the last one back",
     };
-    const char *tells = s_tool == TOOL_PLATFORMS && canal_map(s_now) ? "Drag to draw, right: land. [ and ]: size of the brush. N: water, land, exit" : help[s_tool];
+    const char *tells = s_tool == TOOL_PLATFORMS && canal_map(s_now) ? "Drag to draw, right: land. [ and ]: size of the brush. N: water, land, exit"
+        : s_tool == TOOL_TILES && s_show_pieces && s_now->map.on ? "Choose a piece, then click where it goes. Undo takes it away" : help[s_tool];
     box(0, s_map_b, s_map_w, s_h - s_map_b, DARK);
     if ((int)(s_note_until - SDL_GetTicks()) > 0) {
         text(3 * U, s_map_b + 2 * U, YELLOW, "%s", s_note);

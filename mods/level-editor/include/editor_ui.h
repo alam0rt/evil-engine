@@ -81,6 +81,8 @@ unsigned editor_rev(void);                      /* another one after each change
 void editor_tool(int tool);
 void editor_play(void);
 void editor_put(Stage *made);                   /* in the place of the map there is; of the same base. Can be undone */
+int  editor_look_of(char *id, size_t size);     /* whose tiles there are; which part of it */
+void editor_tileset(const char *id, int part);  /* the same map with others: look.c. A stage of the game becomes a map */
 void editor_open_map(Stage *map, const char *path);     /* it asks about what is not saved. path: "" = it has no file yet */
 void editor_look(int tx, int ty);
 void editor_whole(void);                        /* all of it on the screen */
@@ -92,6 +94,7 @@ void maps_dropped(const char *path);            /* a file from someone else */
 void map_panel(int x, int y, int w);            /* TOOL_MAP */
 void air_panel(int x, int y, int w);            /* TOOL_AIR */
 void make_panel(int x, int y, int w);           /* TOOL_MAKE */
+int  tileset_rows(int x, int y, int w);         /* at the top of TOOL_TILES; where it ends */
 void platform_panel(int x, int y, int w);
 void platform_use(int here, int tx, int ty);    /* the mouse on the map, TOOL_PLATFORMS */
 void platform_drop(void);                       /* nothing is chosen any more */

@@ -508,11 +508,12 @@ static Joiner *recipe_joiner(void) {
     return platform_joiner(&probe);
 }
 static int s_empty;
-/* A part of the game as it is, in the look of another level. */
-static void make_look(void) {
-    Stage *m = map_from_stage(s_recipe.base, s_recipe.part, s_recipe.look, s_recipe.lookPart);
+/* A part of the game as it is, to go on from. */
+static void make_copy(void) {
+    char was[8] = "";
+    int part = s_now->map.on && s_now->map.look[0] ? editor_look_of(was, sizeof(was)) : 0;
+    Stage *m = part ? map_from_stage(s_recipe.base, s_recipe.part, was, part) : map_from_stage(s_recipe.base, s_recipe.part, s_recipe.base, s_recipe.part);
     if (!m) { note("This part of the level cannot be used"); return; }
-    snprintf(m->map.title, sizeof(m->map.title), "%s %d AS %s", s_recipe.base, s_recipe.part, s_recipe.look);
     if (s_now->map.on) strcpy(m->map.author, s_now->map.author);
     editor_open_map(m, "");
     editor_tool(TOOL_MAKE);
@@ -523,7 +524,11 @@ static void make(void) {
     Stage *m = s_empty || (!j && map_play_of(s_recipe.base) == MAP_FOOT) ? map_new(s_recipe.base, s_recipe.part, s_recipe.width, s_recipe.height) : map_generate(&s_recipe, j);
     if (!m) { note("This part of the level cannot be used"); return; }
     if (!j && map_play_of(s_recipe.base) == MAP_FOOT) note("This part has no floor that platforms could be made of");
-    if (s_now->map.on && !strcmp(s_now->map.base, s_recipe.base) && s_now->map.part == s_recipe.part) editor_put(m);
+    if (s_now->map.on && s_now->map.look[0]) {              /* it keeps the tileset that was chosen */
+        Stage *other = map_switched(m, s_now->map.look, s_now->map.lookPart, NULL);
+        if (other) { stage_close(m); m = other; }
+    }
+    if (s_now->map.on && !strcmp(s_now->map.base, s_recipe.base) && s_now->map.part == s_recipe.part && !strcmp(s_now->map.look, m->map.look)) editor_put(m);
     else {
         if (s_now->map.on) { strcpy(m->map.title, s_now->map.title); strcpy(m->map.author, s_now->map.author); }
         editor_open_map(m, "");
@@ -550,6 +555,18 @@ static int level_rows(int x, int y, int w, char *id, int *part, int foot) {
     return y + 15 * U;
 }
 
+int tileset_rows(int x, int y, int w) {
+    char id[8], was[8];
+    int part, wasPart;
+    if (canal_map(s_now) || !map_base_can(s_now->map.on ? s_now->map.base : s_now->id) || map_play_of(s_now->map.on ? s_now->map.base : s_now->id) != MAP_FOOT) return y;
+    part = wasPart = editor_look_of(id, sizeof(id));
+    strcpy(was, id);
+    text(x, y, GREY, "Tileset"); y += 9 * U;
+    y = level_rows(x, y, w, id, &part, 1);
+    if (strcmp(id, was) || part != wasPart) editor_tileset(id, part);
+    return y;
+}
+
 void make_panel(int x, int y, int w) {
     static const char *const how[4] = { "none", "few", "some", "many" }, *const rough[4] = { "easy", "some", "more", "wild" };
     static char of[17];
@@ -563,8 +580,6 @@ void make_panel(int x, int y, int w) {
         s_recipe.part = s_now->map.part;
         s_recipe.width = (int)limit(s_now->header.width, 40, MAP_WIDE);
         s_recipe.height = (int)limit(s_now->header.height, 26, MAP_HIGH);
-        s_recipe.stage = s_now->map.look[0] != 0;
-        if (s_recipe.stage) { strcpy(s_recipe.look, s_now->map.look); s_recipe.lookPart = s_now->map.lookPart; }
     }
     was = s_recipe;
     text(x, y, GREY, "Made of"); y += 9 * U;
@@ -573,14 +588,11 @@ void make_panel(int x, int y, int w) {
     if (button(x + w / 2, y, half, s_recipe.stage, "As it is") && !s_recipe.stage) {
         s_recipe.stage = 1;
         if (map_play_of(s_recipe.base) != MAP_FOOT) step_level(s_recipe.base, &s_recipe.part, 1, 1);
-        if (!s_recipe.look[0]) { strcpy(s_recipe.look, "CSTL"); s_recipe.lookPart = 1; }
     }
     y += 15 * U;
     if (s_recipe.stage) {
-        text(x, y, GREY, "In the look of"); y += 9 * U;
-        y = level_rows(x, y, w, s_recipe.look, &s_recipe.lookPart, 1);
-        lines(x, y, w, GREY, "This part of the game as it is: the ground, who lives there and what lies there. Only its pictures are those of the other level.");
-        if (memcmp(&was, &s_recipe, sizeof(was))) make_look();
+        lines(x, y, w, GREY, "This part of the game as it is, to change as you like. 1 Tiles has other tilesets for it.");
+        if (memcmp(&was, &s_recipe, sizeof(was))) make_copy();
         return;
     }
     water = map_play_of(s_recipe.base) == MAP_WATER;

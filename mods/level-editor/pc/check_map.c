@@ -206,7 +206,7 @@ void map_test(const char *folder) {
         Joiner *j = base ? joiner_new(base) : NULL;
         most = map_play_of(levels[i].id) == MAP_WATER ? 12 : 3;       /* the third: as it is, in the look of another level */
         for (c = 0; c < most; c++) {
-            MapRecipe r = { "", 0, 180, 0, 0, 0, 0, 0, 0 };
+            MapRecipe r = { "", 0, 180, 0, 0, 0, 0, 0, 0, 0 };
             char path[1200], why[200] = "";
             MapIssue issues[20];
             Stage *map, *again;
@@ -235,6 +235,24 @@ void map_test(const char *folder) {
                 differ |= map->objectCount != again->objectCount || memcmp(map->objects, again->objects, sizeof(map->objects[0]) * (size_t)map->objectCount) != 0;
                 differ |= map->map.pathCount != again->map.pathCount || memcmp(map->map.paths, again->map.paths, sizeof(map->map.paths[0]) * (size_t)map->map.pathCount) != 0;
                 differ |= strcmp(map->map.key, again->map.key) || strcmp(map->map.title, again->map.title);
+            }
+            if (again && most == 3) {       /* another tileset and back again, with the map and without what it was like */
+                const char *there = levels[(i + k + c) % n].id, *own = map->map.look[0] ? map->map.look : map->map.base;
+                int ownPart = map->map.look[0] ? map->map.lookPart : map->map.part, step;
+                Stage *other = map_base_can(there) && map_play_of(there) == MAP_FOOT ? map_switched(map, there, 1, NULL) : NULL;
+                for (step = 0; other && step < 2; step++) {
+                    Stage *back = map_switched(other, own, ownPart, step ? NULL : map);
+                    int odd = !back || back->layerCount != map->layerCount;
+                    for (q = 0; !odd && !step && q < map->layerCount; q++) odd |= memcmp(map->cells[q], back->cells[q], (size_t)(map->layers[q].r * map->layers[q].b * 2)) != 0;
+                    for (q = 0; !odd && q < map->header.width * map->header.height; q++) odd |= stage_kind_at(map, q % map->header.width, q / map->header.width) != stage_kind_at(back, q % map->header.width, q / map->header.width);
+                    odd = odd || memcmp(&map->header, &back->header, sizeof(map->header)) || memcmp(map->layers, back->layers, sizeof(map->layers[0]) * (size_t)map->layerCount)
+                        || map->objectCount != back->objectCount || memcmp(map->objects, back->objects, sizeof(map->objects[0]) * (size_t)map->objectCount) || map->zoneCount != back->zoneCount;
+                    odd = odd || (!step && (map->map.platformCount != back->map.platformCount || memcmp(map->map.platforms, back->map.platforms, sizeof(map->map.platforms[0]) * (size_t)map->map.platformCount)));
+                    while (!odd && step && back->map.platformCount) platform_remove(back, j, 0);     /* those are fitted: does it end well? */
+                    if (odd) { port_log("maps: %s: not the same after the tileset of %s and back, %d", path + strlen(folder) + 1, there, step); differ = 1; }
+                    stage_close(back);
+                }
+                stage_close(other);
             }
             count = again && !look ? map_check(again, issues, 20) : 0;
             for (q = 0; q < count; q++) if (issues[q].how) port_log("maps: %s: %s", path + strlen(folder) + 1, issues[q].text);

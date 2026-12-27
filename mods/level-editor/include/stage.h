@@ -65,6 +65,7 @@ typedef struct Stage {
         int  part;
         char look[5];                       /* its tiles and backdrops are from that level, if there is one: look.c */
         int  lookPart;
+        int  copy;                          /* 1 = made of that stage of the disc, and of its size: in its own tileset it has all of its layers */
         signed char layerOf[STAGE_LAYERS];  /* which layer of its base each is */
         unsigned char ground[STAGE_LAYERS]; /* 1 = it began empty */
         EvilAir air;                        /* fog, wind, clouds: map_air.h */

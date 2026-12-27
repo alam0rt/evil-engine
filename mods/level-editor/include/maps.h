@@ -34,6 +34,8 @@ struct Stage *map_blank(const struct Stage *map);   /* the same without what was
 /* The same with the tiles, backdrops and colours of another level (look.c); what he can do and what lives there stays
  * that of the base. look: 0 or "" = none. */
 struct Stage *map_new_look(const char *base, int part, const char *look, int lookPart, int width, int height);
+/* The same for a map that is made of that stage of the disc. In its own tileset, and with its size, it has all layers. */
+struct Stage *map_new_copy(const char *base, int part, const char *look, int lookPart, int width, int height);
 int  map_size(struct Stage *map, int width, int height, int dx, int dy);        /* what is there moves by dx, dy */
 void map_parallax(struct Stage *map);       /* each far layer as fast as it can go without coming to its end */
 int  map_save(const struct Stage *map, const char *path);
@@ -82,6 +84,7 @@ const struct Stage *map_used(void);
 unsigned map_used_sum(void);                /* of all that is in it: best times are for one map as it is */
 
 /* ---- platforms.c: what is made of tiles that join up, and stays one thing ------- */
+enum { PLATFORM_FITTED = -1 };              /* its look: it was made of another tileset, and drawn along its ground */
 struct Joiner *platform_joiner(const struct Stage *s);      /* for its base; kept until another is asked for. 0 = no floor */
 /* Its floor begins at that tile; one that touches others on the same line becomes one with them. Its number, or -1. */
 int  platform_add(struct Stage *s, struct Joiner *j, int x, int y, int width, int look);
@@ -94,9 +97,7 @@ typedef struct MapRecipe {
     int  part, width, height, seed;
     int  closed;                            /* 0 = platforms over a pit; 1 = floors above each other, no pit */
     int  rough, enemies, treats;            /* 0 to 3 */
-    int  stage;                             /* 1 = no map by chance: this part itself, as `look`. That and lookPart are only for this */
-    char look[5];
-    int  lookPart;
+    int  stage;                             /* 1 = no map by chance: this part itself */
 } MapRecipe;
 struct Joiner;
 struct Stage *map_generate(const MapRecipe *r, struct Joiner *j);   /* j: of the base; 0 = it has no floor that can be used */
@@ -133,10 +134,14 @@ const Piece *pieces_of(const struct Stage *map, int *count);
 int  piece_window(int cell);                /* does that tile belong to a window? After pieces_of */
 int  piece_layer(const struct Stage *map, int layer);       /* which of the map's is that layer of the disc? -1 = none */
 void piece_put(struct Stage *map, const Piece *p, int x, int y, int ground);
-void pieces_strew(struct Stage *map, int fill, int fillLayer);      /* some where they fit; what is played stays */
+struct JoinWall;
+void pieces_strew(struct Stage *map, const struct JoinWall *wall);      /* some where they fit; what is played stays */
 
-/* ---- look.c: a stage of the disc in the look of another level ------------------
- * Its ground, things and zones are kept as they are. Only what is drawn is made anew, along the ground. */
+/* ---- look.c: another tileset -----------------------------------------------------
+ * The ground, things and zones are kept as they are. Only what is drawn is made anew, along the ground.
+ * from: a map, or a stage of the disc, which becomes one. before: the same map when it had this tileset last, or 0. */
+struct Stage *map_switched(const struct Stage *from, const char *look, int part, const struct Stage *before);   /* 0 = not possible */
+struct Stage *map_dressed(const struct Stage *map);         /* a copy with nothing but what is drawn by itself; no set pieces */
 struct Stage *map_from_stage(const char *base, int part, const char *look, int lookPart);   /* 0 = not possible */
 void map_dress(struct Stage *map);                          /* draws all of its ground */
 int  map_thing_ok(const struct Stage *map, struct StageObject *o);     /* can it be in a map? */
