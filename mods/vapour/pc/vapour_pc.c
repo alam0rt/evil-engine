@@ -285,7 +285,7 @@ static const PortSetting k_settings[] = {
       .looks = 1, .locked = evil_locked, .play = EVIL_PART },
     { "lake_mist", &lake_on, 0, 1, "mist on the lake of Ynt Eggs and steam that rises from it, in the place of the level's own",
       SETTING_PICTURE, "LAKE MIST", "YNT EGGS: MIST AND STEAM THAT NEVER REPEAT",
-      .looks = 1, .locked = evil_locked, .play = EVIL_FIXED },
+      .looks = 1, .locked = evil_locked, .play = EVIL_PART },
     { "mist_psx", &s_psx, 0, 1, "Soar Head mist (F3): 0 = PC fluid, 1 = PSX grid",
       SETTING_PICTURE, "MIST STYLE", "SOAR HEAD. PC FLUID OR THE PSX LIGHT GRID", "F3",
       .locked = evil_classic, .text = style_text },

@@ -145,9 +145,9 @@ typedef struct VapourPlumes {
     short x[PLUMES_MOST];                   /* the middle of each, in the layer; 0 = no more */
 } VapourPlumes;
 typedef struct VapourSteam {                /* where they are now                   */
-    float x[PLUMES_MOST + 2], seed[PLUMES_MOST + 2];
+    short x[PLUMES_MOST + 2], seed[PLUMES_MOST + 2];     /* seed: in tenths */
     int count, wide, foot;
-    float r, g, b;
+    short r, g, b;                          /* 256 = all of it */
 } VapourSteam;
 extern const VapourPlumes vapour_plumes[];
 extern const int vapour_plumeCount;

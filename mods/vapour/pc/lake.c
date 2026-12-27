@@ -47,7 +47,7 @@ extern void AddPrim(void *ot, void *p);
     "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-0.75 * sum)), 1.0);\n" \
     "}\n"
 
-int lake_on;
+int lake_on = 1;
 
 int vapour_lake_wanted(void) {
     static int forced = -2;
@@ -153,7 +153,7 @@ void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, 
         if (x >= steam->count) continue;
         c[0] = steam->x[x];
         c[1] = steam->wide;
-        c[2] = steam->seed[x];
+        c[2] = steam->seed[x] / 10.0f;
         c[3] = steam->foot;
     }
     table->bend = cells[buffer][which];
@@ -167,8 +167,8 @@ void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, 
     p->x = 0;
     p->y = 0;
     p->time = time * 0.02f;
-    p->r = steam->r;
-    p->g = steam->g;
-    p->b = steam->b;
+    p->r = steam->r / 256.0f;
+    p->g = steam->g / 256.0f;
+    p->b = steam->b / 256.0f;
     AddPrim(ot, p);
 }

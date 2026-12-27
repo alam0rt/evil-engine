@@ -68,16 +68,16 @@ static void Steam(int which) {
     steam.count = 0;
     steam.wide = p->wide;
     steam.foot = p->foot;
-    steam.r = d->tint.r * p->r / 12800.0f;
-    steam.g = d->tint.g * p->g / 12800.0f;
-    steam.b = d->tint.b * p->b / 12800.0f;
+    steam.r = d->tint.r * p->r / 50;
+    steam.g = d->tint.g * p->g / 50;
+    steam.b = d->tint.b * p->b / 50;
     for (int i = 0; i < PLUMES_MOST && p->x[i]; i++) {
         int x = p->x[i] - cam;
         if (wrap) while (x < -160 - 8 * p->wide) x += wrap;
         for (; x < 480 + 8 * p->wide && steam.count < most; x += wrap) {
             if (x > -160 - 8 * p->wide) {
                 steam.x[steam.count] = x;
-                steam.seed[steam.count++] = i * 7.3f + p->layer * 3.1f;
+                steam.seed[steam.count++] = i * 73 + p->layer * 31;
             }
             if (!wrap) break;
         }
