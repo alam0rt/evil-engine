@@ -29,15 +29,16 @@ extern "C" const VapourLake vapour_lakes[] = {
 };
 extern "C" const int vapour_lakeCount = COUNT(vapour_lakes);
 
-/* The level has columns there, as high as the screen. Here a tendril rises from the lake at each. */
+/* The level has columns there, as high as the screen. Here a tendril rises from the lake, one where
+ * several stood in the same place. */
 extern "C" const VapourPlumes vapour_plumes[] = {
-    { 14, 2, 5, 18, 200, 100, 100, 100, { 126, 270, 430 } },
+    { 14, 2, 5, 18, 200, 100, 100, 100, { 270 } },
     { 14, 2, 6, 29, 222, 100, 100, 100, { 151, 439 } },
-    { 14, 3, 4, 18, 210, 100, 100, 100, { 126, 270, 430 } },
-    { 14, 3, 5, 29, 226, 100, 100, 100, { 151, 439 } },
+    { 14, 3, 4, 18, 210, 100, 100, 100, { 270 } },
+    { 14, 3, 5, 29, 226, 100, 100, 100, { 439 } },
     { 14, 3, 9, 38, 238, 100, 100, 100, { 175 } },
-    { 14, 5, 4, 18, 200, 105, 62, 98, { 46, 270, 654 } },
-    { 14, 5, 5, 29, 222, 105, 62, 98, { 215, 791, 1031 } },
+    { 14, 5, 4, 18, 200, 105, 62, 98, { 654 } },
+    { 14, 5, 5, 29, 222, 105, 62, 98, { 215, 791 } },
     { 14, 5, 8, 38, 236, 105, 62, 98, { 127, 383, 1023, 1263 } },
 };
 extern "C" const int vapour_plumeCount = COUNT(vapour_plumes);

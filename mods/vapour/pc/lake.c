@@ -90,7 +90,7 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int camX, unsigned
     AddPrim(ot, p);
 }
 
-/* A tendril: mist turns in a whirl on the water, is drawn together, and goes up in three strands that wind
+/* A tendril: mist turns in a whirl on the water, is drawn together, and goes up in two strands that wind
  * round each other. The higher, the wider, the slower to be seen, and the further it leans.
  * gl_TexCoord[0].zw is the place in the picture; uFlow has one in each cell: x, how wide, a number of its own, its foot. */
 static const char k_steam[] =
@@ -126,26 +126,21 @@ static const char k_steam[] =
     "      sum += exp(-2.2 * r * r) * (0.16 + 0.62 * arm * arm);\n"
     "    }\n"
     "    if (n < 1.0) {\n"
-    "      float lean = high * pow(n, 1.35) * (0.17 * sin(n * 3.6 - t * 0.21 + c.z) + 0.34 * (cloud(vec2(n * 1.9 - t * 0.10, c.z)) - 0.5));\n"
+    "      float lean = high * pow(n, 1.35) * (0.15 * sin(n * 3.0 - t * 0.17 + c.z) + 0.18 * (cloud(vec2(n * 1.9 - t * 0.10, c.z)) - 0.5));\n"
     "      lean += high * pow(n, 1.25) * (0.10 + 0.52 * gust(c.x + 60.0 * n, t));\n"      /* the top is pushed the most */
+    "      lean += w * smoothstep(0.0, 0.25, n) * (1.15 * sin(up / w * 0.62 - t * 0.16 + c.z * 3.0) + 1.3 * (cloud(vec2(up / w * 0.45 - t * 0.10, c.z)) - 0.5));\n"
     "      float x = dx - lean;\n"
-    "      vec2 p = vec2(x / w, (up - t * 5.0) / w);\n"                                       /* slowly up */
-    "      vec2 curl = vec2(cloud(p * 0.9 + c.z), cloud(p * 0.9 + vec2(c.z, 7.7))) - 0.5;\n"
-    "      curl += 0.45 * (vec2(cloud(p * 2.1 + curl), cloud(p * 2.1 + vec2(3.3, 1.2) + curl)) - 0.5);\n"
-    "      x += w * curl.x * (0.25 + 1.2 * n);\n"
-    "      float round_ = w * (0.95 * exp(-n * 11.0) + 0.24 + 0.95 * n);\n"
-    "      float puff = 0.6 * cloud(p * 0.8 + 1.3 * curl) + 0.4 * cloud(p * 1.9 + 1.3 * curl);\n"
-    "      float strands = 0.0;\n"
-    "      for (int j = 0; j < 3; j++) {\n"
-    "        float a = float(j) * 2.094 + n * (8.0 + 1.5 * sin(c.z)) - t * 0.42 + c.z * 1.7;\n"
-    "        float thin = w * (0.15 + 0.36 * n) * (0.8 + 0.5 * cloud(vec2(n * 5.0 - t * 0.12, c.z + float(j) * 3.0)));\n"
-    "        float d = (x - round_ * sin(a)) / thin;\n"
-    "        strands += exp(-d * d) * (0.62 + 0.38 * cos(a));\n"                               /* in front brighter than behind */
-    "      }\n"
-    "      float inside = x / (round_ * 1.25);\n"
-    "      float veil = exp(-inside * inside * 1.4) * 0.30;\n"
-    "      float fades = pow(1.0 - n, 0.9) * smoothstep(-0.01, 0.05, n);\n"
-    "      sum += fades * (strands * (0.25 + 0.75 * smoothstep(0.22, 0.72, puff)) * 0.90 + veil * (0.4 + puff));\n"
+    /* as the smoke of Worm Graveyard: one body, and two strands that wind round each other in it */
+    "      vec2 p = vec2(x / w * 1.7, (up - t * 5.0) / w * 0.75);\n"                               /* slowly up */
+    "      vec2 curl = vec2(cloud(p * 0.8 + c.z), cloud(p * 0.8 + vec2(c.z, 7.7))) - 0.5;\n"
+    "      x += w * curl.x * (0.3 + 0.5 * n);\n"
+    "      float wide = w * (0.35 * exp(-n * 9.0) + 0.38 + 0.36 * n);\n"
+    "      float puff = 0.6 * cloud(p * 1.1 + 1.6 * curl) + 0.4 * cloud(p * 2.6 + 1.6 * curl);\n"
+    "      float a = up / w * 0.50 + c.z * 1.7 - t * 0.35;\n"
+    "      float d1 = (x - wide * 0.55 * sin(a)) / (wide * 0.46), d2 = (x + wide * 0.62 * sin(a)) / (wide * 0.32);\n"
+    "      float body = exp(-x * x / (wide * wide * 1.6));\n"
+    "      float fades = smoothstep(1.0, 0.35, n) * smoothstep(-0.01, 0.05, n);\n"
+    "      sum += 1.25 * fades * (0.46 * body + (0.80 * exp(-d1 * d1) + 0.60 * exp(-d2 * d2)) * smoothstep(0.22, 0.72, puff));\n"
     "    }\n"
     "  }\n"
     "  vec3 colour = vec3(0.50, 0.88, 0.87) * (1.0 - exp(-0.85 * sum));\n"
