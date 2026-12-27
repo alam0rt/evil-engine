@@ -5,14 +5,15 @@
 #include "better_sound.h"
 #include "evil.h"
 #include "port_hal.h"
+#include "room.h"
 #include "view.h"
 
 enum { FADE = 160, NONE_TO_FULL = 100 };        /* so many pixels beyond the picture nothing is heard, as in the original */
 
-static int s_clear = 1, s_place = 1, s_ears;
+static int s_clear = 1, s_place = 1, s_ears, s_rooms;
 static int s_height = SOUND_MIDDLE, s_dull, s_side;
 
-/* PORT_SOUND: 0 to 7, 1 = clear, 2 = place, 4 = headphones, for tests; they are off there otherwise. */
+/* PORT_SOUND: 0 to 15, 1 = clear, 2 = place, 4 = headphones, 8 = rooms, for tests; they are off there otherwise. */
 static int wanted(int bit, int setting) {
     static int forced = -2;
     if (forced == -2) {
@@ -46,7 +47,19 @@ void better_sound_voice(int voice) {
     port_spu_voice_side(voice, s_side);
 }
 
-static void frame(void) { g_spuClear = wanted(1, s_clear); }
+/* In the menus and while the game is paused there is no room, only what still echoes. */
+static int s_still = 99, s_inRoom;
+
+static void frame(void) {
+    g_spuClear = wanted(1, s_clear);
+    s_inRoom = wanted(8, s_rooms) && ++s_still < 4;
+}
+static void event(const EvilEvent *e) {
+    if (e->what == EVIL_STEP) s_still = 0;
+    if (e->what == EVIL_STAGE_START) room_enter(e->kind, e->count);
+    if (e->what == EVIL_STAGE_LEFT) room_enter(-1, 1);
+}
+static void sound(short *lr, int frames, int music) { if (!music) room_sound(lr, frames, s_inRoom); }
 
 static const PortSetting k_settings[] = {
     { "clear_sound", &s_clear, 0, 1, "sound effects with more of their high tones than the console plays",
@@ -55,5 +68,7 @@ static const PortSetting k_settings[] = {
       SETTING_SOUND, "SOUNDS BY PLACE", "QUIETER AND DULLER FROM OUTSIDE THE PICTURE", .looks = 1, .locked = evil_locked, .play = EVIL_PART },
     { "headphones", &s_ears, 0, 1, "with sound_place: a sound from one side reaches the other ear a little later, as round a head",
       SETTING_SOUND, "HEADPHONES", "WITH SOUNDS BY PLACE: YOU HEAR WHERE THEY COME FROM", .looks = 1 },
+    { "rooms", &s_rooms, 0, 1, "sounds echo in the levels that are indoors, each in its own way; the music does not",
+      SETTING_SOUND, "ROOMS", "SOUNDS ECHO IN CAVES, HALLS AND CANALS", .looks = 1, .locked = evil_locked, .play = EVIL_FIXED },
 };
-const EvilMod evil_better_sound = { .name = "better-sound", .settings = k_settings, .settingCount = 3, .frame = frame };
+const EvilMod evil_better_sound = { .name = "better-sound", .settings = k_settings, .settingCount = 4, .frame = frame, .event = event, .sound = sound };
