@@ -8,6 +8,7 @@
  * ========================================================================== */
 #ifndef PORT_STAGE_H
 #define PORT_STAGE_H
+#include "map_air.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -64,6 +65,7 @@ typedef struct Stage {
         int  part;
         signed char layerOf[STAGE_LAYERS];  /* which layer of its base each is */
         unsigned char ground[STAGE_LAYERS]; /* 1 = it began empty */
+        EvilAir air;                        /* fog, wind, clouds: map_air.h */
         int  platformCount;                 /* made with joiner.h, so that they can be moved: platforms.c */
         struct MapPlatform { short x, y, width, got; int look; } platforms[STAGE_PLATFORMS];
     } map;

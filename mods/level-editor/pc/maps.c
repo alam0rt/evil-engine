@@ -67,8 +67,9 @@ static void empty(Stage *s, int width, int height) {
         StageLayer *l = &s->layers[i];
         int ground = with_map(l) && !l->repeatX && !l->repeatY && !l->stretchX;
         size_t k;
-        /* What stands before everything belongs to the ground that is gone. */
-        if (l->kind == 3 || l->skip || (ground && l->z >= 1300) || (!ground && l->z >= 1000) || (!ground && l->scrollX >= WHOLE)) { free(s->cells[i]); continue; }
+        /* Weather and clouds that fill the picture stay. What else stands before everything belongs to the ground that is gone. */
+        int weather = l->kind == 1 && !ground && l->z >= 1250 && (l->repeatX || l->repeatY || !l->scrollX || l->w <= 21);
+        if (l->kind == 3 || l->skip || (ground && l->z >= 1300) || (!ground && !weather && (l->z >= 1000 || l->scrollX >= WHOLE))) { free(s->cells[i]); continue; }
         if (ground) {
             l->l = l->t = 0;
             l->r = l->w = (short)width;
@@ -119,6 +120,9 @@ Stage *map_new(const char *id, int part, int width, int height) {
     s->map.part = part;
     snprintf(s->map.base, sizeof(s->map.base), "%s", id);
     strcpy(s->map.title, "NEW MAP");
+    s->map.air.own = 1;
+    s->map.air.high = 40;
+    s->map.air.most = 6;
     new_key(s->map.key);
     empty(s, width, height);
     map_parallax(s);
@@ -182,6 +186,33 @@ int map_size(Stage *s, int width, int height, int dx, int dy) {
     return 1;
 }
 
+/* ---- the air ---------------------------------------------------------------- */
+
+static const char *const k_air[AIR_NUMBERS] = { "own", "fog", "high", "red", "green", "blue", "wind", "gusts", "grains", "count", "sky", "thick",
+                                                "skyred", "skygreen", "skyblue", "birds", "flock" };
+static const short k_airLimits[AIR_NUMBERS][2] = AIR_LIMITS;
+void map_air_limit(EvilAir *a) {
+    short *v = &a->own;
+    int i;
+    for (i = 0; i < AIR_NUMBERS; i++) v[i] = v[i] < k_airLimits[i][0] ? k_airLimits[i][0] : v[i] > k_airLimits[i][1] ? k_airLimits[i][1] : v[i];
+}
+static void air_line(FILE *f, const EvilAir *a) {
+    const short *v = &a->own;
+    int i;
+    fprintf(f, "map air own %d", a->own);
+    for (i = 1; i < AIR_NUMBERS && !a->own; i++) fprintf(f, " %s %d", k_air[i], v[i]);
+    fputc('\n', f);
+}
+static void read_air(const char *at, EvilAir *a) {
+    char name[16];
+    int value, n, i;
+    for (; sscanf(at, " %15s %d%n", name, &value, &n) == 2; at += n) {
+        if (value < -3000 || value > 3000) value = 0;
+        for (i = 0; i < AIR_NUMBERS; i++) if (!strcmp(name, k_air[i])) (&a->own)[i] = (short)value;
+    }
+    map_air_limit(a);
+}
+
 /* ---- the file --------------------------------------------------------------- */
 
 void map_top(void *file, const Stage *s) {
@@ -191,6 +222,7 @@ void map_top(void *file, const Stage *s) {
     if (s->map.author[0]) fprintf(f, "map author %s\n", s->map.author);
     fprintf(f, "map base %s %d\nmap size %d %d\nmap back %d %d %d\n", s->map.base, s->map.part, s->header.width, s->header.height,
             s->header.back[0], s->header.back[1], s->header.back[2]);
+    air_line(f, &s->map.air);
     /* Which layer of the base each is, how far away, and how fast it goes with the camera (65536 = as it does). */
     for (i = 0; i < s->layerCount; i++) {
         const StageLayer *l = &s->layers[i];
@@ -279,6 +311,7 @@ Stage *map_load(const char *path, char *why, size_t size) {
     rewind(f);
     while (fgets(line, sizeof(line), f)) {
         StageLayer *l;
+        if (!strncmp(line, "map air ", 8)) { read_air(line + 8, &s->map.air); continue; }
         if (sscanf(line, "map platform %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4]) == 5) {
             if (s->map.platformCount == STAGE_PLATFORMS || v[0] < -300 || v[0] > w || v[1] < -30 || v[1] > h || v[2] < 1 || v[2] > 200 || v[3] < 1 || v[3] > 300) { bad++; continue; }
             s->map.platforms[s->map.platformCount++] = (struct MapPlatform){ (short)v[0], (short)v[1], (short)v[2], (short)v[3], v[4] };
@@ -391,6 +424,16 @@ void map_use(const Stage *map, const char *path) {
     s_data = (OwnData){ s_view.header, s_view.tilemaps, s_view.layers, s_view.kinds, s_view.objects, s_view.zones,
                         FROM(tileFile, 300), FROM(tileFile, 301), FROM(tileFile, 302), FROM(tileFile, 400), FROM(tileFile, 401), FROM(mapFile, 600) };
     #undef FROM
+}
+int map_air(int level, int stage, EvilAirMap *out) {
+    (void)stage;
+    if (level != MAP_LEVEL || !s_used) return 0;
+    out->air = &s_used->map.air;
+    out->part = s_used->map.part;
+    out->level = s_own.host;
+    out->from = s_used->map.layerOf;
+    out->layers = s_used->layerCount;
+    return 1;
 }
 const Stage *map_used(void) { return s_used; }
 unsigned map_used_sum(void) { return s_usedSum; }

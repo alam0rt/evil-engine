@@ -708,6 +708,7 @@ void editor_put(Stage *made) {
     strcpy(n->map.title, s_now->map.title);
     strcpy(n->map.author, s_now->map.author);
     strcpy(n->map.key, s_now->map.key);
+    n->map.air = s_now->map.air;
     stage_free_copy(s_now);
     s_now = n;
     s_object = s_zone = -1;
@@ -769,7 +770,7 @@ static StageLevel s_levels[32];
 static int s_level_count;
 
 static void draw_bar(void) {
-    static const char *const names[TOOLS] = { "1 Tiles", "2 Ground", "3 Things", "4 Zones", "5 Start", "6 Platforms", "7 Map", "8 Make" };
+    static const char *const names[TOOLS] = { "1 Tiles", "2 Ground", "3 Things", "4 Zones", "5 Start", "6 Platforms", "7 Map", "8 Air", "9 Make" };
     int x = 2 * U, y = 2 * U, i, level = s_now->level, stages = s_levels[level].stages;
     char buf[64];
     box(0, 0, s_w, s_map_t, DARK);
@@ -1086,6 +1087,7 @@ static void draw_panel(void) {
     case TOOL_ZONES: zones_panel(x, y, w); break;
     case TOOL_PLATFORMS: platform_panel(x, y, w); break;
     case TOOL_MAP: map_panel(x, y, w); break;
+    case TOOL_AIR: air_panel(x, y, w); break;
     case TOOL_MAKE: make_panel(x, y, w); break;
     case TOOL_START:
         text(x, y, WHITE, "Click where the");
@@ -1347,6 +1349,7 @@ static void draw_foot(void) {
         "Click where the stage starts",
         "Drag to draw one. Click one: drag it, or its ends; Del, N another look. Right: rubber",
         "The map: its name and size, and what is wrong with it. F shows all of it",
+        "Fog, wind, clouds, snow. They are seen in the game: F5 plays from here",
         "Each change makes the whole map anew. Undo brings the last one back",
     };
     box(0, s_map_b, s_map_w, s_h - s_map_b, DARK);
@@ -1399,7 +1402,7 @@ static void key_down(SDL_Keycode key, int mod) {
         return;
     }
     switch (key) {
-    case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: case SDLK_5: case SDLK_6: case SDLK_7: case SDLK_8:
+    case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: case SDLK_5: case SDLK_6: case SDLK_7: case SDLK_8: case SDLK_9:
         if (key - SDLK_1 < TOOL_MAP || s_now->map.on) editor_tool(key - SDLK_1);
         break;
     case SDLK_f: editor_whole(); break;

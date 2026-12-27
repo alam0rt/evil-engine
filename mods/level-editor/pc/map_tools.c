@@ -320,6 +320,75 @@ void platform_panel(int x, int y, int w) {
     text(x, y, GREY, "%d platforms", s_now->map.platformCount);
 }
 
+/* ---- the air --------------------------------------------------------------------- */
+
+static const struct { const char *name; EvilAir air; } k_airs[] = {
+    /*                 own  fog high   r   g   b  wind gusts  grains count      sky        thick  r    g    b  birds flock */
+    { "As its level",  { 1,   0, 40,   0,  0,  0,   0, 0, AIR_NOTHING, 0,    AIR_CLEAR,      0,   0,   0,   0,   0,  6 } },
+    { "Clear",         { 0,   0, 40,   0,  0,  0,   0, 0, AIR_NOTHING, 0,    AIR_CLEAR,      0,   0,   0,   0,   0,  6 } },
+    { "Morning mist",  { 0,  90, 44,  30, 32, 36,   8, 1, AIR_NOTHING, 0,    AIR_HAZE,      60, 120, 130, 145,   0,  6 } },
+    { "Thick fog",     { 0, 170, 84,  52, 54, 58,   4, 0, AIR_NOTHING, 0,    AIR_HAZE,     100, 150, 156, 165,   0,  6 } },
+    { "Castle fog",    { 0, 115, 52,  60, 30, 27,   0, 0, AIR_NOTHING, 0,    AIR_CLEAR,      0,   0,   0,   0,   0,  6 } },
+    { "Smog",          { 0, 110, 60,  34, 34, 12,   6, 0, AIR_NOTHING, 0,    AIR_HAZE,      90,  88,  86,  34,   0,  6 } },
+    { "Snow",          { 0,   0, 40,   0,  0,  0,  12, 1, AIR_SNOW, 1500,    AIR_CLOUDS,   100,   0,   0,   0,   0,  6 } },
+    { "Blizzard",      { 0,  60, 60,  50, 54, 62,  46, 1, AIR_SNOW, 3000,    AIR_HAZE,     100,   0,   0,   0,   0,  6 } },
+    { "Jungle haze",   { 0,  50, 40,  20, 26, 10,   4, 0, AIR_NOTHING, 0,    AIR_HAZE,     100,  58,  62,  16,  60,  6 } },
+    { "Embers",        { 0,  70, 40,  48, 24, 12,   8, 0, AIR_EMBERS, 500,   AIR_HAZE,      70,  70,  34,  20,   0,  6 } },
+    { "Dust storm",    { 0,  60, 50,  44, 34, 20,  50, 1, AIR_DUST,  1500,   AIR_HAZE,      90, 130, 104,  64,   0,  6 } },
+    { "Sea of clouds", { 0,   0, 40,   0,  0,  0,   6, 1, AIR_NOTHING, 0,    AIR_CLOUDS,   100,   0,   0,   0,  45,  8 } },
+};
+enum { AIRS = sizeof(k_airs) / sizeof(k_airs[0]) };
+static void air_row(int x, int *y, int w, const char *label, short *field, int step, const char *const *names) {
+    char buf[16];
+    int d;
+    snprintf(buf, sizeof(buf), "%d", *field);
+    d = number_row(x, *y, w, label, names ? names[*field] : buf);
+    *y += 12 * U;
+    if (!d) return;
+    change();
+    *field = (short)(*field + d * step);
+    map_air_limit(&s_now->map.air);
+}
+void air_panel(int x, int y, int w) {
+    static const char *const k_grains[AIR_GRAINS] = { "none", "snow", "dust", "sparks" }, *const k_sky[AIR_SKIES] = { "none", "cloud", "haze" };
+    EvilAir *a = &s_now->map.air;
+    int i, at = -1, to;
+    text(x, y, GREY, "What is in the air"); y += 9 * U;
+    for (i = 0; i < AIRS; i++) if (!memcmp(a, &k_airs[i].air, sizeof(*a))) at = i;
+    if (a->own) at = 0;
+    to = at;
+    if (button(x, y, 10 * U, 0, "<")) to = at <= 0 ? AIRS - 1 : at - 1;
+    if (button(x + w - 10 * U, y, 10 * U, 0, ">")) to = (at + 1) % AIRS;
+    text_part(x + 13 * U, y + 2 * U, YELLOW, at < 0 ? "Your own" : k_airs[at].name, (w - 26 * U) / (6 * U));
+    y += 16 * U;
+    if (to != at) { change(); *a = k_airs[to].air; return; }
+    if (a->own) {
+        lines(x, y, w, GREY, "What the level has that this is made of, as it is set in the options: clouds over the lake of Ynt Eggs, rain in Ynt Weeds, fog in the Castle. The arrows choose another.");
+        return;
+    }
+    air_row(x, &y, w, "Fog", &a->fog, 10, NULL);
+    air_row(x, &y, w, "How high", &a->high, 4, NULL);
+    air_row(x, &y, w, "Red", &a->r, 2, NULL);
+    air_row(x, &y, w, "Green", &a->g, 2, NULL);
+    air_row(x, &y, w, "Blue", &a->b, 2, NULL);
+    y += 4 * U;
+    air_row(x, &y, w, "Wind", &a->wind, 2, NULL);
+    if (button(x, y, w, a->weather, "Gusts")) { change(); a->weather = !a->weather; }
+    y += 16 * U;
+    air_row(x, &y, w, "Falling", &a->grains, 1, k_grains);
+    air_row(x, &y, w, "How many", &a->count, 100, NULL);
+    y += 4 * U;
+    air_row(x, &y, w, "Far away", &a->sky, 1, k_sky);
+    air_row(x, &y, w, "How much", &a->thick, 10, NULL);
+    air_row(x, &y, w, "Red", &a->skyR, 5, NULL);
+    air_row(x, &y, w, "Green", &a->skyG, 5, NULL);
+    air_row(x, &y, w, "Blue", &a->skyB, 5, NULL);
+    if (a->sky && !a->skyR && !a->skyG && !a->skyB) { text(x, y, GREY, "0 0 0: as the level"); y += 9 * U; }
+    y += 4 * U;
+    air_row(x, &y, w, "Birds: s", &a->birds, 5, NULL);
+    air_row(x, &y, w, "Flock", &a->most, 1, NULL);
+}
+
 /* ---- one out of nothing ------------------------------------------------------------ */
 
 static MapRecipe s_recipe = { "SCIE", 2, 160, 40, 1, 0, 1, 2, 2 };

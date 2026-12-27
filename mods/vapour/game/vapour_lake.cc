@@ -1,6 +1,7 @@
 /* Which strips are mist on a lake, and where they are drawn. See include/vapour.h. */
 #include "game.hh"
 #include "screen.hh"
+#include "map_air.h"
 #include "events.h"
 #include "vapour.h"
 
@@ -113,6 +114,19 @@ static void *birdGrid;
 static const VapourLake *lake;
 static void *strips[LAKE_STRIPS], *still;
 
+/* A player's map leaves out some layers of the level it is made of. All numbers here are those of the level: In says which
+ * of the map's own that is, or -1, and From the other way. */
+static const signed char *mapFrom;
+static int mapLayers;
+static int From(int number) { return mapFrom && number >= 0 && number < mapLayers ? mapFrom[number] : number; }
+static int In(int number) {
+    if (!mapFrom) return number;
+    for (int i = 0; i < mapLayers; i++) if (mapFrom[i] == number) return i;
+    return -1;
+}
+static LayerDef *LayerIn(int number) { return g_pGameState->level.Layer(In(number)); }
+static u16 *TilesIn(int number) { return g_pGameState->level.Tilemap(In(number)); }
+
 /* Every other level has a little haze between its far layers (setting depth_haze). Which layers those are, their speed
  * says; its colour is that of the furthest one. */
 enum { HAZE_PART = 42 };
@@ -137,6 +151,7 @@ static void FindHaze() {
     for (i = k = 0; i < n; i++) if (i == n - 1 || g->level.Layer(far[i + 1])->scrollX - g->level.Layer(far[i])->scrollX > 0x800) far[k++] = far[i];
     n = k;
     if (!n) return;
+    for (i = 0; i < n; i++) far[i] = From(far[i]);
     haze.level = levelNow;
     haze.stage = stageNow;
     haze.also = ALSO_HAZE;
@@ -152,7 +167,37 @@ static void FindHaze() {
     lake = &haze;
 }
 
-extern "C" void lake_stage(int level, int stage) {
+/* What the map says itself: clouds or haze between the same layers, and birds before the furthest. */
+static VapourLake own;
+static VapourBirds ownBirds;
+static int ownAuto;                     /* 1 = in the colour of what is furthest, as the haze */
+extern "C" { int vapour_own; }
+static void OwnSky(const EvilAir *a) {
+    ownAuto = 0;
+    FindHaze();
+    if (!lake) return;
+    int first = haze.strips[haze.strips[0] == NO_STRIP];
+    if (a->birds) {
+        VapourBirds b = { levelNow, stageNow, first, a->birds, a->most, 4, 26, 30, 110, a->skyR / 5 + 8, a->skyG / 5 + 8, a->skyB / 5 + 8, 0, 0, 0, 0 };
+        ownBirds = b;
+        birds = &ownBirds;
+    }
+    if (!a->sky || !a->thick) return;
+    own = haze;
+    own.also = a->sky == AIR_HAZE ? ALSO_HAZE : ALSO_SKY;
+    own.thick = a->sky == AIR_HAZE ? a->thick : 0;
+    ownAuto = !a->skyR && !a->skyG && !a->skyB;
+    /* In the shade, and what the light adds. */
+    own.deep[0] = a->skyR;
+    own.deep[1] = a->skyG;
+    own.deep[2] = a->skyB;
+    own.r = a->skyR / 5 + 6;
+    own.g = a->skyG / 5 + 4;
+    own.b = a->skyB / 5;
+    lake = &own;
+}
+
+extern "C" void lake_stage(int level, int stage, const EvilAirMap *map) {
     deepCount = ribbonCount = pourCount = 0;
     levelNow = level;
     stageNow = stage;
@@ -162,11 +207,26 @@ extern "C" void lake_stage(int level, int stage) {
     liftCount = 0;
     for (int i = 0; i < LAKE_STRIPS; i++) strips[i] = 0;
     for (int i = 0; i < 16; i++) hiddenGrids[i] = woodGrids[i] = 0;
+    mapFrom = map ? map->from : 0;
+    mapLayers = map ? map->layers : 0;
+    vapour_own = 0;
     FIND(birds, birdsAt);
     FIND(snow, snowAt);
     FIND(woods, woodsAt);
     FIND(falls, fallsAt);
     FIND(lake, vapour_lakes);
+    if (map && map->air->own) {             /* only with all that it needs */
+        if (birds && In(birds->layer) < 0) birds = 0;
+        if (snow && (In(snow->far) < 0 || In(snow->near) < 0)) snow = 0;
+        if (woods && ((woods->rainFar && In(woods->rainFar) < 0) || (woods->rainNear && In(woods->rainNear) < 0))) woods = 0;
+        if (falls && In(falls->at) < 0) falls = 0;
+        for (int i = 0; lake && i < LAKE_STRIPS; i++) if (lake->strips[i] != NO_STRIP && In(lake->strips[i]) < 0) lake = 0;
+    } else if (map) {
+        birds = 0; snow = 0; woods = 0; falls = 0; lake = 0;
+        OwnSky(map->air);
+        vapour_own = 1;
+        return;
+    }
     if (!lake) FindHaze();
 }
 /* Layers get their speed when a part begins: whether they go with the camera is settled there. */
@@ -177,11 +237,11 @@ static const VapourStrip *StripOf(int number) {
     return 0;
 }
 extern "C" int lake_side(int number, int scroll) {
-    const VapourStrip *s = StripOf(number);
+    const VapourStrip *s = StripOf(From(number));
     return s ? s->side * 65536 / 1000 : scroll;
 }
 extern "C" int lake_sink(int number, int scroll) {
-    const VapourStrip *s = StripOf(number);
+    const VapourStrip *s = StripOf(From(number));
     return s ? s->sink * 65536 / 1000 : scroll;
 }
 static int Pours(int number) {
@@ -189,7 +249,7 @@ static int Pours(int number) {
 }
 extern "C" void *lake_tint(int number, void *tint) {
     static Color sludge[16];
-    if (!Pours(number)) return tint;
+    if (!Pours(From(number))) return tint;
     for (int i = 0; i < 16; i++) {
         sludge[i] = ((Color *)tint)[i];
         sludge[i].r = sludge[i].r * 50 / 64;
@@ -200,8 +260,8 @@ extern "C" void *lake_tint(int number, void *tint) {
 }
 /* Where each stream ends: tiles with nothing below and beside them to the right. */
 static void FindPours() {
-    LayerDef *d = g_pGameState->level.Layer(POUR_LAYER);
-    u16 *map = g_pGameState->level.Tilemap(POUR_LAYER);
+    LayerDef *d = LayerIn(POUR_LAYER);
+    u16 *map = TilesIn(POUR_LAYER);
     int wide = d->area.r, high = d->area.b;
     for (int y = 0; y < high; y++) for (int x = 0; x < wide && pourCount < POURS; x++) {
         if (!map[y * wide + x] || (x + 1 < wide && map[y * wide + x + 1])) continue;
@@ -212,8 +272,8 @@ static void FindPours() {
 }
 /* Where the lifts are: the columns of its layer that have a tile in every row. */
 static void FindLifts() {
-    LayerDef *d = g_pGameState->level.Layer(woods->lifts);
-    u16 *map = g_pGameState->level.Tilemap(woods->lifts);
+    LayerDef *d = LayerIn(woods->lifts);
+    u16 *map = TilesIn(woods->lifts);
     int wide = d->area.r, high = d->area.b;
     for (int x = 0; x < wide && liftCount < LIFTS; x++) {
         int y = 0;
@@ -222,6 +282,7 @@ static void FindLifts() {
     }
 }
 extern "C" void lake_layer(int number, void *grid) {
+    number = From(number);
     const VapourStrip *strip = StripOf(number);
     if (strip) {
         deep[deepCount].layer = (Drawable *)grid;
@@ -259,18 +320,18 @@ extern "C" int lake_hides(void *grid) {
 
 /* Its backdrop stands still, so they have speeds of their own: so many percent of the camera's, to the side and down. */
 static const short fallSpeeds[LAKE_STRIPS][2] = { { 6, 12 }, { 20, 32 }, { 55, 68 }, { 130, 150 } };
-static int Side(int i) { return lake->also == ALSO_SKY && lake->sky ? fallSpeeds[i][0] * 65536 / 100 : g_pGameState->level.Layer(lake->strips[i])->scrollX; }
-static int Sink(int i) { return lake->also == ALSO_SKY && lake->sky ? fallSpeeds[i][1] * 65536 / 100 : g_pGameState->level.Layer(lake->strips[i])->scrollY; }
+static int Side(int i) { return lake->also == ALSO_SKY && lake->sky ? fallSpeeds[i][0] * 65536 / 100 : LayerIn(lake->strips[i])->scrollX; }
+static int Sink(int i) { return lake->also == ALSO_SKY && lake->sky ? fallSpeeds[i][1] * 65536 / 100 : LayerIn(lake->strips[i])->scrollY; }
 
 /* The lake of Ynt Eggs does not go up and down with the camera. The others do, each strip as the layer whose
  * place it takes, and the sludge as its furthest crust. */
 static int StripDown(int i) {
-    LayerDef *d = g_pGameState->level.Layer(lake->strips[i]);
+    LayerDef *d = LayerIn(lake->strips[i]);
     /* In a wood its ground, which is seen at the bottom of the level */
     if (lake->also == ALSO_WOODS) return 210 + 7 * i + (((g_pGameState->levelBottom - 240 - g_pGameState->camY) * d->scrollY) >> 16);
     return lake->also ? -((g_pGameState->camY * Sink(i)) >> 16) : 0;
 }
-static int Down() { return lake->also >= ALSO_WATER ? -((g_pGameState->camY * g_pGameState->level.Layer(lake->strips[0])->scrollY) >> 16) : 0; }
+static int Down() { return lake->also >= ALSO_WATER ? -((g_pGameState->camY * LayerIn(lake->strips[0])->scrollY) >> 16) : 0; }
 static void Water() {
     VapourWater with;
     with.count = 0;
@@ -297,7 +358,7 @@ static void Deeper(int i) {
 }
 static void Ribbons(int i) {
     GameState *g = g_pGameState;
-    LayerDef *d = g->level.Layer(ribbons[i].how->layer);
+    LayerDef *d = LayerIn(ribbons[i].how->layer);
     /* The larger, the slower: a third of the level's own speed. */
     int x = ((g->camX * d->scrollX) >> 16) - (s32)(g->frame * d->speedX) / 24;
     int y = ((g->camY * d->scrollY) >> 16) - (s32)(g->frame * d->speedY) / 24;
@@ -306,11 +367,12 @@ static void Ribbons(int i) {
 /* The backdrop of Worm Graveyard has no tiles where it is dark, and black shows there; but its own dark is not as dark. */
 extern "C" int lake_back(int level, int colour) {
     enum { DARK = 4 };
-    return level == 23 && colour < DARK && vapour_also_wanted() ? DARK : colour;
+    (void)level;                            /* of a map it is another */
+    return levelNow == 23 && colour < DARK && vapour_also_wanted() ? DARK : colour;
 }
 static void Falls() {
     GameState *g = g_pGameState;
-    LayerDef *d = g->level.Layer(0);
+    LayerDef *d = LayerIn(0);
     vapour_falls(falls, (g->camX * d->scrollX) >> 16, -((g->camY * d->scrollY) >> 16), g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
 static VapourBody bodies[BODIES];
@@ -367,8 +429,8 @@ static void Dots(const TileInfo *t, u16 *out) {
 static void HazeColour() {
     GameState *g = g_pGameState;
     int number = haze.strips[haze.strips[0] == NO_STRIP], sum[3] = { 0, 0, 0 }, n = 0, i, k;
-    LayerDef *d = g->level.Layer(number);
-    u16 *map = g->level.Tilemap(number);
+    LayerDef *d = LayerIn(number);
+    u16 *map = TilesIn(number);
     int all = d->area.r * d->area.b, step = all / 90 + 1;
     int tint[3] = { d->tint.r, d->tint.g, d->tint.b };
     for (i = step / 2; i < all; i += step) {
@@ -403,8 +465,8 @@ static void CutFlakes(int near, int number) {
     u32 *picture = (u32 *)vapour_flakes_room(HIGH * WIDE);
     if (!picture) return;
     GameState *g = g_pGameState;
-    LayerDef *d = g->level.Layer(number);
-    u16 *map = g->level.Tilemap(number);
+    LayerDef *d = LayerIn(number);
+    u16 *map = TilesIn(number);
     if (d->area.r * 16 > WIDE || d->area.b * 16 > HIGH) return;
     int wide = d->area.r * 16;
     for (int row = 0; row < d->area.b; row++) for (int col = 0; col < d->area.r; col++) {
@@ -423,13 +485,13 @@ static void CutFlakes(int near, int number) {
 static void Snow(int near) {
     GameState *g = g_pGameState;
     int number = near ? snow->near : snow->far;
-    LayerDef *d = g->level.Layer(number);
+    LayerDef *d = LayerIn(number);
     if (!vapour_has_flakes(near)) CutFlakes(near, number);
     vapour_snow(near, g->camX, g->camY, d->scrollX, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
 static void Birds() {
     GameState *g = g_pGameState;
-    LayerDef *d = g->level.Layer(birds->layer);
+    LayerDef *d = LayerIn(birds->layer);
     vapour_birds(birds, g->camX, g->camY, d->scrollX, d->scrollY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
 static void Before(void *grid);
@@ -449,7 +511,13 @@ static void Before(void *grid) {
     if (!lake) return;
     if (grid == still && lake->also >= ALSO_WATER && lake->also < ALSO_WOODS && vapour_also_wanted()) Water();
     if (!Shown()) return;
-    if (lake == &haze && !hazeColour) HazeColour();
+    if ((lake == &haze || (lake == &own && ownAuto)) && !hazeColour) {
+        HazeColour();
+        for (int i = 0; i < 3; i++) own.deep[i] = haze.deep[i] * 9 / 8 + 8 > 220 ? 220 : haze.deep[i] * 9 / 8 + 8;
+        own.r = haze.r + 6;
+        own.g = haze.g + 5;
+        own.b = haze.b + 5;
+    }
     if (woods) Woods(grid);
     if (snow && (grid == woodGrids[snow->far] || grid == woodGrids[snow->near])) Snow(grid == woodGrids[snow->near]);
     for (i = LAKE_STRIPS - 1; i >= 0; i--)     /* the last that is added is behind the others */

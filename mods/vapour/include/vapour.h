@@ -190,7 +190,9 @@ typedef struct VapourStrip { unsigned char level, layer; short side, sink; } Vap
 typedef struct VapourWisps { unsigned char level, stage, layer, size, r, g, b; } VapourWisps;
 extern const VapourLake vapour_lakes[];
 extern const int vapour_lakeCount;
-void lake_stage(int level, int stage);
+struct EvilAirMap;
+void lake_stage(int level, int stage, const struct EvilAirMap *map);     /* map: of a player's, or 0; the level is then that it is made of */
+extern int vapour_own;                      /* 1 = that map says itself what is in its air, so the settings do not */
 void lake_layer(int number, void *grid);
 int  lake_back(int level, int colour);      /* what is where no layer has a tile */
 int  lake_hides(void *grid);                /* it is replaced now */

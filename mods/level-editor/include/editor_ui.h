@@ -37,7 +37,7 @@
 
 enum { WHITE = 0xFFFFFFFF, GREY = 0x9A9AA8FF, DARK = 0x16161EF0, LINE = 0x44445AFF, LIT = 0x3C6EC8FF, YELLOW = 0xFFD840FF,
        RED = 0xE04838FF, GREEN = 0x50D070FF };
-enum { TOOL_TILES, TOOL_GROUND, TOOL_OBJECTS, TOOL_ZONES, TOOL_START, TOOL_PLATFORMS, TOOL_MAP, TOOL_MAKE, TOOLS };
+enum { TOOL_TILES, TOOL_GROUND, TOOL_OBJECTS, TOOL_ZONES, TOOL_START, TOOL_PLATFORMS, TOOL_MAP, TOOL_AIR, TOOL_MAKE, TOOLS };
 
 extern Stage *s_disc, *s_now;                   /* as on the disc (for a map: empty), and as it is now */
 extern int U;                                   /* pixels for each dot of a letter */
@@ -85,6 +85,7 @@ void maps_window(void);
 void maps_show(const char *path);               /* with that one chosen; 0 = none */
 void maps_dropped(const char *path);            /* a file from someone else */
 void map_panel(int x, int y, int w);            /* TOOL_MAP */
+void air_panel(int x, int y, int w);            /* TOOL_AIR */
 void make_panel(int x, int y, int w);           /* TOOL_MAKE */
 void platform_panel(int x, int y, int w);
 void platform_use(int here, int tx, int ty);    /* the mouse on the map, TOOL_PLATFORMS */

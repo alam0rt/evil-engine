@@ -18,7 +18,7 @@
 static int s_wanted;                        /* 1 = the editor, 2 = its maps */
 static char s_dropped[1200];
 static void maps_wanted(void) { s_wanted = 2; }
-__attribute__((constructor)) static void to_menu(void) { g_titleMaps = maps_wanted; g_titleMapLevel = MAP_LEVEL; }
+__attribute__((constructor)) static void known(void) { g_titleMaps = maps_wanted; g_titleMapLevel = MAP_LEVEL; evil_air_of = map_air; }
 static int drop(const char *path) {
     size_t n = strlen(path);
     if (n < 5 || n >= sizeof(s_dropped) || strcmp(path + n - 4, ".smm")) return 0;

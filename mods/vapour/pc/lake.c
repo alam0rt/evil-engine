@@ -302,9 +302,9 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
     tables[now] = (SurfaceTable){ .bend = row, .w = ACROSS, .h = 4, .changed = 1, .exact = 1, .texture = tables[now].texture };
     return &tables[now];
 }
-int vapour_also_wanted(void) { return wanted(4, lake_also); }
+int vapour_also_wanted(void) { return (vapour_own && !evil_classic()) || wanted(4, lake_also); }
 int vapour_fog_wanted(int level) { return level == 20 ? wanted(16, castle_fog) : vapour_also_wanted(); }
-int vapour_birds_wanted(void) { return wanted(128, far_birds); }
+int vapour_birds_wanted(void) { return (vapour_own && !evil_classic()) || wanted(128, far_birds); }
 int vapour_haze_wanted(void) { return wanted(64, depth_haze); }
 int vapour_lamps_wanted(void) { return wanted(32, fire_light); }
 int vapour_gusts_wanted(void) { return wanted(8, 0); }
