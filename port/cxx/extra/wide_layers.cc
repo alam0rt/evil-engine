@@ -55,6 +55,8 @@ void port_view_note_layer(void *grid, int firstColumn, int columns, int w, int h
     }
     if (!n) n = &s_notes[s_next++ % 64];
     n->grid = grid;
+    /* What never moves was only ever seen as far as 320 pixels. Some have one more column, with anything in it. */
+    if (firstColumn == 0 && scrollX == 0 && speedX == 0 && columns > 20 && levelWidth > 320) columns = 20;
     n->firstX = firstColumn;
     n->columns = columns;
     n->repeatX = wrapX;
@@ -239,6 +241,7 @@ int port_view_wide_grid(void *grid) {
     s16  drawX = layer->drawX, drawY = layer->drawY;
     s16  left = layer->area.l, top = layer->area.t;
     s16  cols = layer->area.r, rows = layer->area.b;        /* how many, here */
+    s16  shown = n && n->columns < cols ? n->columns : cols;
     s16  wrapX = layer->wrapW, wrapY = layer->wrapH;
     s32  screenH = g_pScreen->h;
     s32  x0 = (-drawX - g_viewMargin) >> 4, x1 = (-drawX + 320 + g_viewMargin - 1) >> 4;
@@ -270,7 +273,7 @@ int port_view_wide_grid(void *grid) {
     }
     if (mirror) {               /* the other copies show columns this one does not */
         x0 = left;
-        x1 = left + cols - 1;
+        x1 = left + shown - 1;
     }
     if (mirrorY) {
         y0 = top;
@@ -286,7 +289,7 @@ int port_view_wide_grid(void *grid) {
             Color *tint;
             DrMode *mode;
             Sprt16 *p;
-            if (mx < 0 || mx >= cols) continue;
+            if (mx < 0 || mx >= shown) continue;
             cell = layer->map[mx + my * cols];
             if (!cell) continue;
             mode = (DrMode *)take(sizeof(DrMode) + sizeof(Sprt16));

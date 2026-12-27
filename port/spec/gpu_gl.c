@@ -1175,7 +1175,8 @@ static void tile_add(const SPRT_16 *s, int raw, int abe) {
 /* A 16x16 tile that no part of the picture shows. */
 static int tile_hidden(const SPRT_16 *s) {
     int x = s->x0 + s_draw_off_x, y = s->y0 + s_draw_off_y;
-    if (s_repeat.state == REPEATING) return 0;
+    /* A mirrored picture ends where its image begins: a tile after that was never to be seen. */
+    if (s_repeat.state == REPEATING) return (s_repeat.mirror & REPEAT_MIRROR_X) && s_repeat.size == 1.0f && s->x0 >= s_repeat.stepX;
     return x + s_move_x + 16 <= -s_margin || x + s_move_x >= DISP_W + s_margin ||
            y + s_move_y + 16 <= -s_margin_y || y + s_move_y >= DISP_H + s_margin_y;
 }
