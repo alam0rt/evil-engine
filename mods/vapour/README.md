@@ -159,4 +159,7 @@ Ynt Eggs lays four see-through strips over its lake, which repeat. `lake_mist` p
 mist in the place of each, at the same depth, in the same colours and as fast (`game/vapour_lake.cc`, `pc/lake.c`).
 Where parts 2, 3 and 5 have
 columns as high as the screen, tendrils of steam rise from whirls on the water instead. Nothing pushes either yet.
-For tests: `PORT_LAKE=1`.
+
+`lake_water` (off by default) is the surface: waves in perspective that bend the mirror image in the still picture, rings
+from the whirls and from drops, rough and smooth patches, the light of the steam, and the deep, which is seen where the
+water is near or steep. For tests: `PORT_LAKE=n`, 1 mist and steam, 2 water, 3 both.

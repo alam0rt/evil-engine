@@ -125,6 +125,10 @@ typedef struct VapourLake {
     unsigned char strips[LAKE_STRIPS];      /* its layers, the furthest first       */
     short down;                             /* so many pixels lower than in the first part */
     unsigned char r, g, b;
+    /* Its water, in the still picture at the back (layer 0): the far shore, the first line that is nothing but
+     * water, the last that is painted; and the colour of the deep. */
+    short shore, line, last;
+    unsigned char deep[3];
 } VapourLake;
 extern const VapourLake vapour_lakes[];
 extern const int vapour_lakeCount;
@@ -133,6 +137,7 @@ void lake_layer(int number, void *grid);
 int  lake_hides(void *grid);                /* it is replaced now */
 void lake_draw(void *grid);                 /* it would be drawn now */
 int  vapour_lake_wanted(void);
+int  vapour_water_wanted(void);
 void vapour_lake(const VapourLake *lake, int strip, int camX, unsigned time, void *ot, int buffer);
 
 /* Tendrils of steam that rise from it, in the place of a layer with columns. */
@@ -151,6 +156,11 @@ typedef struct VapourSteam {                /* where they are now               
 } VapourSteam;
 extern const VapourPlumes vapour_plumes[];
 extern const int vapour_plumeCount;
+typedef struct VapourWater {                /* where tendrils stand on it, and shine in it */
+    VapourSteam from[PLUME_LAYERS];
+    int count;
+} VapourWater;
+void vapour_water(const VapourLake *lake, const VapourWater *with, int camX, unsigned time, void *ot, int buffer);
 void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, int buffer);
 
 /* ---- what pc/ and psx/ have to say ---------------------------------------- */
