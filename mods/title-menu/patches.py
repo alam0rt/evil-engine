@@ -25,4 +25,7 @@ PATCHES = [
     ('gamestate.cc', 'if (level.Level()) hud->Send(', 'if (level.Level() && !g_titleTouring) hud->Send(', 1),
     ('world.cc', '&& d->type < makerCount) {', '&& d->type < makerCount && !port_title_leaves_out(d->type)) {', 1),
     ('sound.cc', '    if (muted && !force) return -1;', '    if ((muted && !force) || port_title_hush(force)) return -1;', 1),
+    ('sound.cc', '    voiceAttr.volume.Set(sounds[i].volume, pan);',
+     '    u8 game = effectVolume;\n    if (port_title_is_menu(id, force)) effectVolume = g_titleSettings[TITLE_MENU];\n'
+     '    voiceAttr.volume.Set(sounds[i].volume, pan);\n    effectVolume = game;', 1),
 ]
