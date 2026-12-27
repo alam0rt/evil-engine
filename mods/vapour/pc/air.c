@@ -47,13 +47,13 @@ float air_drift(unsigned time) {
     return gone;
 }
 
-static float fract(float x) { return x - floorf(x); }
+static float fract(float x) { return x - air_whole(x); }
 static float hash(float x, float y) {
     float a = fract(x * .1031f), b = fract(y * .1030f), c = fract(x * .0973f), d = a * (b + 33.33f) + b * (c + 33.33f) + c * (a + 33.33f);
     return fract((a + d + b + d) * (c + d));
 }
 float air_cloud(float x, float y) {
-    float ax = floorf(x), ay = floorf(y), fx = x - ax, fy = y - ay, top, low;
+    float ax = air_whole(x), ay = air_whole(y), fx = x - ax, fy = y - ay, top, low;
     fx = fx * fx * (3 - 2 * fx);
     fy = fy * fy * (3 - 2 * fy);
     top = hash(ax, ay) + (hash(ax + 1, ay) - hash(ax, ay)) * fx;

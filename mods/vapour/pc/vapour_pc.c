@@ -82,6 +82,7 @@ static const char k_fog[] =
     AIR_NOISE
     "void main() {\n"
     "  vec4 air = texture2D(uFlow, gl_TexCoord[0].zw);\n"
+    "  if (air.z < 0.02) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"    /* `thick` would be 0 */
     "  float t = uLight.w * 0.25;\n"
     "  vec2 p = gl_TexCoord[0].xy * vec2(0.030,0.052) - clamp(air.xy*0.15, -0.08, 0.08);\n"
     "  p += 0.9 * vec2(cloud(p*0.7+vec2(t*0.5,0)), cloud(p*0.9+vec2(7,-t*0.4)));\n"
@@ -272,7 +273,7 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
         standingCount = place->flakes ? lake_bodies(standing) : 0;
         standingX = field.x;
         standingY = field.y;
-        flakes_step(field.time);
+        if (place->flakes) flakes_step(field.time);
         mist_area(&air.l, &air.t, &air.r, &air.b);
         if (step + 1 != field.time) grains_reset();
         grains_step(&air, place->grains, place->grainCount);

@@ -15,7 +15,7 @@
 
 /* OpenGL 1.1, and shaders, without which no picture has its colours: the program ends if one is missing. */
 #define PORT_GL_NEEDED(X) \
-    X(Begin) X(BindTexture) X(BlendFunc) X(Clear) X(ClearColor) X(Color3ub) X(Color4f) X(Color4ub) \
+    X(AlphaFunc) X(Begin) X(BindTexture) X(BlendFunc) X(Clear) X(ClearColor) X(Color3ub) X(Color4f) X(Color4ub) \
     X(ColorPointer) X(CopyTexSubImage2D) X(DeleteTextures) X(Disable) X(DisableClientState) X(DrawArrays) \
     X(DrawElements) X(Enable) X(EnableClientState) X(End) X(Finish) X(GenTextures) X(GetIntegerv) X(GetString) \
     X(LoadIdentity) X(MatrixMode) X(NormalPointer) X(Ortho) X(PixelStorei) X(PopAttrib) X(PopMatrix) \
@@ -39,6 +39,7 @@ PORT_GL_OPTIONAL(PORT_GL_POINTER)
 /* Once there is a context. Not 0: something is missing, and the player was told (port_fail with this text). */
 int port_gl_load(const char *plain);
 
+#define glAlphaFunc              pglAlphaFunc
 #define glBegin                  pglBegin
 #define glBindTexture            pglBindTexture
 #define glBlendFunc              pglBlendFunc

@@ -136,7 +136,12 @@ static void light_draw(const OwnPacket *own) {
         glEnable(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, texture);
         glColor4f(1, 1, 1, 1);
+        if (p->covers) {                                    /* the screen has far more pixels than the sheet: not those with nothing */
+            glEnable(GL_ALPHA_TEST);
+            glAlphaFunc(GL_GREATER, 0);
+        }
         sheet(&at, NULL);
+        glDisable(GL_ALPHA_TEST);
     } else shine(&at, p);
     blend_for_abe(0, 0);
     glScissor(at.x, at.y, at.w, at.h);

@@ -27,6 +27,11 @@
 /* How much the seconds have gained since the picture before this one: 0 while the game is paused. */
 float air_pace(unsigned time, int buffer);
 float air_cloud(float x, float y);          /* cloud() of the shaders, the same */
+/* As floorf(), which is a call in a 32-bit program and too slow for thousands; for what is not larger than a level. */
+static inline float air_whole(float x) {
+    int n = (int)x;
+    return (float)(n - (x < n));
+}
 float air_wind(float seconds, float x);     /* -1 to 1, x on screen */
 /* How far what rises there leans at so many heights, from the bottom to the top. */
 void air_leans(float seconds, float x, float *lean, int stride, int count);

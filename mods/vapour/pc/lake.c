@@ -49,12 +49,15 @@ extern void AddPrim(void *ot, void *p);
     "vec2 roll(float x, float up, float high, float wide, float seed, float t, float gone, float gust, vec2 caught) {\n" \
     "  float u = (x + gone) / wide + seed * 7.31;\n" \
     "  if (abs(up) > high * 3.2) return vec2(0.0);\n" \
+    "  float there = smoothstep(0.40, 0.72, cloud(vec2(u * 0.95, seed * 9.0)) + 0.40 * caught.x) * (1.0 - caught.y);\n" \
+    "  if (there <= 0.0) return vec2(0.0);\n"                              /* each of these saves what comes after it */ \
     "  up -= high * ((0.16 + 0.75 * gust) * sin(x / wide * 5.0 + t * 1.0 + seed) + 0.35 * gust * sin(x / wide * 11.0 + t * 1.8 + seed * 3.0));\n" \
     "  up -= high * 0.7 * (cloud(vec2(u * 1.7, seed)) - 0.5);\n" \
-    "  float there = smoothstep(0.40, 0.72, cloud(vec2(u * 0.95, seed * 9.0)) + 0.40 * caught.x) * (1.0 - caught.y);\n" \
+    "  if (abs(up) > high * 2.0 + 0.1) return vec2(0.0);\n" \
     "  float a = (x + gone) / high, side = up > 0.0 ? 0.0 : 5.0;\n" \
     "  float puffs = 0.60 * cloud(vec2(a * 0.22, seed * 3.0 + side + t * 0.05)) + 0.40 * cloud(vec2(a * 0.62, seed * 5.0 + side - t * 0.07));\n" \
     "  float v = up / (high * sqrt(there) * (0.62 + 0.95 * puffs) + 0.01), edge = 1.0 - smoothstep(0.50, 1.25, abs(v));\n" \
+    "  if (edge <= 0.0) return vec2(0.0);\n" \
     "  float inside = 0.72 + 0.38 * cloud(vec2(a * 0.30 + v * 0.4, up / high * 1.3 + seed)) + 0.22 * cloud(vec2(a * 0.9, up / high * 2.6 + seed));\n" \
     "  return vec2(inside * (0.10 + 1.15 * smoothstep(-0.75, 0.85, v)), edge * smoothstep(0.0, 0.45, there) * (0.55 + 0.45 * smoothstep(0.62, 1.05, inside)));\n" \
     "}\n"
@@ -144,10 +147,13 @@ extern void AddPrim(void *ot, void *p);
     "  vec4 all = vec4(0.0);\n" \
     "  for (int i = 0; i < 2; i++) {\n" \
     "    float one = n + (i == 0 ? other : 0.0), base = bed(one), own = hash(vec2(one, STRIP * 5.0 + 2.0)), high = (6.5 + 13.0 * s) * (0.45 + 1.25 * own * own + 0.3 * own);\n" \
+    "    if (abs(base - y) > high * 3.2) continue;\n"                       /* most of the sky: roll() would say the same */ \
     "    vec2 caught = vec2(0.0);\n" \
     "    for (int j = 0; j < 4; j++) {\n" \
-    "      vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375)), d = texture2D(uFlow, vec2((float(j) + 4.5) / 32.0, 0.375));\n" \
-    "      if (abs(c.x - STRIP * 3.0) > 0.4 || abs(d.z - base) > 1.0) continue;\n" \
+    "      vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375));\n" \
+    "      if (abs(c.x - STRIP * 3.0) > 0.4) continue;\n" \
+    "      vec4 d = texture2D(uFlow, vec2((float(j) + 4.5) / 32.0, 0.375));\n" \
+    "      if (abs(d.z - base) > 1.0) continue;\n" \
     "      float dx = sx - c.y, w = 12.0 + 19.0 * s, from = (dx - w * 5.0) / (w * 4.0), gap = (dx + w * 1.5) / (w * 3.2);\n" \
     "      caught = d.y * vec2(exp(-from * from), 0.95 * exp(-gap * gap));\n" \
     "    }\n" \
@@ -155,8 +161,9 @@ extern void AddPrim(void *ot, void *p);
     "    all = mix(all, vec4(shade + uLight.rgb * (1.0 - exp(-1.5 * (0.75 + 0.55 * s) * r.x)), 1.0), r.y * CLEAR);\n" \
     "  }\n" \
     "  for (int j = 0; j < 4; j++) {\n" \
-    "    vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375)), d = texture2D(uFlow, vec2((float(j) + 4.5) / 32.0, 0.375));\n" \
+    "    vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375));\n" \
     "    if (abs(c.x - STRIP * 3.0) > 0.4) continue;\n" \
+    "    vec4 d = texture2D(uFlow, vec2((float(j) + 4.5) / 32.0, 0.375));\n" \
     "    vec2 r = whirl(sx - c.y, d.z - y, 215.0, 12.0 + 19.0 * s, 6.0 + 11.0 * s, float(j), c.w, t, c.z, d.x);\n" \
     "    all = mix(all, vec4(shade + uLight.rgb * (1.0 - exp(-1.5 * (0.95 + 0.55 * s) * r.x)), 1.0), r.y * CLEAR);\n" \
     "  }\n" \
@@ -239,7 +246,8 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
     static unsigned last = ~0u;
     static int now;
     int i, n, on = time == last + 1;
-    float t = time * 0.02f, all, *row;
+    enum { LATE = 16 };                 /* a gust goes over the picture from the right */
+    float t = time * 0.02f, all, *row, middle[LATE];
     if (time == last) return &tables[now];
     memcpy(went, cells[now], sizeof went);
     was.before = on ? &before : 0;
@@ -254,9 +262,10 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
     if (time < last || time - last > 50) for (i = 0; i < SQUALLS; i++) squalls[i].from = -1000;
     else catch_some(last * 0.02f, t, all, camX, lake);
     last = time;
+    for (n = 0; n < LATE; n++) middle[n] = air_wind(t - n * 0.4f, 160);
     for (i = 0; i < ACROSS; i++) {
         float x = (i + 0.5f) * 32 - 512 + 160, gone = all, gust = (-air_wind(t, x) - 0.32f) / 0.5f;
-        for (n = 0; n < 16; n++) gone += (air_wind(t - n * 0.4f, 160) - air_wind(t - n * 0.4f, x)) * 0.4f * (1 - n / 16.0f);
+        for (n = 0; n < LATE; n++) gone += (middle[n] - air_wind(t - n * 0.4f, x)) * 0.4f * (1 - n / (float)LATE);
         row[i * 4] = gone;
         row[i * 4 + 1] = part(gust);
     }

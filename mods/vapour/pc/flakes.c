@@ -84,6 +84,8 @@ int flakes_any(unsigned any, Flake *out) {
     return 1;
 }
 
+static float within(float v, float size) { return v - air_whole(v / size) * size; }
+
 /* Air that only goes round: the slope of a noise, turned by a quarter. It repeats, but is larger than any picture. */
 enum { NODE = 32, NODES = 32 };
 static float whirls[NODES][NODES][2];
@@ -102,13 +104,11 @@ void flakes_step(unsigned time) {
     }
 }
 void flakes_whirl(float x, float y, float *dx, float *dy) {
-    float fx = floorf(x / NODE), fy = floorf(y / NODE), u = x / NODE - fx, v = y / NODE - fy;
-    int l = ((int)fx % NODES + NODES) % NODES, t = ((int)fy % NODES + NODES) % NODES, r = (l + 1) % NODES, b = (t + 1) % NODES;
+    float fx = air_whole(x / NODE), fy = air_whole(y / NODE), u = x / NODE - fx, v = y / NODE - fy;
+    int l = (int)fx & (NODES - 1), t = (int)fy & (NODES - 1), r = (l + 1) % NODES, b = (t + 1) % NODES;
     *dx = (whirls[t][l][0] * (1 - u) + whirls[t][r][0] * u) * (1 - v) + (whirls[b][l][0] * (1 - u) + whirls[b][r][0] * u) * v;
     *dy = (whirls[t][l][1] * (1 - u) + whirls[t][r][1] * u) * (1 - v) + (whirls[b][l][1] * (1 - u) + whirls[b][r][1] * u) * v;
 }
-
-static float within(float v, float size) { return v - floorf(v / size) * size; }
 
 /* scroll: how fast its layer goes with the camera, 0x10000 = as the level. */
 void vapour_snow(int near, int camX, int camY, int scroll, unsigned time, void *ot, int buffer) {
