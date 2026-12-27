@@ -107,7 +107,7 @@ static void FrameView(GameState *g, int normal, int &x, int &y) {
 /* The menus, the results and the recorded demos stay as they were: their pages
  * are 320 pixels wide, and a demo only works out if everything is made when it
  * was in the original. A small level is shown no wider than it is, but one of just
- * a screen is: port/decomp/layer/wide_layers.c mirrors it. */
+ * a screen is: port/cxx/extra/wide_layers.cc mirrors it. */
 extern "C" void port_view_update() {
     static const char *log = getenv("PORT_LOG_MEMORY");
     if (log && g_pGameState && g_pGameState->frame % 100 == 0)

@@ -31,7 +31,8 @@ Only names that the C library also has can go wrong silently: `tools/check_build
 translator puts them in, and stops if a line is no longer found.
 
 `extra/` has C++ that only the port has (`load_game.cc`: the page with the saved
-games). It is written against the headers in `src/cxx` and translated the same way,
+games; `game_boot.cc`: what `patches.py` adds to `main()`; `wide_layers.cc`: the wide and
+zoomed view). It is written against the headers in `src/cxx` and translated the same way,
 and what it has in place of the game's functions is in `REPLACED` too. A new class there needs a
 vtable written out, and an `@symbol` line in a comment for each compiler name.
 
@@ -58,7 +59,6 @@ None of it is in `port/decomp`:
 
 What else is C in `port/decomp`:
 
-- `boot/`: what `patches.py` adds to `main()`; the static `GameState`, which the PlayStation's start-up code makes, and a variable outside its program.
-- `layer/wide_layers.c`: the wide and zoomed view.
+- `boot/`: the static `GameState`, which the PlayStation's start-up code makes, and a variable outside its program.
 - `blbacc/DecodeRLESpriteCore.c`, `mem/`: assembly in the original, and not in `src/cxx`.
 - `data/`: generated tables.

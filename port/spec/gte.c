@@ -15,7 +15,7 @@
 /* Current geometry matrices (mirrors the GTE's R and TR registers). */
 static MATRIX s_rot;
 static MATRIX s_trans;
-static long   s_geom_h = 0x100;   /* projection distance (h); default 256 */
+static int    s_geom_h = 0x100;   /* projection distance (h); default 256 */
 
 void InitGeom(void) {
     int i, j;
@@ -42,7 +42,7 @@ void SetTransMatrix(MATRIX *m) {
 
 /* v1 = m * v0  (3x3 rotate, 1.3.12 fixed point; result right-shifted 12). */
 void ApplyMatrixLV(MATRIX *m, VECTOR *v0, VECTOR *v1) {
-    long x, y, z;
+    int x, y, z;
     if (!m || !v0 || !v1) {
         return;
     }
@@ -57,10 +57,10 @@ void ApplyMatrixLV(MATRIX *m, VECTOR *v0, VECTOR *v1) {
  *   p    <- projected depth factor (h / sz)   [optional]
  *   flag <- clip/overflow flags (always 0 here) [optional]
  * Uses s_rot/s_trans set via SetRotMatrix/SetTransMatrix. */
-void RotTransPers(SVECTOR *v0, long *sxy, long *p, long *flag) {
-    long x, y, z;
-    long sx, sy;
-    long q;
+void RotTransPers(SVECTOR *v0, int *sxy, int *p, int *flag) {
+    int x, y, z;
+    int sx, sy;
+    int q;
     if (!v0) {
         return;
     }
@@ -94,7 +94,7 @@ void RotTransPers(SVECTOR *v0, long *sxy, long *p, long *flag) {
  * (SpriteContext_Draw) always passes a freshly-set identity, so writing
  * Rz(r) directly is equivalent. Angle r is in PSX units where 4096 (ONE) is a
  * full turn; the 3x3 is 1.3.12 fixed point (4096 = 1.0). */
-void RotMatrixZ(long r, MATRIX *m) {
+void RotMatrixZ(int r, MATRIX *m) {
     double rad;
     short c, s;
     if (!m) {
@@ -111,8 +111,8 @@ void RotMatrixZ(long r, MATRIX *m) {
 /* RotTrans(v0, v1, flag) -- rotate v0 by the current R matrix and add the
  * current translation (no perspective divide). v1 = s_rot * v0 + s_trans.
  * Matches libgte's RotTrans; flag (overflow) is always 0 on this software path. */
-void RotTrans(SVECTOR *v0, VECTOR *v1, long *flag) {
-    long x, y, z;
+void RotTrans(SVECTOR *v0, VECTOR *v1, int *flag) {
+    int x, y, z;
     if (!v0 || !v1) {
         return;
     }
@@ -142,7 +142,7 @@ static const int s_cordic_atan[6] = { 0x1FF, 0x12E, 0x9F, 0x51, 0x29, 0x14 };
 /* csincos(a, &sin, &cos) -- first-quadrant core (a in [0,1024)). 6 CORDIC
  * rotations from x=0x9B7 (gain-compensated 4096), then a linear correction
  * by the residual angle z. */
-void csincos(int a, long *s, long *c) {
+void csincos(int a, int *s, int *c) {
     int x[7], y[7], z[7];
     int i;
     x[0] = 0x9B7;
@@ -166,7 +166,7 @@ void csincos(int a, long *s, long *c) {
 /* catan(a) -- arctangent of a (4096 = 1.0), 4096 units to a turn. The ROM's
  * 12 CORDIC steps (@0x8008D428, table @0x800A01C0), turning (4096, a) onto
  * the x axis and adding up the angle. */
-long catan(int a) {
+int catan(int a) {
     static const int atan_step[12] = { 0x1FF, 0x12E, 0x9F, 0x51, 0x29, 0x14, 0xA, 5, 3, 1, 0, 0 };
     int x = 4096, y = a, z = 0;
     int i;
@@ -178,8 +178,8 @@ long catan(int a) {
     return z;
 }
 
-long ccos(int a) {
-    long s, c;
+int ccos(int a) {
+    int s, c;
     if (a < 0) {
         a = -a;
     }
@@ -197,8 +197,8 @@ long ccos(int a) {
 }
 
 /* csin_1 -- csin without the negative-angle fold (ROM keeps both). */
-long csin_1(int a) {
-    long s, c;
+int csin_1(int a) {
+    int s, c;
     if (a < 0x400) {
         csincos(a, &s, &c);
         return s;
@@ -211,8 +211,8 @@ long csin_1(int a) {
     return -s;
 }
 
-long csin(int a) {
-    long s, c;
+int csin(int a) {
+    int s, c;
     int neg = 0;
     if (a < 0) {
         a = -a;
@@ -236,11 +236,11 @@ long csin(int a) {
  * within 1 LSB (1/4096) of the table walk, which the sole game consumer
  * (CalculateVectorMagnitude, whose result is >> 12) cannot distinguish.
  * Transcribe the table version if diffdb ever flags the last bit. */
-long csqrt(long x) {
+int csqrt(int x) {
     double r;
     if (x <= 0) {
         return 0;
     }
     r = 64.0 * __builtin_sqrt((double)x);
-    return (long)r;
+    return (int)r;
 }

@@ -16,7 +16,7 @@
  *
  * PORT_LEVEL starts in a level: DisplayLoadingScreen then says 0 at first, and
  * LoadLevel takes the way it takes after "go on" at Game Over: to the level and
- * stage in the player's state, which game_boot.c has set.
+ * stage in the player's state, which game_boot.cc has set.
  * ========================================================================== */
 #include <stdlib.h>
 #include <string.h>
@@ -40,7 +40,7 @@ static int films_on(void) {
 enum { START = 0x800, TRIANGLE = 0x10 };
 enum { FILM_W = 320, FILM_H = 240, PAGE_W = 320, PAGE_H = 256, FILM_RATE = 15, FRAME_MS = 20 };
 
-extern unsigned long PadRead(int id);
+extern unsigned PadRead(int id);
 extern int  CdBLB_ReadSectors(unsigned short sector, unsigned short count, U8 *to);
 extern void StartCDAudioForLevel(U8 level, int stage);
 extern void StopCDStreaming(void);
@@ -198,14 +198,12 @@ static U8 *read_blb(int sector, int count) {
 }
 
 /* The original leaves out the last of the twenty pages by mistake. */
-U8 PlayMovieFromBLBSectors(int sector, int count, U8 *memory) {
+U8 PlayMovieFromBLBSectors(unsigned short sector, unsigned short count, U8 *memory) {
     U8 *data, completed = 1, volume = musicVolume;
     int page, held = 1, over = 0;
     (void)memory;
 
     if (!films_on()) return 0;
-    sector &= 0xFFFF;
-    count &= 0xFFFF;
     if (port_pad_quit_requested() || !(data = read_blb(sector, count))) return 1;
     SetAudioVolume(4);
     StartCDAudioForLevel(5, 6);
@@ -234,7 +232,7 @@ U8 PlayMovieFromBLBSectors(int sector, int count, U8 *memory) {
 
 /* Times are in seconds of 60 pictures; there are 50 in a second. 99 at most is
  * Game Over, which waits for as long as it takes. */
-U8 DisplayLoadingScreen(int sector, int count, U8 *memory, int least, int most) {
+U8 DisplayLoadingScreen(unsigned short sector, unsigned short count, U8 *memory, unsigned short least, unsigned short most) {
     static int calls;
     int choice, held = 1, shown;
     unsigned start;
@@ -245,12 +243,10 @@ U8 DisplayLoadingScreen(int sector, int count, U8 *memory, int least, int most) 
      * the start, where LoadLevel asks twice. Later pages are answered as a player does. */
     if (getenv("PORT_LEVEL") && calls++ < 2) return 0;
     if (!films_on()) return 1;
-    least &= 0xFFFF;
-    most &= 0xFFFF;
     choice = most == 99;
     if (port_pad_quit_requested() || (least && !choice && !g_host_options.films)) return 1;
-    if (!(data = read_blb(sector & 0xFFFF, count & 0xFFFF))) return 1;
-    shown = show_page(data, (unsigned)(count & 0xFFFF) * 2048);
+    if (!(data = read_blb(sector, count))) return 1;
+    shown = show_page(data, (unsigned)count * 2048);
     free(data);
     if (!shown || !most) return 1;
     start = clock_ms();

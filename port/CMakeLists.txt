@@ -87,6 +87,10 @@ add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/include/port_config.h)
 add_compile_options(
     -fno-strict-aliasing      # the same memory is read as different types everywhere
     -fno-builtin              # game supplies its own mem*/str* in some paths
+    # Fractions are rounded the same by every compiler, so that a recording is true in each of them. By
+    # themselves 32-bit compilers may count with more digits than a float has (x87). Every PC has SSE2.
+    -msse2 -mfpmath=sse
+    -ffp-contract=off
     $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>   # no C++ runtime is linked
     $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
 )

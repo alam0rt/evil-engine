@@ -33,7 +33,7 @@
  * the CD backend defines them here. CdlLOC matches gamecd.c's layout exactly
  * (u8 minute, second, sector, track) so pointers pass through unchanged. */
 typedef struct { unsigned char minute, second, sector, track; } CdlLOC;
-typedef struct { CdlLOC pos; u_long size; char name[16]; } CdlFILE;
+typedef struct { CdlLOC pos; u_int size; char name[16]; } CdlFILE;
 typedef CdlLOC PortCdlLOC;
 
 /* PSX Cd command codes we care about (BIOS CdlXxx). */
@@ -219,7 +219,7 @@ int CdControlF(u_char com, u_char *param) {
 /* Synchronous read: perform it immediately from the latched LBA; CdReadSync
  * then reports "done". mode's double-speed / sector-size bits are irrelevant
  * on the host filesystem. */
-int CdRead(int sectors, u_long *buf, int mode) {
+int CdRead(int sectors, void *buf, int mode) {
     s_mode = (unsigned char)mode;
     if (port_cd_read_sectors(s_latched_lba, sectors, buf) != 0) {
         return 0;   /* 0 == failed to start (matches CdRead's error contract) */

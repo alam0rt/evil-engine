@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-typedef unsigned long (*PortCallback)();
+typedef void (*PortCallback)(void);
 
 /* ---- bios.c -------------------------------------------------------------- */
 void     port_bios_fire_vsync(void);     /* invoke the registered VSync handler */
@@ -74,7 +74,7 @@ void port_trace_note(unsigned address, unsigned pitch, int left, int right);
 unsigned port_spu_memory_sum(void);
 unsigned port_rand_seed(void);
 
-/* ---- game_boot.c (port/decomp/boot) -------------------------------------- */
+/* ---- cxx/extra/game_boot.cc ---------------------------------------------- */
 void port_game_boot_init(void);          /* the game's main() up to its loop    */
 void port_game_boot_frame(void);         /* and once through that; cxx/patches.py */
 void port_boot_globals(void);            /* these four are for cxx/patches.py   */
