@@ -178,7 +178,8 @@ static void OwnSky(const EvilAir *a) {
     if (!lake) return;
     int first = haze.strips[haze.strips[0] == NO_STRIP];
     if (a->birds) {
-        VapourBirds b = { levelNow, stageNow, first, a->birds, a->most, 4, 26, 30, 110, a->skyR / 5 + 8, a->skyG / 5 + 8, a->skyB / 5 + 8, 0, 0, 0, 0 };
+        VapourBirds b = { (u8)levelNow, (u8)stageNow, (u8)first, (u8)a->birds, (u8)a->most, 4, 26, 30, 110,
+                          (u8)(a->skyR / 5 + 8), (u8)(a->skyG / 5 + 8), (u8)(a->skyB / 5 + 8), 0, 0, 0, 0 };
         ownBirds = b;
         birds = &ownBirds;
     }
