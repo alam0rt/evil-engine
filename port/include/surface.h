@@ -71,6 +71,7 @@ typedef struct LightPacket {
     SurfaceTable *flow;
     float cell, offX, offY;
     float x, y, time, r, g, b;
+    int level;                          /* it goes with the level, also between two steps */
 } LightPacket;
 void SetLightField(LightPacket *p);
 

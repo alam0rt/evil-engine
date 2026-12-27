@@ -38,7 +38,7 @@ extern "C" void vapour_stage(int level, int stage) {
     place = 0;
     for (int i = 0; i < vapour_placeCount; i++)
         if ((!vapour_places[i].level || vapour_places[i].level == level) && (!vapour_places[i].stage || vapour_places[i].stage == stage)) place = &vapour_places[i];
-    if (!place || place->fires) {
+    if (!place || place->fires || place->fog) {
         const VapourPlace *other = vapour_elsewhere(level, stage);
         if (other) place = other;
     }
@@ -107,7 +107,12 @@ extern "C" void evil_vapour_event(const EvilEvent *e) {
 
 extern "C" void vapour_begin(void *world) {
     GameState *g = g_pGameState;
-    enabled = place && g && g == world && !g->demo && g->level.tileHeader && (place->fires ? vapour_fire_wanted() : vapour_wanted());
+    enabled = place && g && g == world && !g->demo && g->level.tileHeader;
+    if (enabled) {
+        fog.burning = place->fires && vapour_fire_wanted();
+        fog.foggy = place->fog && vapour_fog_wanted();
+        enabled = fog.burning || fog.foggy || (!place->fires && !place->fog && vapour_wanted());
+    }
     vapour_collect = enabled && !g->paused;
     if (!enabled) {
         eventCount = 0;
@@ -124,9 +129,10 @@ extern "C" void vapour_begin(void *world) {
     fog.time = g->frame;
     fog.x = g->camX;
     fog.y = g->camY;
-    fog.r = place->r;
-    fog.g = place->g;
-    fog.b = place->b;
+    int lit = !place->fog || fog.foggy;
+    fog.r = lit ? place->r : 0;
+    fog.g = lit ? place->g : 0;
+    fog.b = lit ? place->b : 0;
     fog.place = place;
     fog.lit[0] = g->tint[0];
     fog.lit[1] = g->tint[1];
@@ -176,7 +182,7 @@ static void Burns(Entity *e) {
 
 extern "C" void vapour_sprite(void *entity) {
     Entity *e = (Entity *)entity;
-    if (place->fires) Burns(e);
+    if (fog.burning) Burns(e);
     if (!InLevel(e)) return;
     const VapourCue *cue = 0;
     for (int c = 0; c < place->cueCount; c++) if (place->cues[c].sprite == e->spriteId) cue = &place->cues[c];

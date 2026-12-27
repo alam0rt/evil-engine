@@ -10,7 +10,7 @@
 #include "panel.h"
 
 extern void AddPrim(void *ot, void *p);
-static int s_on = 1, s_fire, s_psx, s_forced = -2;
+static int s_on = 1, s_fire, s_fog, s_psx, s_forced = -2;
 static int s_light = 100, s_wake = 100, s_flap = 100;
 
 /* What a test asks for with PORT_VAPOUR: -1 = nothing. */
@@ -29,6 +29,8 @@ int vapour_wanted(void) {
 int vapour_fire_wanted(void) {
     return !evil_classic() && forced() && (panel_asked() || (s_fire && (s_forced > 0 || !evil_test_plain())));
 }
+
+int vapour_fog_wanted(void) { return !evil_classic() && forced() && s_fog && (s_forced > 0 || !evil_test_plain()); }
 
 const VapourPlace *vapour_elsewhere(int level, int stage) { return panel_place(level, stage); }
 
@@ -77,6 +79,31 @@ static const char k_mist[] =
     "  vec2 p = gl_TexCoord[0].xy * vec2(0.016,0.019);\n"
     "  vec4 air = texture2D(uFlow, gl_TexCoord[0].zw);\n"
     "  gl_FragColor = vec4(vapour(p, uLight.w, uLight.rgb, air) * min(1.0 + air.z, 1.0), 1.0);\n"
+    "}\n";
+
+/* Fog that lies on the floors: only where the air has it, with puffs that belong to the level and hardly move. */
+static const char k_fog[] =
+    "#version 120\n"
+    "uniform vec4 uLight;\n"
+    "uniform sampler2D uFlow;\n"
+    "float hash(vec2 p) {\n"
+    "  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));\n"
+    "  q += dot(q, q.yzx + 33.33);\n"
+    "  return fract((q.x+q.y)*q.z);\n"
+    "}\n"
+    "float cloud(vec2 p) {\n"
+    "  vec2 a = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n"
+    "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n"
+    "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n"
+    "}\n"
+    "void main() {\n"
+    "  vec4 air = texture2D(uFlow, gl_TexCoord[0].zw);\n"
+    "  float t = uLight.w * 0.25;\n"
+    "  vec2 p = gl_TexCoord[0].xy * vec2(0.030,0.052) - air.xy*0.5;\n"
+    "  p += 0.9 * vec2(cloud(p*0.7+vec2(t*0.5,0)), cloud(p*0.9+vec2(7,-t*0.4)));\n"
+    "  float puffs = 0.52*cloud(p-vec2(t*0.6,0)) + 0.30*cloud(p*2.2+t*vec2(0.3,0.4)) + 0.18*cloud(p*4.9-vec2(t,0));\n"
+    "  float thick = smoothstep(0.05, 0.95, max(air.z, 0.0) * (0.35 + 1.5*puffs));\n"
+    "  gl_FragColor = vec4(uLight.rgb * thick * (0.72 + 0.55*puffs + 0.25*abs(air.w)), 1.0);\n"
     "}\n";
 
 /* Hot air bends the light that goes through it, by how much its heat changes from here to there. Smoke covers
@@ -162,7 +189,8 @@ static VapourField as_set(const VapourField *source) {
     }
     return field;
 }
-static int psx_style(void) { return s_forced >= 0 ? s_forced == 2 : s_psx; }
+/* The console's light is for Soar Head only, or where a test wants it. */
+static int psx_style(const VapourField *f) { return s_forced >= 0 ? s_forced == 2 : s_psx && !f->place->among; }
 
 static void grain_air(float x, float y, float *dx, float *dy) { mist_speed(x, y, dx, dy); }
 
@@ -203,7 +231,7 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
     DotPacket *p = &packets[buffer];
     Mist *mist;
     Uint64 a, b, c;
-    if (psx_style()) return;
+    if (psx_style(source)) return;
     a = SDL_GetPerformanceCounter();
     mist = mist_flow(&field);
     if (!mist) return;
@@ -232,16 +260,17 @@ void vapour_render(const VapourField *source, void *ot, int buffer) {
     static float travelX, travelY;
     static unsigned step;
     Mist *mist;
-    if (psx_style()) {
+    if (psx_style(source)) {
         vapour_grid(f, ot, buffer);
         return;
     }
     if (!(f->r | f->g | f->b)) return;
-    static LightProgram shader = { .fragment = k_mist };
+    static LightProgram shader = { .fragment = k_mist }, on_floors = { .fragment = k_fog };
     static LightPacket packets[2];
     LightPacket *p = &packets[buffer];
     SetLightField(p);
-    p->shader = &shader;
+    p->shader = f->foggy ? &on_floors : &shader;
+    p->level = f->place->among;
     mist = mist_flow(f);
     if (!mist) return;
     write_sums(f, mist);
@@ -282,6 +311,9 @@ static const PortSetting k_settings[] = {
     { "fire_smoke", &s_fire, 0, 1, "what burns heats the air: smoke that curls, and shimmering",
       SETTING_PICTURE, "FIRE SMOKE", "WHAT BURNS HEATS THE AIR: SMOKE, AND SHIMMERING ABOVE IT",
       .looks = 1, .locked = evil_locked, .play = EVIL_PART },
+    { "castle_fog", &s_fog, 0, 1, "fog on the floors of the Castle, behind its ramparts",
+      SETTING_PICTURE, "CASTLE FOG", "FOG LIES BEHIND THE RAMPARTS OF THE CASTLE, AND WHO RUNS THROUGH STIRS IT",
+      .looks = 1, .locked = evil_locked, .play = EVIL_PART },
     { "mist_psx", &s_psx, 0, 1, "Soar Head mist (F3): 0 = PC fluid, 1 = PSX grid",
       SETTING_PICTURE, "MIST STYLE", "SOAR HEAD. PC FLUID OR THE PSX LIGHT GRID", "F3",
       .locked = evil_classic, .text = style_text },
@@ -303,7 +335,7 @@ static const PortSetting k_settings[] = {
 
 static int key(int sym) {
     if (sym != SDLK_F3) return panel_key(sym);
-    if (host_setting_move(&k_settings[2], 1)) port_log("mist: %s", s_psx ? "PSX" : "PC");
+    if (host_setting_move(&k_settings[3], 1)) port_log("mist: %s", s_psx ? "PSX" : "PC");
     return 1;
 }
 static void event(const EvilEvent *e) {

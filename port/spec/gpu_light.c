@@ -6,14 +6,15 @@
 enum { ADDED = 1 << 5, PER_PIXEL = 2, HAZE_REACH = 6 };
 
 static void sheet(const GpuPlace *at, const LightPacket *p) {
-    int i;
+    int i, level = p && p->level;
+    float moveX = level ? at->moveX : 0, moveY = level ? at->moveY : 0;
     glBegin(GL_TRIANGLE_STRIP);
     for (i = 0; i < 4; i++) {
         int x = (i & 1) ? VIEW_W + at->marginX : -at->marginX;
         int y = (i & 2) ? VIEW_H + at->marginY : -at->marginY;
         if (p) {
-            float u = (x - VIEW_W / 2) / p->cell, v = (y - VIEW_H / 2) / p->cell;
-            glTexCoord4f(x + p->x, y + p->y, 0.5f + (u + 0.5f + p->offX) / p->flow->w, 0.5f + (v + 0.5f + p->offY) / p->flow->h);
+            float u = (x - moveX - VIEW_W / 2) / p->cell, v = (y - moveY - VIEW_H / 2) / p->cell;
+            glTexCoord4f(x - moveX + p->x, y - moveY + p->y, 0.5f + (u + 0.5f + p->offX) / p->flow->w, 0.5f + (v + 0.5f + p->offY) / p->flow->h);
         } else {
             glTexCoord2f((float)(i & 1), (float)!(i & 2));
         }

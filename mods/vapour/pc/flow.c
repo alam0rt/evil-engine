@@ -27,6 +27,9 @@ static float hollow[CELLS], openX[CELLS], openY[CELLS];
 static float share[CELLS];              /* 1 / how many of the four sides are open  */
 static unsigned char solid[CELLS], near[CELLS];     /* near: too close to a wall to jump */
 static float windX, windY;              /* of the last step                         */
+static float want[CELLS];               /* the fog, while nothing happens           */
+static int other_bed, fresh;            /* that has to be made anew; and there are cells that just came to the grid: */
+#define FRESH -1.0f                     /* in smoke[]: here nobody has been, so all of the fog is there */
 enum { REACH = 4 };                     /* cells per step, the most there is        */
 static float *pressure = pressures[0], *other = pressures[1];
 
@@ -36,6 +39,7 @@ static int at(int x, int y) { return (y + 1) * ROW + x + 1; }
 
 static void open_up(void) {
     int i, x, y;
+    other_bed = 1;
     memset(near, 0, sizeof near);
     for (i = 0; i < CELLS; i++) hollow[i] = !solid[i];
     for (i = 0; i < CELLS - ROW; i++) {
@@ -71,7 +75,8 @@ void flow_start(int w, int h, float wx, float wy) {
     memset(nextSmoke, 0, sizeof nextSmoke);
     memset(curls, 0, sizeof curls);
     memset(source, 0, sizeof source);
-    memset(smoke, 0, sizeof smoke);
+    for (i = 0; i < CELLS; i++) smoke[i] = FRESH;
+    fresh = 1;
     memset(pressures, 0, sizeof pressures);
     memset(cells, 0, sizeof cells);
     memset(heat, 0, sizeof heat);
@@ -100,7 +105,8 @@ void flow_move(int right, int down) {
     }
     shift(airX, right, down, windX);
     shift(airY, right, down, windY);
-    shift(smoke, right, down, 0);
+    shift(smoke, right, down, FRESH);
+    fresh = other_bed = 1;
     shift(pressure, right, down, 0);
     if (!hot) return;
     warm[0] = warm[0] > right ? warm[0] - right : 0;
@@ -296,6 +302,7 @@ static void fires(const FlowStep *s) {
             u[x] *= slow;
             v[x] = (v[x] - h[x] * s->lift) * slow;
         }
+        if (s->fog) for (x = l; x < r; x++) nextSmoke[at(x, y)] *= 1 - s->fog->dry * (h[x] < 1 ? h[x] : 1);
         for (x = l; x < r; x++) {
             out[x * 4] = h[x];
             out[x * 4 + 1] = d[x];
@@ -311,7 +318,76 @@ static void fires(const FlowStep *s) {
     hot = hotBox[2] > 0;
 }
 
-static void push(const FlowPush *p) {
+/* It lies on every floor, thicker here and thinner there, and thins out to its top. Then its edges get soft, at the
+ * end of a floor and where one is a step higher than the next. */
+static void make_bed(const FlowFog *f) {
+    enum { SOFTER = 6 };
+    static float soft[CELLS];
+    int x, y, n;
+    memset(want, 0, sizeof want);
+    for (x = 0; x < W; x++) {
+        float at_x = (x + f->left) * f->cell, high;
+        float thick = 0.62f + 0.24f * sinf(at_x * 0.021f) + 0.2f * sinf(at_x * 0.053f + 2) + 0.12f * sinf(at_x * 0.13f);
+        int up = -1;
+        if (thick < 0.12f) thick = 0.12f;
+        high = f->high * (0.55f + 0.75f * thick);
+        for (y = H - 1; y >= 0; y--) {
+            int i = at(x, y);
+            if (solid[i]) up = 0;
+            else if (up >= 0) {
+                if (up < high) want[i] = f->amount * thick * (1 - up / high);
+                up++;
+            }
+        }
+    }
+    for (n = 0; n < SOFTER; n++) {
+        for (y = 0; y < H; y++) {
+            const float *p = want + at(0, y), *in = hollow + at(0, y), *a = openX + at(0, y), *b = openY + at(0, y);
+            float *q = soft + at(0, y);
+            for (x = 0; x < W; x++)
+                q[x] = in[x] * (p[x] + 0.2f * ((p[x - 1] - p[x]) * a[x - 1] + (p[x + 1] - p[x]) * a[x]
+                                               + (p[x - ROW] - p[x]) * b[x - ROW] + (p[x + ROW] - p[x]) * b[x]));
+        }
+        memcpy(want, soft, sizeof want);
+    }
+}
+
+static void lay_fog(const FlowFog *f) {
+    static FlowFog last;
+    int i, x, y;
+    if (f && (other_bed || memcmp(&last, f, sizeof last))) {
+        last = *f;
+        make_bed(f);
+        other_bed = 0;
+    }
+    if (!fresh) return;
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) if (smoke[i = at(x, y)] < 0) smoke[i] = f ? want[i] : 0;
+    for (i = 0; i < CELLS; i++) if (smoke[i] < 0) smoke[i] = 0;
+    fresh = 0;
+}
+
+/* At its edges the air could slide down and outwards for ever, and get heavier on the way. So a little too much or too
+ * little weighs next to nothing, and what is left of a push ends. */
+#define LITTLE 1.0f                     /* times how much is too much: from 1 on it has its whole weight */
+
+static void fog(const FlowFog *f) {
+    int x, y;
+    for (y = 0; y < H; y++) {
+        const float *all = want + at(0, y);
+        float *u = nextX + at(0, y), *v = nextY + at(0, y), *s = nextSmoke + at(0, y);
+        int edge = y < 2 || y >= H - 2;
+        for (x = 0; x < W; x++) if (edge || x < 2 || x >= W - 2) s[x] = all[x];     /* it goes on outside of the grid */
+        for (x = 0; x < W; x++) {
+            float more = s[x] - all[x], slow = 1 - f->drag * (s[x] < 1 ? s[x] : 1), some = fabsf(more) * LITTLE;
+            u[x] *= slow;
+            v[x] = (v[x] + more * (some < 1 ? some : 1) * f->weight) * slow;
+            s[x] = all[x] + more * (1 - (more > 0 ? f->gone : f->back));
+        }
+    }
+}
+
+/* Fog can only be gathered where there is some. */
+static void push(const FlowPush *p, int foggy) {
     int l = (int)floorf(p->x), t = (int)floorf(p->y), r = p->radius, x, y;
     int right = l + r < W - 1 ? l + r : W - 1, bottom = t + r < H - 1 ? t + r : H - 1;
     for (y = t > r ? t - r : 0; y <= bottom; y++) for (x = l > r ? l - r : 0; x <= right; x++) {
@@ -322,12 +398,12 @@ static void push(const FlowPush *p) {
         nextX[i] += p->dx * w;
         nextY[i] += p->dy * w;
         source[i] += p->burst * w;
-        nextSmoke[i] += (1.0f - nextSmoke[i]) * w * p->smoke;
+        nextSmoke[i] += (1.0f - nextSmoke[i]) * w * p->smoke * (!foggy || nextSmoke[i] > 0.5f ? 1 : 2 * nextSmoke[i]);
     }
 }
 
 /* Restore some of the small eddies lost to interpolation. */
-static void curl(float strength) {
+static void curl(float strength, float rest) {
     int x, y;
     for (y = 0; y < H; y++) {
         const float *u = nextX + at(0, y), *v = nextY + at(0, y);
@@ -340,6 +416,7 @@ static void curl(float strength) {
         for (x = 0; x < W; x++) {
             float dx = fabsf(c[x + 1]) - fabsf(c[x - 1]), dy = fabsf(c[x + ROW]) - fabsf(c[x - ROW]);
             float force = strength * c[x] / sqrtf(dx * dx + dy * dy + 0.00001f);
+            if (rest > 0) force *= c[x] * c[x] / (c[x] * c[x] + rest * rest);
             u[x] += dy * force;
             v[x] -= dx * force;
         }
@@ -402,10 +479,12 @@ static void project(int passes, float hold) {
 
 void flow_step(const FlowStep *s) {
     int i;
+    lay_fog(s->fog);
     advect(s);
-    for (i = 0; i < s->count; i++) push(&s->push[i]);
+    for (i = 0; i < s->count; i++) push(&s->push[i], s->fog != 0);
     if (hot || s->fireCount) fires(s);
-    curl(s->curl);
+    if (s->fog) fog(s->fog);
+    curl(s->curl, s->rest);
     project(s->passes, s->hold);
     windX = s->windX;
     windY = s->windY;

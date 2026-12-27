@@ -68,6 +68,8 @@ typedef struct VapourPlace {
     short grainCount;
     VapourWind wind;
     unsigned char fires;    /* 1 = what burns there heats the air and smokes */
+    /* Fog on the floors, in the light of r, g, b: how thick, in percent (more than 100 is well), and so many pixels high. */
+    short fog, fogHigh;
 } VapourPlace;
 
 extern const VapourPlace vapour_places[];
@@ -85,6 +87,7 @@ typedef struct VapourField {
     unsigned char r, g, b;
     unsigned char lit[3];   /* how the level lights its sprites, 128 = as they are  */
     int windX, windY;       /* now, in 1/256 of a pixel per step                    */
+    unsigned char burning, foggy;   /* the player wants them, and this place has them */
     const VapourPlace *place;
     int count;
     Puff puffs[MAX_PUFFS];
@@ -120,6 +123,7 @@ void vapour_wind(const VapourWind *w, unsigned time, int *x, int *y);
 /* ---- what pc/ and psx/ have to say ---------------------------------------- */
 int vapour_wanted(void);
 int vapour_fire_wanted(void);
+int vapour_fog_wanted(void);
 int vapour_test_counters(void);           /* 1 = a test wants the whole HUD to be seen */
 const VapourPlace *vapour_elsewhere(int level, int stage);   /* for a stage without a row, or 0 */
 void vapour_render(const VapourField *field, void *ot, int buffer);
