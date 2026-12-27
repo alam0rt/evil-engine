@@ -28,7 +28,7 @@ extern void AddPrim(void *ot, void *p);
     "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n" \
     "}\n" \
     "void main() {\n" \
-    "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, y = gl_TexCoord[0].y, cam = gl_TexCoord[0].x - sx, t = uLight.w;\n" \
+    "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, y = gl_TexCoord[0].y, cam = gl_TexCoord[0].x - sx, t = uLight.w * 0.5;\n" \
     "  float sum = 0.0;\n" \
     "  for (int i = 0; i < 3; i++) {\n" \
     "    float s = (STRIP + (float(i) + 0.5) / 3.0) / 4.0;\n"                /* 0 = far, 1 = near */ \
@@ -36,15 +36,15 @@ extern void AddPrim(void *ot, void *p);
     "    float up = (base - y) / high;\n"                                    /* 0 = on the water */ \
     "    if (up > 1.0 || up < -0.4) continue;\n" \
     "    float near = pow((base - 148.0) / 68.0, 1.25) * 0.5;\n"             /* as fast as the strips were */ \
-    "    vec2 p = vec2((sx + cam * near) / (34.0 + 190.0 * near) + 17.3 * s, up * 1.1 + 40.0 * s);\n" \
-    "    p.x += t * 0.10;\n" \
+    "    vec2 p = vec2((sx + cam * near) / (55.0 + 300.0 * near) + 17.3 * s, up * 1.1 + 40.0 * s);\n" \
+    "    p.x += t * 0.03;\n" \
     "    vec2 q = p + 0.55 * vec2(cloud(p * 1.6 + vec2(t * 0.09, -t * 0.16)), cloud(p * 1.6 + vec2(7.7, -t * 0.13)));\n" \
     "    float puff = 0.55 * cloud(q * vec2(1.0, 1.5)) + 0.30 * cloud(q * vec2(2.4, 3.2) + 3.1) + 0.15 * cloud(q * vec2(5.5, 6.0));\n" \
     "    float bank = cloud(vec2(p.x * 0.31 + 9.0 * s, t * 0.05));\n"        /* here more of it, there less */ \
     "    float lies = smoothstep(-0.4, 0.12, up) * pow(max(1.0 - up, 0.0), 1.8);\n" \
     "    sum += lies * smoothstep(0.47 + 0.16 * up, 0.98, puff + 0.42 * (bank - 0.42)) * (0.6 + 0.4 * s);\n" \
     "  }\n" \
-    "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-1.3 * sum)), 1.0);\n" \
+    "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-0.75 * sum)), 1.0);\n" \
     "}\n"
 
 int lake_on;
@@ -79,8 +79,9 @@ void vapour_lake(const VapourLake *lake, int strip, int camX, unsigned time, voi
     AddPrim(ot, p);
 }
 
-/* A column that rises, wanders and frays. gl_TexCoord[0].y is how high in the steam, .z the
- * place in the picture; uFlow has one column in each cell: x, half its width, a number of its own, its foot. */
+/* A tendril: mist turns in a whirl on the water, is drawn together, and goes up in three strands that wind
+ * round each other. The higher, the wider, the slower to be seen, and the further it leans.
+ * gl_TexCoord[0].zw is the place in the picture; uFlow has one in each cell: x, how wide, a number of its own, its foot. */
 static const char k_steam[] =
     "#version 120\n"
     "uniform vec4 uLight;\n"
@@ -97,28 +98,44 @@ static const char k_steam[] =
     "}\n"
     "void main() {\n"
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0 + 160.0, y = (gl_TexCoord[0].w - 0.5) * 1024.0 + 120.0;\n"
-    "  float t = uLight.w, up = gl_TexCoord[0].y;\n"
-    "  float sum = 0.0, core = 0.0;\n"
+    "  float t = uLight.w, sum = 0.0;\n"
     "  for (int i = 0; i < 6; i++) {\n"
     "    vec4 c = texture2D(uFlow, vec2((float(i) + 0.5) / 8.0, 0.5));\n"
-    "    if (c.y < 1.0 || abs(sx - c.x) > c.y * 2.6) continue;\n"
-    "    float v = up / c.y, above = (c.w - y) / c.y;\n"                       /* in halves of its width */
-    "    float sway = (cloud(vec2(v * 0.22 + c.z, t * 0.35)) - 0.5) * 1.1 + (cloud(vec2(v * 0.8 + c.z, 3.0 + t * 0.6)) - 0.5) * 0.45;\n"
-    "    float d = (sx - c.x) / c.y - sway;\n"
-    "    float thick = 0.80 + 0.45 * cloud(vec2(v * 0.30 + c.z, 9.0 + t * 0.2));\n"   /* here wider, there narrower */
-    "    thick *= 1.0 + 0.9 * exp(-max(above, 0.0) * 1.6);\n"                  /* it spreads on the water */
-    "    float body = exp(-d * d * 2.6 / (thick * thick));\n"
-    "    vec2 p = vec2(d * 1.15 + c.z, v * 0.55);\n"
-    "    vec2 q = p + 0.60 * (vec2(cloud(p * 1.5 + vec2(0, t * 0.5)), cloud(p * 1.5 + vec2(5.2, t * 0.4))) - 0.5);\n"
-    "    q += 0.16 * (vec2(cloud(q * 3.4 + 1.7), cloud(q * 3.4 + 8.1)) - 0.5);\n"
-    "    float puff = 0.55 * cloud(q * 1.6) + 0.30 * cloud(q * 3.5 + 3.1) + 0.15 * cloud(q * 7.5);\n"
-    "    float thread = 1.0 - abs(2.0 * cloud(vec2(q.x * 1.5 + 4.0, q.y * 0.75)) - 1.0);\n"       /* bright strands, as in the original */
-    "    float foot = smoothstep(-0.45, 0.35, above);\n"
-    "    sum += foot * body * (0.22 + 0.85 * smoothstep(0.15, 0.80, puff));\n"
-    "    core += foot * body * body * pow(thread, 3.5) * (0.30 + 0.70 * puff);\n"
+    "    float w = c.y, dx = sx - c.x, up = c.w - y;\n"
+    "    if (w < 1.0 || abs(dx) > w * 7.0 || up < -w) continue;\n"
+    "    float high = 110.0 + 5.0 * w, n = max(up, 0.0) / high;\n"
+    /* the whirl on the water, seen from the side: flat */
+    "    vec2 flat_ = vec2(dx / (w * 2.6), up / (w * 0.60));\n"
+    "    float r = length(flat_);\n"
+    "    if (r < 1.6) {\n"
+    "      float turn = atan(flat_.y, flat_.x) * 2.0 + 6.5 * sqrt(r) + t * 0.55 + c.z;\n"
+    "      float arm = 0.5 + 0.5 * sin(turn + 2.2 * cloud(flat_ * 2.3 + c.z));\n"
+    "      sum += exp(-2.2 * r * r) * (0.16 + 0.62 * arm * arm);\n"
+    "    }\n"
+    "    if (n < 1.0) {\n"
+    "      float lean = high * pow(n, 1.35) * (0.17 * sin(n * 3.6 - t * 0.21 + c.z) + 0.34 * (cloud(vec2(n * 1.9 - t * 0.10, c.z)) - 0.5));\n"
+    "      float x = dx - lean;\n"
+    "      vec2 p = vec2(x / w, (up - t * 5.0) / w);\n"                                       /* slowly up */
+    "      vec2 curl = vec2(cloud(p * 0.9 + c.z), cloud(p * 0.9 + vec2(c.z, 7.7))) - 0.5;\n"
+    "      curl += 0.45 * (vec2(cloud(p * 2.1 + curl), cloud(p * 2.1 + vec2(3.3, 1.2) + curl)) - 0.5);\n"
+    "      x += w * curl.x * (0.25 + 1.2 * n);\n"
+    "      float round_ = w * (0.95 * exp(-n * 11.0) + 0.24 + 0.95 * n);\n"
+    "      float puff = 0.6 * cloud(p * 0.8 + 1.3 * curl) + 0.4 * cloud(p * 1.9 + 1.3 * curl);\n"
+    "      float strands = 0.0;\n"
+    "      for (int j = 0; j < 3; j++) {\n"
+    "        float a = float(j) * 2.094 + n * (8.0 + 1.5 * sin(c.z)) - t * 0.42 + c.z * 1.7;\n"
+    "        float thin = w * (0.15 + 0.36 * n) * (0.8 + 0.5 * cloud(vec2(n * 5.0 - t * 0.12, c.z + float(j) * 3.0)));\n"
+    "        float d = (x - round_ * sin(a)) / thin;\n"
+    "        strands += exp(-d * d) * (0.62 + 0.38 * cos(a));\n"                               /* in front brighter than behind */
+    "      }\n"
+    "      float inside = x / (round_ * 1.25);\n"
+    "      float veil = exp(-inside * inside * 1.4) * 0.30;\n"
+    "      float fades = pow(1.0 - n, 0.9) * smoothstep(-0.01, 0.05, n);\n"
+    "      sum += fades * (strands * (0.25 + 0.75 * smoothstep(0.22, 0.72, puff)) * 0.90 + veil * (0.4 + puff));\n"
+    "    }\n"
     "  }\n"
-    "  vec3 colour = vec3(0.42, 0.80, 0.78) * sum + vec3(0.40, 0.62, 0.64) * core;\n"
-    "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-1.25 * colour)), 1.0);\n"
+    "  vec3 colour = vec3(0.50, 0.88, 0.87) * (1.0 - exp(-0.85 * sum));\n"
+    "  gl_FragColor = vec4(uLight.rgb * colour, 1.0);\n"
     "}\n";
 
 void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, int buffer) {
@@ -148,7 +165,7 @@ void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, 
     p->cell = 1024.0f / CELLS;
     p->offX = p->offY = -0.5f;
     p->x = 0;
-    p->y = steam->up;
+    p->y = 0;
     p->time = time * 0.02f;
     p->r = steam->r;
     p->g = steam->g;

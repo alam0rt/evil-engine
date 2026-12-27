@@ -15,16 +15,16 @@ extern "C" const VapourLake vapour_lakes[] = {
 };
 extern "C" const int vapour_lakeCount = COUNT(vapour_lakes);
 
-/* The columns are of three kinds, 28, 40 and 56 pixels wide, the nearer the wider. */
+/* The level has columns there, as high as the screen. Here a tendril rises from the lake at each. */
 extern "C" const VapourPlumes vapour_plumes[] = {
-    { 14, 2, 5, 14, 212, 100, 100, 100, { 126, 270, 430 } },
-    { 14, 2, 6, 20, 262, 100, 100, 100, { 151, 439 } },
-    { 14, 3, 4, 14, 228, 100, 100, 100, { 126, 270, 430 } },
-    { 14, 3, 5, 20, 270, 100, 100, 100, { 151, 439 } },
-    { 14, 3, 9, 28, 400, 100, 100, 100, { 175 } },
-    { 14, 5, 4, 14, 212, 105, 62, 98, { 46, 270, 654 } },
-    { 14, 5, 5, 20, 262, 105, 62, 98, { 215, 791, 1031 } },
-    { 14, 5, 8, 28, 400, 105, 62, 98, { 127, 383, 1023, 1263 } },
+    { 14, 2, 5, 18, 200, 100, 100, 100, { 126, 270, 430 } },
+    { 14, 2, 6, 29, 222, 100, 100, 100, { 151, 439 } },
+    { 14, 3, 4, 18, 210, 100, 100, 100, { 126, 270, 430 } },
+    { 14, 3, 5, 29, 226, 100, 100, 100, { 151, 439 } },
+    { 14, 3, 9, 38, 238, 100, 100, 100, { 175 } },
+    { 14, 5, 4, 18, 200, 105, 62, 98, { 46, 270, 654 } },
+    { 14, 5, 5, 29, 222, 105, 62, 98, { 215, 791, 1031 } },
+    { 14, 5, 8, 38, 236, 105, 62, 98, { 127, 383, 1023, 1263 } },
 };
 extern "C" const int vapour_plumeCount = COUNT(vapour_plumes);
 
@@ -58,7 +58,7 @@ extern "C" int lake_hides(void *grid) {
     return 0;
 }
 
-/* As the game places the layer: with the camera, and up by its speed in eighths of a pixel. */
+/* With the camera to the sides, as the layer. The lake does not go up and down with it, and so they do not. */
 static void Steam(int which) {
     GameState *g = g_pGameState;
     const VapourPlumes *p = plumes[which];
@@ -68,15 +68,14 @@ static void Steam(int which) {
     steam.count = 0;
     steam.wide = p->wide;
     steam.foot = p->foot;
-    steam.up = ((g->camY * d->scrollY) >> 16) - (s32)(g->frame * d->speedY) / 8.0f;
     steam.r = d->tint.r * p->r / 12800.0f;
     steam.g = d->tint.g * p->g / 12800.0f;
     steam.b = d->tint.b * p->b / 12800.0f;
     for (int i = 0; i < PLUMES_MOST && p->x[i]; i++) {
         int x = p->x[i] - cam;
-        if (wrap) while (x < -160 - 2 * p->wide) x += wrap;
-        for (; x < 480 + 2 * p->wide && steam.count < most; x += wrap) {
-            if (x > -160 - 2 * p->wide) {
+        if (wrap) while (x < -160 - 8 * p->wide) x += wrap;
+        for (; x < 480 + 8 * p->wide && steam.count < most; x += wrap) {
+            if (x > -160 - 8 * p->wide) {
                 steam.x[steam.count] = x;
                 steam.seed[steam.count++] = i * 7.3f + p->layer * 3.1f;
             }

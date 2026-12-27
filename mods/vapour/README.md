@@ -157,5 +157,6 @@ a row for fires start without wind, mist and grains. A panel shows the numbers:
 
 Ynt Eggs lays four see-through strips over its lake, which repeat. `lake_mist` (off by default) puts three sheets of
 mist in the place of each, at the same depth, in the same colours and as fast (`game/vapour_lake.cc`, `pc/lake.c`).
-The tall plumes of parts 2, 3 and 5
-are steam that rises from the lake, each where the level has one. Nothing pushes either yet. For tests: `PORT_LAKE=1`.
+Where parts 2, 3 and 5 have
+columns as high as the screen, tendrils of steam rise from whirls on the water instead. Nothing pushes either yet.
+For tests: `PORT_LAKE=1`.

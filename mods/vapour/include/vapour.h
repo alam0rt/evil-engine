@@ -135,11 +135,11 @@ void lake_draw(void *grid);                 /* it would be drawn now */
 int  vapour_lake_wanted(void);
 void vapour_lake(const VapourLake *lake, int strip, int camX, unsigned time, void *ot, int buffer);
 
-/* Steam that rises from it: a layer with some columns, which goes up. */
+/* Tendrils of steam that rise from it, in the place of a layer with columns. */
 enum { PLUMES_MOST = 4, PLUME_LAYERS = 3 };
 typedef struct VapourPlumes {
     unsigned char level, stage, layer;
-    unsigned char wide;                     /* half of a column, in pixels          */
+    unsigned char wide;                     /* the larger, the wider and the higher */
     short foot;                             /* where they stand on the water, on screen */
     unsigned char r, g, b;                  /* 100 = the blue of part 2             */
     short x[PLUMES_MOST];                   /* the middle of each, in the layer; 0 = no more */
@@ -147,7 +147,6 @@ typedef struct VapourPlumes {
 typedef struct VapourSteam {                /* where they are now                   */
     float x[PLUMES_MOST + 2], seed[PLUMES_MOST + 2];
     int count, wide, foot;
-    float up;                               /* so many pixels it has risen, with the camera */
     float r, g, b;
 } VapourSteam;
 extern const VapourPlumes vapour_plumes[];
