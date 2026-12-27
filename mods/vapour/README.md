@@ -185,6 +185,10 @@ into drops that fly on with the wind, and behind it is dry.
 Ynt Death Garden has haze between its three rows of plants (`HAZE` in `lake.c`): thicker at the back, rising very slowly, with
 light that comes in aslant from above.
 
+Every level that has no weather of its own gets a little haze between its far layers (`depth_haze`, on by default, never in
+Klassic). Nothing is set by hand: the layers' speed says how far away they are, and the colour is that of what stands furthest
+away. The canals, which are seen from above, have none.
+
 Fire, shots, explosions, lamps and lightning light what is near them (`fire_light`, off by default). Which sprites do, in which
 of their pictures, how far and in what colour is one table, `game/vapour_shines.cc`, and works in every level; below it is how
 strong the light is in each level. Nothing is painted over the picture: tiles and sprites get back the colours that the level's

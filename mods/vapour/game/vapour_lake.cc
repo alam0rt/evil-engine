@@ -76,11 +76,50 @@ static int pourCount;
 static const VapourFalls *falls;
 static void *fallsGrid;
 static struct { void *layer; const VapourWisps *how; } ribbons[WISPS];
-static void *hidden[16], *woodGrids[16];
+static void *hiddenGrids[16], *woodGrids[16];
 static int deepCount, ribbonCount, levelNow, stageNow;
 
 static const VapourLake *lake;
 static void *strips[LAKE_STRIPS], *still;
+
+/* Every other level has a little haze between its far layers (setting depth_haze). Which layers those are, their speed
+ * says; its colour is that of the furthest one. */
+enum { HAZE_PART = 42 };
+static VapourLake haze;
+static int hazeColour;                  /* 1 = it is known */
+static void FindHaze() {
+    GameState *g = g_pGameState;
+    int far[16], n = 0, i, k;
+    if (!levelNow || levelNow == 4 || (levelNow == 23 && stageNow == 2)) return;    /* the canals are seen from above; that part is good as it is */
+    int front = -1;
+    for (i = 0; i < g->level.LayerCount(); i++) {
+        LayerDef *d = g->level.Layer(i);
+        if (!d->skip && d->kind != 3 && d->scrollX == 0x10000 && d->scrollY == 0x10000 && d->z < 1000 && d->z > front) front = d->z;
+    }
+    for (i = 0; i < g->level.LayerCount() && n < 16; i++) {
+        LayerDef *d = g->level.Layer(i);
+        if (d->skip || d->kind || d->z >= front || d->scrollX >= 0xF800) continue;
+        for (k = n++; k > 0 && g->level.Layer(far[k - 1])->z > d->z; k--) far[k] = far[k - 1];
+        far[k] = i;
+    }
+    /* Of those that are as far away as another, only the last. */
+    for (i = k = 0; i < n; i++) if (i == n - 1 || g->level.Layer(far[i + 1])->scrollX - g->level.Layer(far[i])->scrollX > 0x800) far[k++] = far[i];
+    n = k;
+    if (!n) return;
+    haze.level = levelNow;
+    haze.stage = stageNow;
+    haze.also = ALSO_HAZE;
+    haze.thick = HAZE_PART;
+    for (i = 0; i < LAKE_STRIPS; i++) haze.strips[i] = NO_STRIP;
+    if (n == 1) haze.strips[1] = far[0];
+    else {
+        haze.strips[0] = far[0];
+        haze.strips[1] = far[n / 2];
+        if (n > 2) haze.strips[2] = far[n - 1];
+    }
+    hazeColour = 0;
+    lake = &haze;
+}
 
 extern "C" void lake_stage(int level, int stage) {
     deepCount = ribbonCount = pourCount = 0;
@@ -97,9 +136,10 @@ extern "C" void lake_stage(int level, int stage) {
     for (int i = 0; i < (int)COUNT(woodsAt); i++) if (woodsAt[i].level == level && woodsAt[i].stage == stage) woods = &woodsAt[i];
     for (int i = 0; i < (int)COUNT(fallsAt); i++) if (fallsAt[i].level == level && fallsAt[i].stage == stage) falls = &fallsAt[i];
     for (int i = 0; i < LAKE_STRIPS; i++) strips[i] = 0;
-    for (int i = 0; i < 16; i++) hidden[i] = woodGrids[i] = 0;
+    for (int i = 0; i < 16; i++) hiddenGrids[i] = woodGrids[i] = 0;
     for (int i = 0; i < vapour_lakeCount; i++)
         if (vapour_lakes[i].level == level && vapour_lakes[i].stage == stage) lake = &vapour_lakes[i];
+    if (!lake) FindHaze();
 }
 /* Layers get their speed when a part begins: whether they go with the camera is settled there. */
 static const VapourStrip *StripOf(int number) {
@@ -170,19 +210,19 @@ extern "C" void lake_layer(int number, void *grid) {
     }
     if (lake && number == lake->at) still = grid;
     if (falls && number == falls->at) fallsGrid = grid;
-    hidden[number & 15] = lake && (lake->hide >> number & 1) ? grid : 0;
+    hiddenGrids[number & 15] = lake && (lake->hide >> number & 1) ? grid : 0;
     for (int i = 0; lake && i < LAKE_STRIPS; i++) if (lake->strips[i] == number) strips[i] = grid;
 }
 static int Here() {
     GameState *g = g_pGameState;
     return g && !g->demo && g->level.tileHeader;
 }
-static int Shown() { return Here() && lake && (lake->also ? vapour_also_wanted() : vapour_lake_wanted()); }
+static int Shown() { return Here() && lake && (lake == &haze ? vapour_haze_wanted() : lake->also ? vapour_also_wanted() : vapour_lake_wanted()); }
 extern "C" int lake_hides(void *grid) {
     if (!grid || !Here()) return 0;
     for (int i = 0; i < ribbonCount; i++) if (ribbons[i].layer == grid) return vapour_also_wanted();
     if (!Shown()) return 0;
-    for (int i = 0; i < 16; i++) if (hidden[i] == grid) return 1;
+    for (int i = 0; i < 16; i++) if (hiddenGrids[i] == grid) return 1;
     if (lake->also) return 0;
     for (int i = 0; i < LAKE_STRIPS; i++) if (strips[i] == grid) return 1;
     return 0;
@@ -270,10 +310,64 @@ static void Woods(void *grid) {
     if (woods->rainFar && grid == woodGrids[woods->rainFar]) vapour_rain(0, 0, 0, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
     if (woods->rainNear && grid == woodGrids[woods->rainNear]) vapour_rain(1, bodies, bodyCount, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
+/* The colours of one tile, from the video memory; what is see-through is 0. */
+static void Dots(const TileInfo *t, u16 *out) {
+    u16 dots[16 * 10], colours[256];
+    VramRect r;
+    int deep = (t->tpage >> 7 & 3) == 1;
+    r.x = ((t->tpage & 15) << 6) + (t->u >> (deep ? 1 : 2));
+    r.y = (t->tpage >> 4 & 1) << 8 | (t->tpage >> 11 & 1) << 9 | t->v;
+    r.w = deep ? 9 : 5;
+    r.h = 16;
+    StoreImage(&r, dots);
+    r.x = (t->clut & 63) << 4;
+    r.y = t->clut >> 6;
+    r.w = deep ? 256 : 16;
+    r.h = 1;
+    StoreImage(&r, colours);
+    for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++)
+        *out++ = colours[deep ? dots[y * 9 + ((x + (t->u & 1)) >> 1)] >> (((x + t->u) & 1) * 8) & 255
+                              : dots[y * 5 + ((x + (t->u & 3)) >> 2)] >> (((x + t->u) & 3) * 4) & 15];
+}
+/* The colour of what stands furthest away, more that of its light parts than of its dark ones, for haze lightens; with the background where it has holes. */
+static void HazeColour() {
+    GameState *g = g_pGameState;
+    int number = haze.strips[haze.strips[0] == NO_STRIP], sum[3] = { 0, 0, 0 }, n = 0, i, k;
+    LayerDef *d = g->level.Layer(number);
+    u16 *map = g->level.Tilemap(number);
+    int all = d->area.r * d->area.b, step = all / 90 + 1;
+    int tint[3] = { d->tint.r, d->tint.g, d->tint.b };
+    for (i = step / 2; i < all; i += step) {
+        int tile = map[i] & 0xFFF;
+        u16 dots[256];
+        if (tile && tile < g->tileCount) Dots(&g->tiles[tile], dots);
+        else for (k = 0; k < 256; k++) dots[k] = 0;
+        for (k = 0; k < 256; k += 5) {
+            int dot[3], light = 4;
+            for (int c = 0; c < 3; c++) light += dot[c] = dots[k] ? (dots[k] >> (5 * c) & 31) * 255 / 31 * tint[c] / 128 : g->back[c];
+            for (int c = 0; c < 3; c++) sum[c] += dot[c] * light / 16;
+            n += light;
+        }
+    }
+    int most = 1, lift = 100;
+    for (i = 0; i < 3; i++) {
+        sum[i] = n >= 16 ? sum[i] / (n / 16) : 0;
+        if (sum[i] > most) most = sum[i];
+    }
+    if (most < 30) lift = 3000 / most > 300 ? 300 : 3000 / most;       /* haze is never quite black */
+    for (i = 0; i < 3; i++) {
+        int c = sum[i] * lift / 100;
+        if (c > 210) c = 210;
+        haze.deep[i] = c * 9 / 10;
+        (i == 0 ? haze.r : i == 1 ? haze.g : haze.b) = c * 40 / 255;
+    }
+    hazeColour = 1;
+}
 /* What a layer shows now, from the video memory. */
 static void CutFlakes(int near, int number) {
     enum { WIDE = 21 * 16, HIGH = 16 * 16 };
-    static u32 picture[HIGH * WIDE];
+    u32 *picture = (u32 *)vapour_flakes_room(HIGH * WIDE);
+    if (!picture) return;
     GameState *g = g_pGameState;
     LayerDef *d = g->level.Layer(number);
     u16 *map = g->level.Tilemap(number);
@@ -282,26 +376,10 @@ static void CutFlakes(int near, int number) {
     for (int row = 0; row < d->area.b; row++) for (int col = 0; col < d->area.r; col++) {
         int number = map[row * d->area.r + col] & 0xFFF;
         const TileInfo *t = number && number < g->tileCount ? &g->tiles[number] : 0;
-        u16 dots[16 * 10], colours[256];
-        VramRect r;
-        int deep = t ? (t->tpage >> 7 & 3) == 1 : 0;
-        if (t) {
-            r.x = ((t->tpage & 15) << 6) + (t->u >> (deep ? 1 : 2));
-            r.y = (t->tpage >> 4 & 1) << 8 | (t->tpage >> 11 & 1) << 9 | t->v;
-            r.w = deep ? 9 : 5;
-            r.h = 16;
-            StoreImage(&r, dots);
-            r.x = (t->clut & 63) << 4;
-            r.y = t->clut >> 6;
-            r.w = deep ? 256 : 16;
-            r.h = 1;
-            StoreImage(&r, colours);
-        }
+        u16 dots[256];
+        if (t) Dots(t, dots);
         for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
-            u32 c = 0;
-            if (deep) c = dots[y * 9 + ((x + (t->u & 1)) >> 1)] >> ((x + t->u & 1) * 8) & 255;
-            else if (t) c = dots[y * 5 + ((x + (t->u & 3)) >> 2)] >> ((x + t->u & 3) * 4) & 15;
-            c = t ? colours[c] : 0;
+            u32 c = t ? dots[y * 16 + x] : 0;
             if (c) c = (c & 31) * 2106 >> 8 | (c >> 5 & 31) * 2106 >> 8 << 8 | (c >> 10 & 31) * 2106 >> 8 << 16;
             picture[(row * 16 + y) * wide + col * 16 + x] = c;
         }
@@ -326,6 +404,7 @@ extern "C" void lake_draw(void *grid) {
     if (!lake) return;
     if (grid == still && lake->also >= ALSO_WATER && lake->also < ALSO_WOODS && vapour_also_wanted()) Water();
     if (!Shown()) return;
+    if (lake == &haze && !hazeColour) HazeColour();
     if (woods) Woods(grid);
     if (snow && (grid == woodGrids[snow->far] || grid == woodGrids[snow->near])) Snow(grid == woodGrids[snow->near]);
     for (i = LAKE_STRIPS - 1; i >= 0; i--)     /* the last that is added is behind the others */

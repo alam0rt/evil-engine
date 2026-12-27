@@ -25,6 +25,10 @@ static struct Set {
 } sets[2];
 
 void vapour_no_flakes(void) { sets[0].shapeCount = sets[1].shapeCount = 0; }
+unsigned *vapour_flakes_room(int dots) {
+    static unsigned room[21 * 16 * 16 * 16];
+    return dots <= (int)(sizeof room / sizeof room[0]) ? room : 0;
+}
 int vapour_has_flakes(int near) { return sets[near].shapeCount > 0; }
 
 /* All that hangs together is one flake. rgb: 0 = nothing there. */

@@ -148,7 +148,7 @@ typedef struct VapourLake {
                                              * lies between them; ALSO_WATER = and its water mirrors what is above */
     unsigned char sky;                      /* clouds hang down to about this line, over what stands far away; 0 = none */
     unsigned char at;                       /* the water lies before this layer, and over what is behind it */
-    unsigned char thick;                    /* 1 = the mist is high, and curls */
+    unsigned char thick;                    /* 1 = the mist is high, and curls. ALSO_HAZE: so many percent of it, and without rays of light; 0 = all */
     unsigned short hide;                    /* layers it takes the place of, a bit for each */
 } VapourLake;
 enum { ALSO_MIST = 1, ALSO_WATER, ALSO_POOL,     /* a pool: its mirror image is painted */
@@ -175,6 +175,7 @@ int lake_bodies(VapourBody *out);           /* the sprites of this step, BODIES 
 /* Snow that is painted on two layers, one behind the level and one in front of it: their flakes, each by itself. */
 typedef struct VapourSnow { unsigned char level, stage, far, near; } VapourSnow;
 void vapour_no_flakes(void);
+unsigned *vapour_flakes_room(int dots);     /* for the picture they are cut out of; the console has none */
 int  vapour_has_flakes(int near);
 void vapour_flakes(int near, unsigned *rgb, int w, int h);      /* 0xBBGGRR, 0 = nothing; it is used up */
 void vapour_snow(int near, int camX, int camY, int scroll, unsigned time, void *ot, int buffer);
@@ -231,6 +232,7 @@ int lamps_begin(int level, unsigned time, int paused);
 void lamps_see(void *entity);
 void lamps_before(void *item, void *ground);
 int vapour_lamps_wanted(void);
+int vapour_haze_wanted(void);
 void vapour_lamps(const VapourLamp *lamps, int count, int where, unsigned time, int camX, int camY, void *ot, int buffer);
 int vapour_wanted(void);
 int vapour_fire_wanted(void);

@@ -174,20 +174,20 @@ static float bed(int n, int strip) { return (n + 0.5f + 0.34f * sinf(n * 2.4f + 
     AIR_NOISE \
     "void main() {\n" \
     "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125)).xy;\n" \
-    "  vec3 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875)).rgb;\n" \
+    "  vec4 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875));\n"               /* and how much of it */ \
     "  float t = uLight.w, y = gl_TexCoord[0].y, lit = 1.0 - smoothstep(-30.0, 260.0, y);\n" \
     "  float x = gl_TexCoord[0].x + air.x * (7.0 + 4.0 * STRIP), size = 130.0 + 45.0 * STRIP;\n" \
     "  vec2 p = vec2(x / size, (y + t * (3.0 + 2.0 * STRIP)) / (size * 0.55)) + STRIP * 7.3;\n" \
     "  vec2 curl = vec2(cloud(p * 1.4 + vec2(0.0, t * 0.05)), cloud(p * 1.4 + vec2(5.2, -t * 0.04))) - 0.5;\n" \
     "  float puff = 0.62 * cloud(p + 1.1 * curl) + 0.38 * cloud(p * 2.4 + 1.6 * curl + 3.1);\n" \
     "  float across = gl_TexCoord[0].x + y * 0.62;\n" \
-    "  float rays = smoothstep(0.42, 0.85, 0.65 * cloud(vec2(across / 58.0, t * 0.05 + STRIP * 9.0)) + 0.35 * cloud(vec2(across / 19.0, t * 0.08))) * lit;\n" \
-    "  float thick = DENSE * (0.42 + 0.95 * smoothstep(0.22, 0.78, puff) + 0.35 * rays);\n" \
-    "  vec3 colour = shade + uLight.rgb * ((0.10 + 0.55 * puff) * (0.35 + 0.65 * lit) + 0.75 * rays * (0.5 + puff));\n" \
+    "  float rays = smoothstep(0.42, 0.85, 0.65 * cloud(vec2(across / 58.0, t * 0.05 + STRIP * 9.0)) + 0.35 * cloud(vec2(across / 19.0, t * 0.08))) * lit * step(0.99, shade.a);\n" \
+    "  float thick = DENSE * shade.a * (0.42 + 0.95 * smoothstep(0.22, 0.78, puff) + 0.35 * rays);\n" \
+    "  vec3 colour = shade.rgb + uLight.rgb * ((0.10 + 0.55 * puff) * (0.35 + 0.65 * lit) + 0.75 * rays * (0.5 + puff));\n" \
     "  gl_FragColor = vec4(colour, 1.0) * thick;\n" \
     "}\n"
 
-int lake_on = 1, lake_also, castle_fog, fire_light, light_strength = 100;
+int lake_on = 1, lake_also, castle_fog, fire_light, light_strength = 100, depth_haze = 1;
 
 /* PORT_LAKE: 1 = clouds and steam in Ynt Eggs, 4 = the other levels, 16 = fog in the Castle, for tests; they are off there otherwise. */
 static int wanted(int bit, int setting) {
@@ -253,6 +253,7 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
     row = cells[now];
     memset(row, 0, sizeof cells[now]);
     for (i = 0; i < 3; i++) row[3 * ACROSS * 4 + i] = lake->deep[i] / 255.0f;
+    row[3 * ACROSS * 4 + 3] = lake->also == ALSO_HAZE && lake->thick ? lake->thick / 100.0f : 1;
     all = 0.45f * t - air_drift(time);
     if (time < last || time - last > 50) for (i = 0; i < SQUALLS; i++) squalls[i].from = -1000;
     else catch_some(last * 0.02f, t, all, camX, lake);
@@ -292,6 +293,7 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
 }
 int vapour_also_wanted(void) { return wanted(4, lake_also); }
 int vapour_fog_wanted(int level) { return level == 20 ? wanted(16, castle_fog) : vapour_also_wanted(); }
+int vapour_haze_wanted(void) { return wanted(64, depth_haze); }
 int vapour_lamps_wanted(void) { return wanted(32, fire_light); }
 int vapour_gusts_wanted(void) { return wanted(8, 0); }
 
