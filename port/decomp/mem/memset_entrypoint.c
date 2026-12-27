@@ -23,6 +23,9 @@ void memset_entrypoint(void *dst, int count, int fill) {
         dst = (void *)((char *)dst + 0x10);
         count = count + -0x10;
     }
+#ifdef PORT_SANITIZED
+    if (count == 0) return;     /* Sony's writes one byte too many here. The heap always has room for it. */
+#endif
     *(char *)dst = (char)fill;
     if (count != 0) {
         while (1) {
