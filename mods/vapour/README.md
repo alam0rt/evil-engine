@@ -164,7 +164,8 @@ columns as high as the screen, tendrils of steam rise from whirls on the water i
 from the whirls, rough and smooth patches, the light of the steam, and the deep, which is seen where the
 water is near or steep. Above it clouds hang so low that the far eggs reach into them (not in part 3, a cave). Every ten
 seconds the wind turns or changes its strength: it comes from one side, and as each bit of a tendril
-has gone with the wind since it left the water, the change goes up in it as a bend. The water is rough when it blows hard. `PORT_LAKE` 8 tries the
+has gone with the wind since it left the water, the change goes up in it as a bend. The water is rough when it blows hard. Those far
+away are out of focus, as the picture behind them is. `PORT_LAKE` 8 tries the
 same on the smoke of Worm Graveyard. For tests: `PORT_LAKE=n`, 1 mist and steam, 2 water, 4 the
 levels below; add them up.
 

@@ -111,6 +111,7 @@ static const char k_steam[] =
     "void main() {\n"
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0 + 160.0, y = (gl_TexCoord[0].w - 0.5) * 1024.0 + 120.0;\n"
     "  float t = uLight.w, sum = 0.0;\n"
+    "  float blur = texture2D(uFlow, vec2(7.5, 0.5) / 8.0).x;\n"          /* out of focus by so many pixels, as the picture behind */
     "  for (int i = 0; i < 7; i++) {\n"
     "    vec4 c = texture2D(uFlow, vec2((float(i) + 0.5) / 8.0, 0.5 / 8.0));\n"
     "    float w = c.y, dx = sx - c.x, up = c.w - y;\n"
@@ -122,7 +123,7 @@ static const char k_steam[] =
     "    if (r < 1.6) {\n"
     "      float turn = atan(flat_.y, flat_.x) * 2.0 + 6.5 * sqrt(r) + t * 0.55 + c.z;\n"
     "      float arm = 0.5 + 0.5 * sin(turn + 2.2 * cloud(flat_ * 2.3 + c.z));\n"
-    "      sum += exp(-2.2 * r * r) * (0.16 + 0.62 * arm * arm);\n"
+    "      sum += exp(-2.2 * r * r) * (0.16 + 0.62 * mix(arm * arm, 0.38, min(blur * 0.09, 1.0)));\n"
     "    }\n"
     "    if (n < 1.0) {\n"
     "      float lean = high * pow(n, 1.35) * (0.15 * sin(n * 3.0 - t * 0.17 + c.z) + 0.18 * (cloud(vec2(n * 1.9 - t * 0.10, c.z)) - 0.5));\n"
@@ -139,10 +140,11 @@ static const char k_steam[] =
     "      float wide = w * (0.35 * exp(-n * 9.0) + 0.38 + (0.36 + 0.40 * blown) * n);\n"
     "      float puff = 0.6 * cloud(p * 1.1 + 1.6 * curl) + 0.4 * cloud(p * 2.6 + 1.6 * curl);\n"
     "      float a = up / w * 0.50 + c.z * 1.7 - t * 0.35;\n"
-    "      float d1 = (x - wide * 0.55 * sin(a)) / (wide * 0.46), d2 = (x + wide * 0.62 * sin(a)) / (wide * 0.32);\n"
-    "      float body = exp(-x * x / (wide * wide * 1.6));\n"
+    "      vec3 sharp = wide * vec3(0.46, 0.32, 1.26), soft = sqrt(sharp * sharp + blur * blur), faint = sharp / soft;\n"
+    "      float d1 = (x - wide * 0.55 * sin(a)) / soft.x, d2 = (x + wide * 0.62 * sin(a)) / soft.y, d3 = x / soft.z;\n"
+    "      float body = faint.z * exp(-d3 * d3), even = blur * 0.045;\n"
     "      float fades = smoothstep(1.0, 0.35, n) * smoothstep(-0.01, 0.05, n);\n"
-    "      sum += 1.25 * fades * (0.46 * body + (0.80 * exp(-d1 * d1) + 0.60 * exp(-d2 * d2)) * smoothstep(0.22, 0.72, puff));\n"
+    "      sum += (1.25 + 0.07 * blur) * fades * (0.46 * body + (0.80 * faint.x * exp(-d1 * d1) + 0.60 * faint.y * exp(-d2 * d2)) * smoothstep(0.22 - even, 0.72 + even, puff));\n"
     "    }\n"
     "  }\n"
     "  vec3 colour = vec3(0.50, 0.88, 0.87) * (1.0 - exp(-0.85 * sum));\n"
@@ -206,6 +208,7 @@ void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, 
     int x, y;
     for (y = 0; y < CELLS; y++) for (x = 0; x < CELLS; x++, c += 4) {
         c[0] = c[1] = c[2] = c[3] = 0;
+        if (!y && x == CELLS - 1) c[0] = steam->wide < 24 ? 6 : steam->wide < 34 ? 2.5f : 0;     /* small = far */
         if (y || x >= steam->count) continue;
         c[0] = steam->x[x];
         c[1] = steam->wide;
@@ -509,7 +512,7 @@ static const char k_sky[] =
     "    float far = 1.0 / (1.25 - 0.62 * clamp(down, -0.6, 1.35));\n"          /* the lower, the further: smaller and flatter */
     "    vec2 p = vec2(x * 0.0100, y * 0.034) * far + vec2(4000.0 - lines.z * 0.10, 9.0);\n"
     "    vec2 q = p + 0.7 * vec2(cloud(p * 1.7 + t * 0.010), cloud(p * 1.7 + vec2(7.7, -t * 0.013)));\n"
-    "    float puff = 0.50 * cloud(q * 1.3) + 0.27 * cloud(q * 3.1 + 3.1) + 0.15 * cloud(q * 7.0) + 0.08 * cloud(q * 15.0);\n"
+    "    float puff = 0.55 * cloud(q * 1.3) + 0.29 * cloud(q * 3.1 + 3.1) + 0.13 * cloud(q * 7.0) + 0.03 * cloud(q * 15.0);\n"
     "    sum = 0.62 * smoothstep(0.34 + 0.22 * max(down, 0.0), 0.88, puff) * smoothstep(1.35, 0.60, down);\n"
     "  }\n"
     "  float off = (y - lines.y) / (y < lines.y ? 26.0 : 8.0);\n"
