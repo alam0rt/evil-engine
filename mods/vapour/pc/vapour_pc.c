@@ -6,6 +6,7 @@
 #include "evil.h"
 #include "grains.h"
 #include "ground.h"
+#include "lake.h"
 #include "mist.h"
 #include "panel.h"
 
@@ -282,6 +283,9 @@ static const PortSetting k_settings[] = {
     { "fire_smoke", &s_fire, 0, 1, "what burns heats the air: smoke that curls, and shimmering",
       SETTING_PICTURE, "FIRE SMOKE", "WHAT BURNS HEATS THE AIR: SMOKE, AND SHIMMERING ABOVE IT",
       .looks = 1, .locked = evil_locked, .play = EVIL_PART },
+    { "lake_mist", &lake_on, 0, 1, "mist that lives on the lake of Ynt Eggs, in the place of the level's strips",
+      SETTING_PICTURE, "LAKE MIST", "YNT EGGS: MIST ON THE WATER THAT NEVER REPEATS",
+      .looks = 1, .locked = evil_locked, .play = EVIL_FIXED },
     { "mist_psx", &s_psx, 0, 1, "Soar Head mist (F3): 0 = PC fluid, 1 = PSX grid",
       SETTING_PICTURE, "MIST STYLE", "SOAR HEAD. PC FLUID OR THE PSX LIGHT GRID", "F3",
       .locked = evil_classic, .text = style_text },

@@ -152,3 +152,9 @@ a row for fires start without wind, mist and grains. A panel shows the numbers:
   ghost: `PORT_VAPOUR_SUMS=file` writes sums of the air and of the grains for each step, and they have to be the same as without.
 - `tools/check_vapour.py PORT`, with `make check-game`: in eight stages no layer goes missing, in both styles, and grains are the same each time. Four stages are for fires: a vent, a hot shot, bowls or a skull has to burn on the way. The game's memory
   is the same in every byte with and without all this, but for the links to what is drawn (`--only-game`).
+
+## Mist on a lake
+
+Ynt Eggs lays four see-through strips over its lake, which repeat. `lake_mist` (off by default) puts three sheets of
+mist in the place of each, at the same depth, in the same colours and as fast (`game/vapour_lake.cc`, `pc/lake.c`).
+Nothing pushes it yet. For tests: `PORT_LAKE=1`.

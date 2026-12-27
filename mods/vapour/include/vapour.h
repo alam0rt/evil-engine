@@ -117,6 +117,24 @@ void vapour_draw(void);
 void vapour_before(void *grid);             /* it is drawn next                    */
 void vapour_wind(const VapourWind *w, unsigned time, int *x, int *y);
 
+/* ---- mist on a lake, in the place of strips that the level lays over it ------
+ * Each strip is replaced where it was, so what stood before or behind it still does. */
+enum { LAKE_STRIPS = 4 };
+typedef struct VapourLake {
+    unsigned char level, stage;
+    unsigned char strips[LAKE_STRIPS];      /* its layers, the furthest first       */
+    short down;                             /* so many pixels lower than in the first part */
+    unsigned char r, g, b;
+} VapourLake;
+extern const VapourLake vapour_lakes[];
+extern const int vapour_lakeCount;
+void lake_stage(int level, int stage);
+void lake_layer(int number, void *grid);
+int  lake_strip(void *grid);                /* which one it is, from 0, if it is replaced now; or -1 */
+void lake_draw(void *grid);                 /* it would be drawn now */
+int  vapour_lake_wanted(void);
+void vapour_lake(const VapourLake *lake, int strip, int camX, unsigned time, void *ot, int buffer);
+
 /* ---- what pc/ and psx/ have to say ---------------------------------------- */
 int vapour_wanted(void);
 int vapour_fire_wanted(void);

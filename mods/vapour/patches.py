@@ -14,6 +14,7 @@ PATCHES = [
     ('world.cc', 'l->item->Draw();', '''{
         if (vapour && l->item->z <= vapour) { vapour_draw(); vapour = 0; }
         vapour_before(l->item);
+        lake_draw(l->item);
         if (vapour_hides(l->item)) {
             u32 *ot = SCREEN->frame->ot;
             u32 head = *ot;
