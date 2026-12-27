@@ -162,4 +162,9 @@ columns as high as the screen, tendrils of steam rise from whirls on the water i
 
 `lake_water` (off by default) is the surface: waves in perspective that bend the mirror image in the still picture, rings
 from the whirls and from drops, rough and smooth patches, the light of the steam, and the deep, which is seen where the
-water is near or steep. For tests: `PORT_LAKE=n`, 1 mist and steam, 2 water, 3 both.
+water is near or steep. For tests: `PORT_LAKE=n`, 1 mist and steam, 2 water, 4 the
+levels below; add them up.
+
+`deep_places` (off by default) does the like for other levels: the ribbons of smoke in Worm Graveyard, mist between the
+clouds of Monk Rushmore (parts 1, 2, 3, 6), whose strips now move with the camera, the nearer the more, and a surface
+for the sludge of the hot dog factory (parts 1, 3, 4).

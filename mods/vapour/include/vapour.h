@@ -129,7 +129,15 @@ typedef struct VapourLake {
      * water, the last that is painted; and the colour of the deep. */
     short shore, line, last;
     unsigned char deep[3];
+    unsigned char also;                     /* not Ynt Eggs, a setting of its own: its strips stay, and the mist
+                                             * lies between them; ALSO_WATER = and its water mirrors what is above */
 } VapourLake;
+enum { ALSO_MIST = 1, ALSO_WATER };
+/* Strips that the level leaves where they are when the camera moves. They go with it now, by so many
+ * thousandths, the nearer the more, and sink when it rises. */
+typedef struct VapourStrip { unsigned char level, layer; unsigned char side, sink; } VapourStrip;
+/* Smoke that drifts: a layer of ribbons. size: 0 = small and far, 2 = in front of all. */
+typedef struct VapourWisps { unsigned char level, stage, layer, size, r, g, b; } VapourWisps;
 extern const VapourLake vapour_lakes[];
 extern const int vapour_lakeCount;
 void lake_stage(int level, int stage);
@@ -138,7 +146,9 @@ int  lake_hides(void *grid);                /* it is replaced now */
 void lake_draw(void *grid);                 /* it would be drawn now */
 int  vapour_lake_wanted(void);
 int  vapour_water_wanted(void);
-void vapour_lake(const VapourLake *lake, int strip, int camX, unsigned time, void *ot, int buffer);
+int  vapour_also_wanted(void);
+void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, int buffer);
+void vapour_lake(const VapourLake *lake, int strip, int down, int camX, unsigned time, void *ot, int buffer);
 
 /* Tendrils of steam that rise from it, in the place of a layer with columns. */
 enum { PLUMES_MOST = 4, PLUME_LAYERS = 3 };
@@ -160,7 +170,7 @@ typedef struct VapourWater {                /* where tendrils stand on it, and s
     VapourSteam from[PLUME_LAYERS];
     int count;
 } VapourWater;
-void vapour_water(const VapourLake *lake, const VapourWater *with, int camX, unsigned time, void *ot, int buffer);
+void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int camX, unsigned time, void *ot, int buffer);
 void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, int buffer);
 
 /* ---- what pc/ and psx/ have to say ---------------------------------------- */

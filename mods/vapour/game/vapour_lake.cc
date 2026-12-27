@@ -7,11 +7,20 @@
 
 /* Ynt Eggs: four strips of 16 lines, which drift to the left, the nearer the faster. */
 extern "C" const VapourLake vapour_lakes[] = {
-    { 14, 1, { 1, 3, 5, 6 }, 0,  20, 48, 39, 144, 152, 206, { 10, 30, 22 } },
-    { 14, 2, { 1, 2, 4, 7 }, 0,  20, 48, 39, 144, 152, 206, { 12, 26, 34 } },
-    { 14, 3, { 1, 2, 3, 6 }, 16, 15, 42, 42, 180, 187, 239, { 2, 10, 18 } },
-    { 14, 4, { 1, 3, 5, 6 }, 0,  32, 45, 26, 126, 152, 239, { 34, 22, 6 } },
-    { 14, 5, { 1, 2, 3, 6 }, 0,  36, 33, 40, 126, 152, 239, { 30, 18, 24 } },
+    { 14, 1, { 1, 3, 5, 6 }, 0,  20, 48, 39, 144, 152, 206, { 10, 30, 22 }, 0 },
+    { 14, 2, { 1, 2, 4, 7 }, 0,  20, 48, 39, 144, 152, 206, { 12, 26, 34 }, 0 },
+    { 14, 3, { 1, 2, 3, 6 }, 16, 15, 42, 42, 180, 187, 239, { 2, 10, 18 }, 0 },
+    { 14, 4, { 1, 3, 5, 6 }, 0,  32, 45, 26, 126, 152, 239, { 34, 22, 6 }, 0 },
+    { 14, 5, { 1, 2, 3, 6 }, 0,  36, 33, 40, 126, 152, 239, { 30, 18, 24 }, 0 },
+    /* Monk Rushmore: a sea of clouds. */
+    { 16, 1, { 2, 3, 9, 10 }, -6, 40, 45, 50, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST },
+    { 16, 2, { 2, 4, 10, 11 }, -6, 36, 62, 30, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST },
+    { 16, 3, { 2, 4, 10, 11 }, -6, 70, 44, 52, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST },
+    { 16, 6, { 2, 3, 9, 10 }, -6, 40, 45, 50, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST },
+    /* The hot dog factory: sludge, with crusts that drift on it. */
+    { 8, 1, { 1, 3, 7, 8 }, -10, 34, 21, 13, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER },
+    { 8, 3, { 1, 3, 6, 7 }, -10, 34, 21, 13, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER },
+    { 8, 4, { 1, 3, 6, 7 }, -10, 34, 21, 13, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER },
 };
 extern "C" const int vapour_lakeCount = COUNT(vapour_lakes);
 
@@ -28,6 +37,20 @@ extern "C" const VapourPlumes vapour_plumes[] = {
 };
 extern "C" const int vapour_plumeCount = COUNT(vapour_plumes);
 
+/* Monk Rushmore has the same layers in parts 1 and 6, and one more before them in parts 2 and 3. */
+static const VapourStrip deepStrips[] = {
+    { 16, 0, 6, 0 }, { 16, 1, 12, 0 }, { 16, 2, 30, 0 }, { 16, 3, 60, 18 }, { 16, 4, 60, 18 }, { 16, 9, 130, 38 }, { 16, 10, 260, 70 },
+};
+/* Worm Graveyard. The one in front has another number in some parts, and part 6 has none. */
+static const VapourWisps wisps[] = {
+    { 23, 0, 1, 0, 118, 113, 104 }, { 23, 0, 2, 1, 125, 119, 110 },
+    { 23, 1, 6, 2, 84, 79, 74 }, { 23, 2, 6, 2, 84, 79, 74 }, { 23, 3, 6, 2, 84, 79, 74 }, { 23, 4, 5, 2, 84, 79, 74 }, { 23, 5, 7, 2, 84, 79, 74 },
+};
+enum { STRIPS = COUNT(deepStrips), WISPS = 3 };
+static struct { Drawable *layer; const VapourStrip *how; s16 x, y, setX, setY; } deep[STRIPS];
+static struct { void *layer; const VapourWisps *how; } ribbons[WISPS];
+static int deepCount, ribbonCount, levelNow, stageNow;
+
 static const VapourLake *lake;
 static void *strips[LAKE_STRIPS], *still;
 static const VapourPlumes *plumes[PLUME_LAYERS];
@@ -35,6 +58,9 @@ static void *columns[PLUME_LAYERS];
 
 extern "C" void lake_stage(int level, int stage) {
     int n = 0;
+    deepCount = ribbonCount = 0;
+    levelNow = level;
+    stageNow = stage;
     lake = 0;
     still = 0;
     for (int i = 0; i < LAKE_STRIPS; i++) strips[i] = 0;
@@ -45,17 +71,32 @@ extern "C" void lake_stage(int level, int stage) {
         if (vapour_plumes[i].level == level && vapour_plumes[i].stage == stage) plumes[n++] = &vapour_plumes[i];
 }
 extern "C" void lake_layer(int number, void *grid) {
+    int more = levelNow == 16 && (stageNow == 2 || stageNow == 3) && number > 2;
+    for (int i = 0; i < STRIPS; i++) {
+        if (deepStrips[i].level != levelNow || stageNow == 4 || stageNow == 5 || deepStrips[i].layer != number - more) continue;
+        deep[deepCount].layer = (Drawable *)grid;
+        deep[deepCount].how = &deepStrips[i];
+        deep[deepCount].setX = deep[deepCount].setY = 0x7FFF;
+        deepCount++;
+    }
+    for (int i = 0; i < (int)COUNT(wisps); i++) {
+        if (wisps[i].level != levelNow || (wisps[i].stage && wisps[i].stage != stageNow) || wisps[i].layer != number || ribbonCount == WISPS) continue;
+        ribbons[ribbonCount].layer = grid;
+        ribbons[ribbonCount++].how = &wisps[i];
+    }
     if (lake && !number) still = grid;
     for (int i = 0; lake && i < LAKE_STRIPS; i++) if (lake->strips[i] == number) strips[i] = grid;
     for (int i = 0; i < PLUME_LAYERS; i++) if (plumes[i] && plumes[i]->layer == number) columns[i] = grid;
 }
 static int Here() {
     GameState *g = g_pGameState;
-    return lake && g && !g->demo && g->level.tileHeader;
+    return g && !g->demo && g->level.tileHeader;
 }
-static int Shown() { return Here() && vapour_lake_wanted(); }
+static int Shown() { return Here() && lake && (lake->also ? vapour_also_wanted() : vapour_lake_wanted()); }
 extern "C" int lake_hides(void *grid) {
-    if (!grid || !Shown()) return 0;
+    if (!grid || !Here()) return 0;
+    for (int i = 0; i < ribbonCount; i++) if (ribbons[i].layer == grid) return vapour_also_wanted();
+    if (!Shown() || lake->also) return 0;
     for (int i = 0; i < LAKE_STRIPS; i++) if (strips[i] == grid) return 1;
     for (int i = 0; i < PLUME_LAYERS; i++) if (columns[i] == grid) return 1;
     return 0;
@@ -90,16 +131,45 @@ static void Steam(int which) {
     Place(which, steam);
     if (steam.count) vapour_steam(&steam, which, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
+/* The lake of Ynt Eggs does not go up and down with the camera. The sludge does, as its furthest crust. */
+static int Down() { return lake->also == ALSO_WATER ? -((g_pGameState->camY * g_pGameState->level.Layer(lake->strips[0])->scrollY) >> 16) : 0; }
 static void Water() {
     VapourWater with;
     with.count = 0;
     for (int i = 0; i < PLUME_LAYERS; i++) if (plumes[i] && Shown()) Place(i, with.from[with.count++]);
-    vapour_water(lake, &with, g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+    vapour_water(lake, &with, Down(), g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+}
+/* The game sets the place of a layer in each step, but not while it is paused: from there, once. */
+static void Deeper(int i) {
+    GameState *g = g_pGameState;
+    Drawable *d = deep[i].layer;
+    int low = g->attributeArea.h * 16 - 240 - g->camY;
+    if (d->drawX != deep[i].setX || d->drawY != deep[i].setY) {
+        deep[i].x = d->drawX;
+        deep[i].y = d->drawY;
+    }
+    d->drawX = deep[i].setX = deep[i].x - g->camX * deep[i].how->side / 1000;
+    d->drawY = deep[i].setY = deep[i].y + (low > 0 ? low * deep[i].how->sink / 1000 : 0);
+}
+static void Ribbons(int i) {
+    GameState *g = g_pGameState;
+    LayerDef *d = g->level.Layer(ribbons[i].how->layer);
+    /* The larger, the slower: a third of the level's own speed. */
+    int x = ((g->camX * d->scrollX) >> 16) - (s32)(g->frame * d->speedX) / 24;
+    int y = ((g->camY * d->scrollY) >> 16) - (s32)(g->frame * d->speedY) / 24;
+    vapour_wisps(ribbons[i].how, x, y, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
 extern "C" void lake_draw(void *grid) {
-    if (grid && grid == still && Here() && vapour_water_wanted()) Water();
-    if (!lake_hides(grid)) return;
-    for (int i = 0; i < LAKE_STRIPS; i++)
-        if (strips[i] == grid) vapour_lake(lake, i, g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
-    for (int i = 0; i < PLUME_LAYERS; i++) if (columns[i] == grid) Steam(i);
+    int i;
+    if (!grid || !Here()) return;
+    if (vapour_also_wanted()) {
+        for (i = 0; i < deepCount; i++) if (deep[i].layer == grid) Deeper(i);
+        for (i = 0; i < ribbonCount; i++) if (ribbons[i].layer == grid) Ribbons(i);
+    }
+    if (!lake) return;
+    if (grid == still && lake->also != ALSO_MIST && (lake->also ? vapour_also_wanted() : vapour_water_wanted())) Water();
+    if (!Shown()) return;
+    for (i = 0; i < LAKE_STRIPS; i++)
+        if (strips[i] == grid) vapour_lake(lake, i, Down(), g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+    for (i = 0; i < PLUME_LAYERS; i++) if (columns[i] == grid) Steam(i);
 }

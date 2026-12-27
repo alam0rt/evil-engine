@@ -48,9 +48,9 @@ extern void AddPrim(void *ot, void *p);
     "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-0.75 * sum)), 1.0);\n" \
     "}\n"
 
-int lake_on = 1, lake_water;
+int lake_on = 1, lake_water, lake_also;
 
-/* PORT_LAKE: 1 = mist and steam, 2 = water, for tests; they are off there otherwise. */
+/* PORT_LAKE: 1 = mist and steam, 2 = water, 4 = the other levels, for tests; they are off there otherwise. */
 static int wanted(int bit, int setting) {
     static int forced = -2;
     if (forced == -2) {
@@ -61,8 +61,9 @@ static int wanted(int bit, int setting) {
 }
 int vapour_lake_wanted(void) { return wanted(1, lake_on); }
 int vapour_water_wanted(void) { return wanted(2, lake_water); }
+int vapour_also_wanted(void) { return wanted(4, lake_also); }
 
-void vapour_lake(const VapourLake *lake, int strip, int camX, unsigned time, void *ot, int buffer) {
+void vapour_lake(const VapourLake *lake, int strip, int down, int camX, unsigned time, void *ot, int buffer) {
     static LightProgram shaders[LAKE_STRIPS] = {
         { .fragment = SHADER("0.0") }, { .fragment = SHADER("1.0") }, { .fragment = SHADER("2.0") }, { .fragment = SHADER("3.0") } };
     static LightPacket packets[2][LAKE_STRIPS];
@@ -75,7 +76,7 @@ void vapour_lake(const VapourLake *lake, int strip, int camX, unsigned time, voi
     p->cell = 1024.0f / air.w;          /* so that .z goes over 1024 pixels */
     p->offX = p->offY = -0.5f;
     p->x = camX;
-    p->y = -lake->down;
+    p->y = -lake->down - down;
     p->time = time * 0.02f;
     p->r = lake->r / 100.0f;
     p->g = lake->g / 100.0f;
@@ -242,9 +243,11 @@ static const char k_water[] =
     "  float depth = smoothstep(lines.y, 240.0, at.y), in_ = smoothstep(lines.y, lines.y + 9.0, at.y);\n"
     "  float bend = (1.5 + 13.0 * near) * in_;\n"
     "  vec2 from = at + vec2(slope.x * 0.6, slope.y) * bend;\n"
-    "  from.y = clamp(from.y, lines.y - 1.0, lines.z);\n"
+    "  if (lines.w > 0.5) from.y = clamp(2.0 * lines.y - from.y, 0.0, lines.y);\n"
+    "  else from.y = clamp(from.y, lines.y - 1.0, lines.z);\n"
     "  vec2 uv = (from + uShown.xy) / uShown.zw;\n"
     "  vec3 seen = texture2D(uScene, vec2(uv.x, 1.0 - uv.y)).rgb;\n"
+    "  if (lines.w > 0.5) seen *= 1.7;\n"        /* sludge is oily, and what it mirrors is dark */
     "  vec3 sky = seen;\n"
     "  float into = 0.10 + 0.42 * depth + 0.42 * slope.y * (0.35 + 0.65 * depth) + 0.20 * (rough - 0.4) * depth;\n"
     "  vec3 colour = mix(sky, deep.rgb, clamp(into, 0.0, 0.88) * in_);\n"
@@ -253,7 +256,7 @@ static const char k_water[] =
     "  gl_FragColor = vec4(colour, 1.0);\n"
     "}\n";
 
-void vapour_water(const VapourLake *lake, const VapourWater *with, int camX, unsigned time, void *ot, int buffer) {
+void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int camX, unsigned time, void *ot, int buffer) {
     enum { CELLS = 32, TENDRILS = 16 };
     static LightProgram shader = { .fragment = k_water };
     static HazePacket packets[2];
@@ -274,9 +277,10 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int camX, uns
         c[18][1] = s->g / 256.0f * 0.88f;
         c[18][2] = s->b / 256.0f * 0.87f;
     }
-    c[16][0] = lake->shore;
-    c[16][1] = lake->line;
+    c[16][0] = lake->shore + down;
+    c[16][1] = lake->line + down;
     c[16][2] = lake->last;
+    c[16][3] = lake->also == ALSO_WATER;         /* 1 = nothing is painted there: mirror what is above */
     for (i = 0; i < 3; i++) c[17][i] = lake->deep[i] / 255.0f;
     table->bend = cells[buffer];
     table->w = CELLS;
@@ -287,10 +291,74 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int camX, uns
     p->fumes = table;
     p->l = -4096;
     p->r = 4096;
-    p->t = lake->line - 4;
+    p->t = lake->also == ALSO_WATER ? 0 : lake->line - 4;
     p->b = 4096;
     p->cell = 1;
     p->x = camX;
     p->time = time * 0.02f;
+    AddPrim(ot, p);
+}
+
+/* Ribbons of smoke that drift. They hang in a pattern of cells which never shows: each has its own place, bend and
+ * length. gl_TexCoord[0].xy is the place in the smoke, WIDE how thick a ribbon is. */
+#define WISPS(wide, across, along) \
+    "#version 120\n" \
+    "uniform vec4 uLight;\n" \
+    "uniform sampler2D uFlow;\n" \
+    "const float WIDE = " wide ", ACROSS = " across ", ALONG = " along ";\n" \
+    "float hash(vec2 p) {\n" \
+    "  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));\n" \
+    "  q += dot(q, q.yzx + 33.33);\n" \
+    "  return fract((q.x+q.y)*q.z);\n" \
+    "}\n" \
+    "float cloud(vec2 p) {\n" \
+    "  vec2 a = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n" \
+    "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n" \
+    "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n" \
+    "}\n" \
+    "void main() {\n" \
+    "  vec2 at = gl_TexCoord[0].xy + 40000.0;\n" \
+    "  float t = uLight.w, sum = texture2D(uFlow, vec2(0.5)).x * 0.0;\n" \
+    "  float lane = (at.x + 0.62 * at.y) / ACROSS;\n"                         /* they rise to the right */ \
+    "  for (int i = -1; i < 2; i++) {\n" \
+    "    float id = floor(lane) + float(i), own = hash(vec2(id, 3.0));\n" \
+    "    float s = at.y / ALONG + own * 7.0, part = floor(s), f = fract(s);\n" \
+    "    float seed = hash(vec2(id, part));\n" \
+    "    if (seed < 0.25) continue;\n" \
+    "    float bow = WIDE * (3.4 * sin(s * 6.2832 * 0.8 + own * 9.0 + t * 0.10) + 2.6 * (cloud(vec2(s * 4.0 - t * 0.05, id)) - 0.5));\n" \
+    "    float x = (lane - id - 0.3 - 0.4 * own) * ACROSS - bow;\n" \
+    "    float ends = smoothstep(0.0, 0.35, f) * smoothstep(1.0, 0.45, f);\n" \
+    "    float wide = WIDE * (0.45 + 0.9 * ends * (0.5 + seed));\n" \
+    "    if (abs(x) > wide * 4.0) continue;\n" \
+    "    vec2 p = vec2(x / WIDE, at.y / WIDE * 0.42) + own * 31.0;\n" \
+    "    vec2 curl = vec2(cloud(p * 0.8 + vec2(0, t * 0.10)), cloud(p * 0.8 + vec2(5.2, t * 0.08))) - 0.5;\n" \
+    "    x += WIDE * 1.5 * curl.x;\n" \
+    "    float puff = 0.6 * cloud(p * 1.1 + 1.6 * curl) + 0.4 * cloud(p * 2.6 + 1.6 * curl);\n" \
+    "    float a = at.y / WIDE * 0.55 + own * 6.0 + t * 0.15;\n"                 /* two strands round each other */ \
+    "    float d1 = (x - wide * 0.55 * sin(a)) / (wide * 0.55), d2 = (x + wide * 0.55 * sin(a)) / (wide * 0.45);\n" \
+    "    float body = exp(-x * x / (wide * wide * 1.6));\n" \
+    "    sum += ends * (0.45 * body + (0.55 * exp(-d1 * d1) + 0.40 * exp(-d2 * d2)) * smoothstep(0.2, 0.75, puff)) * (0.6 + 0.5 * seed);\n" \
+    "  }\n" \
+    "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-1.1 * sum)), 1.0);\n" \
+    "}\n"
+
+void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, int buffer) {
+    static LightProgram shaders[3] = {
+        { .fragment = WISPS("7.0", "250.0", "210.0") }, { .fragment = WISPS("15.0", "340.0", "330.0") }, { .fragment = WISPS("52.0", "900.0", "760.0") } };
+    static LightPacket packets[2][3];
+    static float still[4 * 4 * 4];
+    static SurfaceTable air = { .bend = still, .w = 4, .h = 4 };
+    LightPacket *p = &packets[buffer][w->size];
+    SetLightField(p);
+    p->shader = &shaders[w->size];
+    p->flow = &air;
+    p->cell = 1024.0f / air.w;
+    p->offX = p->offY = -0.5f;
+    p->x = x;
+    p->y = y;
+    p->time = time * 0.02f;
+    p->r = w->r / 255.0f;
+    p->g = w->g / 255.0f;
+    p->b = w->b / 255.0f;
     AddPrim(ot, p);
 }
