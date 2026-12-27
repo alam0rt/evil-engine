@@ -8,17 +8,13 @@
 extern "C" {
 #endif
 
-/* When non-zero, port_stub() logs and returns instead of aborting. */
-extern int g_port_stub_nonfatal;
-
 void port_log(const char *fmt, ...);
 void port_panic(const char *fmt, ...) __attribute__((noreturn));
-void port_stub(const char *fn);
 /* For what ends the program: the log, and a message box if a player can see it. plain says what is
  * wrong and what to do, with its own line breaks; the rest is the technical line. */
 void port_fail(const char *plain, const char *fmt, ...);
 
-/* Game-boot entry: weak stub in port_runtime.c, strong override in Phase 2. */
+/* port_boot.c: starts everything, and plays. */
 int port_game_main(void);        /* 0, or 1 when there is no game */
 extern const char *g_portNamedGame;     /* on the command line, or 0 */
 

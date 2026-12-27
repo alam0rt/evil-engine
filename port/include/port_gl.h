@@ -9,7 +9,6 @@
  * ========================================================================== */
 #ifndef PORT_GL_H
 #define PORT_GL_H
-#if defined(PORT_HAVE_SDL2)
 #define GL_GLEXT_PROTOTYPES 1       /* for the types of the pointers */
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_opengl.h>
@@ -115,5 +114,4 @@ int port_gl_load(const char *plain);
 #define glFramebufferTexture2D   pglFramebufferTexture2D
 #define glCheckFramebufferStatus pglCheckFramebufferStatus
 #define glBlitFramebuffer        pglBlitFramebuffer
-#endif
 #endif

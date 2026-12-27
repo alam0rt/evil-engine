@@ -20,9 +20,7 @@
 #include "port_hooks.h"
 #include "port_runtime.h"
 
-#if defined(PORT_HAVE_SDL2)
-#  include <SDL2/SDL.h>
-#endif
+#include <SDL2/SDL.h>
 
 enum { PATH_SIZE = 1024 };
 
@@ -182,7 +180,6 @@ static int remember(void) {
 
 /* ---- the page that asks ---------------------------------------------------- */
 
-#if defined(PORT_HAVE_SDL2)
 
 enum { W = 640, H = 480 };
 static unsigned char s_page[H][W][4];
@@ -416,10 +413,6 @@ static int ask(GameCheck why, const char *about_first) {
         SDL_Delay(20);
     }
 }
-#else
-void game_files_progress(const char *what, unsigned done, unsigned total) { (void)what; (void)done; (void)total; }
-int game_files_open(const char *path) { (void)path; return 0; }
-#endif
 
 /* ---- at the start ----------------------------------------------------------- */
 
@@ -429,13 +422,11 @@ static int find_it(void) {
     const char *places[] = { ".", base, game_files_folder() };
     size_t i;
     if (port_cd_find()) return 1;           /* as in the repository */
-#if defined(PORT_HAVE_SDL2)
     {
         char *dir = SDL_GetBasePath();
         if (dir) snprintf(base, sizeof(base), "%s", dir);
         SDL_free(dir);
     }
-#endif
     for (i = 0; i < sizeof(places) / sizeof(places[0]); i++) {
         if (places[i][0] && game_files_use(places[i]) == GAME_GOOD) return 1;
     }
@@ -465,8 +456,6 @@ int game_files_ready(const char *named) {
         if (why != GAME_DAMAGED && (find_it() || library_mount_any())) return 1;
     }
     port_log("game: %s%s", about ? "cannot play from " : "there is no copy of the game", about ? about : "");
-#if defined(PORT_HAVE_SDL2)
     if (!host_options_scripted() && ask(why, about)) return 1;
-#endif
     return 0;
 }

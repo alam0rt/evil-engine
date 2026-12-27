@@ -10,7 +10,6 @@
 #include "title.h"
 #include "view.h"
 
-#if defined(PORT_HAVE_SDL2)
 #include <SDL2/SDL.h>
 #include "port_gl.h"
 
@@ -239,12 +238,3 @@ void stain_draw(int x, int y, int shape, float strength) {
     ReplayLook l = { .x = (short)x, .y = (short)y, .sprite = PHANTOM_STAIN, .frame = shape, .scale = 0x10000 };
     draw_at(&l, strength, 1);
 }
-#else
-void stain_draw(int x, int y, int shape, float strength) { (void)x; (void)y; (void)shape; (void)strength; }
-int  phantom_frame(unsigned sprite, unsigned clock) { (void)sprite; (void)clock; return 0; }
-void phantom_put(unsigned sprite, int frame, int white, int flip, double x, double y, double unit, float strength) {
-    (void)sprite; (void)frame; (void)white; (void)flip; (void)x; (void)y; (void)unit; (void)strength;
-}
-int  phantom_place(double x, double y, PhantomPlace *to) { (void)x; (void)y; (void)to; return 0; }
-void phantom_draw(const ReplayLook *look, float strength) { (void)look; (void)strength; }
-#endif

@@ -15,9 +15,7 @@
 #include "port_hooks.h"
 #include "view.h"
 
-#if defined(PORT_HAVE_SDL2)
-#  include <SDL2/SDL.h>
-#endif
+#include <SDL2/SDL.h>
 
 HostOptions g_host_options = {
     .window_scale = 2, .vsync = 1, .pause_unfocused = 1, .films = 1, .volume = 100,
@@ -105,7 +103,6 @@ int host_options_scripted(void) {
 int host_options_keeps(void) { return !g_portJob && !host_options_scripted(); }
 
 const char *host_options_dir(void) {
-#if defined(PORT_HAVE_SDL2)
     if (!s_dir[0]) {
         char *dir = SDL_GetPrefPath("", "skullmonkeys");
         if (dir) {
@@ -113,7 +110,6 @@ const char *host_options_dir(void) {
             SDL_free(dir);
         }
     }
-#endif
     return s_dir;
 }
 

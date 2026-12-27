@@ -22,8 +22,7 @@
  * The mixer runs on SDL's audio thread; every entry point that mutates voice
  * state takes the device lock, so a key-on cannot be observed half-programmed.
  *
- * The matched PSY-Q libvoice.c is excluded from the port build, so these are the
- * strong definitions; the weak aborting stubs in hal_stubs.c are shadowed.
+ * The matched PSY-Q libvoice.c is excluded from the port build.
  * ========================================================================== */
 #include "psyq_pc.h"
 #include "host_options.h"
@@ -35,9 +34,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#if defined(PORT_HAVE_SDL2)
 #include <SDL2/SDL.h>
-#endif
 
 #define SPU_NUM_VOICES 24
 #define SPU_RAM_SIZE   0x80000      /* 512 KB, as on hardware */
@@ -109,14 +106,9 @@ static void spu_dump_close(void) {
     port_log("spu: wrote %u bytes of audio to PORT_AUDIO_DUMP", s_dump_bytes);
 }
 
-#if defined(PORT_HAVE_SDL2)
 static SDL_AudioDeviceID s_dev;
 #define SPU_LOCK()   do { if (s_dev) SDL_LockAudioDevice(s_dev); } while (0)
 #define SPU_UNLOCK() do { if (s_dev) SDL_UnlockAudioDevice(s_dev); } while (0)
-#else
-#define SPU_LOCK()   do { } while (0)
-#define SPU_UNLOCK() do { } while (0)
-#endif
 
 /* ---- ADPCM ---------------------------------------------------------------
  * Decode the 16-byte block at v->cur_addr into v->buf and advance cur_addr,
@@ -225,14 +217,9 @@ void port_spu_stream_clear(void) {
 void port_spu_stream_hold(int hold) { s_stream_hold = hold; }
 
 int port_spu_on(void) {
-#if defined(PORT_HAVE_SDL2)
     return s_dev != 0;
-#else
-    return 0;
-#endif
 }
 
-#if defined(PORT_HAVE_SDL2)
 static short add_clip(int a, int b) {
     int v = a + b;
     return (short)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
@@ -326,7 +313,6 @@ static void SDLCALL spu_mix(void *ud, Uint8 *stream, int len) {
         s_dump_bytes += (unsigned int)len;
     }
 }
-#endif
 
 int port_spu_init(void) {
     int i;
@@ -340,7 +326,6 @@ int port_spu_init(void) {
     s_host_vol = g_host_options.volume;
     spu_dump_open();
 
-#if defined(PORT_HAVE_SDL2)
     if (getenv("PORT_NO_AUDIO")) {
         port_log("spu: audio disabled (PORT_NO_AUDIO)");
         return 0;
@@ -363,7 +348,6 @@ int port_spu_init(void) {
         port_log("spu: SDL audio up (%d Hz, %d ch, %d-frame buffer)",
                  have.freq, have.channels, have.samples);
     }
-#endif
     return 0;
 }
 
@@ -372,20 +356,14 @@ void port_spu_set_volume(int percent) {
 }
 
 void port_spu_set_paused(int paused) {
-#if defined(PORT_HAVE_SDL2)
     if (s_dev) SDL_PauseAudioDevice(s_dev, paused);
-#else
-    (void)paused;
-#endif
 }
 
 void port_spu_shutdown(void) {
-#if defined(PORT_HAVE_SDL2)
     if (s_dev) {
         SDL_CloseAudioDevice(s_dev);
         s_dev = 0;
     }
-#endif
     spu_dump_close();
 }
 
@@ -541,9 +519,7 @@ unsigned port_spu_memory_sum(void) {            /* for port_trace.c */
 
 long SpuIsTransferCompleted(long mode) { (void)mode; return 1; }
 
-/* The mixer has no reverb unit, so turning it off is a no-op -- but it needs a
- * definition: with none, the name resolves to a weak-zero blob in
- * _autoglobals.c and InitSPUDefaults faults trying to call it. */
+/* The mixer has no reverb unit, so there is nothing to turn off. */
 void SsUtReverbOff(void) { }
 
 void SpuQuit(void) {

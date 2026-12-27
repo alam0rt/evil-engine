@@ -4,7 +4,6 @@
 #include "lag.h"
 #include "port_runtime.h"
 
-#if defined(PORT_HAVE_SDL2)
 #include <SDL2/SDL.h>
 
 #define PRESSES 10
@@ -79,10 +78,3 @@ void lag_shown(float part) {
         }
     }
 }
-#else
-void lag_pressed(unsigned when) { (void)when; }
-void lag_step(void) {}
-int  lag_waits(void) { return 0; }
-void lag_whole(void) {}
-void lag_shown(float part) { (void)part; }
-#endif

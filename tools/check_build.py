@@ -32,6 +32,7 @@ WIND = 'mods/vapour/tests/wind_test.c'
 TESTS = {'port/tests/pad_taps_test.c': 'port/include', FILES: 'port/include', 'mods/better-enemies/tests/turning_test.c': 'mods/better-enemies/include',
          'port/tests/log_file_test.c': 'port/include', 'mods/vapour/tests/flow_test.c': 'mods/vapour/pc',
          WIND: 'mods/vapour/pc port/include', FORMATS: 'mods/own-files/include mods/evil-engine/include'}
+OURS = {'rand', 'srand', 'csin', 'ccos', 'csqrt', 'catan'}        # the game's; the C library has others of these names
 SYSTEM = {'libc.so.6', 'libm.so.6', 'libdl.so.2', 'libpthread.so.0', 'librt.so.1', 'ld-linux.so.2'}
 FINDS = ['libX11.so', 'libwayland-client.so', 'libasound.so', 'libpulse', 'libudev.so']
 
@@ -188,6 +189,8 @@ def main():
     listed = subprocess.run(['nm', '-D', '--defined-only', port], capture_output=True, text=True, check=True).stdout
     seen = {l.split()[-1].split('@')[0] for l in listed.splitlines()} - {'__bss_start', '_edata', '_end', '_IO_stdin_used'}
     bad += [f'other libraries can see {name}' for name in sorted(seen) if name[:2] != '__']
+    taken = {l.split()[-1].split('@')[0] for l in subprocess.run(['nm', '-D', '-u', port], capture_output=True, text=True, check=True).stdout.splitlines()}
+    bad += [f'{name} is missing: the C library\'s would be called' for name in sorted(taken & OURS)]
     if args.release:
         needs = set(re.findall(r'NEEDED.*\[(.*)\]', subprocess.run(['readelf', '-d', port], capture_output=True, text=True).stdout))
         print('needs', *sorted(needs))
