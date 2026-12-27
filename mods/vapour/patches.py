@@ -3,6 +3,9 @@ HEADERS = ['vapour.h']
 PATCHES = [
     ('world.cc', 'void World::MakeLayers() {\n', 'void World::MakeLayers() {\n    vapour_stage(level.Level(), level.Stage());\n', 1),
     ('world.cc', '            AddLayer(l);', '            AddLayer(l);\n            vapour_layer(i, l->grid, def->scrollX == 0x10000 && def->scrollY == 0x10000);', 3),
+    ('world.cc', 'SetScrollX(def->scrollX)', 'SetScrollX(lake_side(i, def->scrollX))', 3),
+    ('world.cc', 'SetScrollY(def->scrollY)', 'SetScrollY(lake_sink(i, def->scrollY))', 3),
+    ('world.cc', 'Layer(&def->tint,', 'Layer((Color *)lake_tint(i, &def->tint),', 3),
     ('world.cc', 'void World::PlaceEntities() {',
      'void World::PlaceEntities() {\n    vapour_begin(this);', 1),
     ('entity.cc', '    if (sharedPixels) {',

@@ -71,6 +71,7 @@ typedef struct LightPacket {
     SurfaceTable *flow;
     float cell, offX, offY;
     float x, y, time, r, g, b;
+    int soft;                           /* 1 = one pixel for one of the game's is enough */
 } LightPacket;
 void SetLightField(LightPacket *p);
 
@@ -85,6 +86,8 @@ typedef struct HazePacket {
     int l, t, r, b;                     /* only there */
     float cell, offX, offY;
     float x, y, time;
+    int seen;                           /* not 0: it reads the picture from this line on; and two pixels for one of
+                                         * the game's are enough, all of l, t, r, b is covered */
 } HazePacket;
 void SetHaze(HazePacket *p);
 

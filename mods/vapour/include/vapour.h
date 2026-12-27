@@ -131,11 +131,12 @@ typedef struct VapourLake {
     unsigned char deep[3];
     unsigned char also;                     /* not Ynt Eggs, a setting of its own: its strips stay, and the mist
                                              * lies between them; ALSO_WATER = and its water mirrors what is above */
+    unsigned char sky;                      /* clouds hang down to about this line, over what stands far away; 0 = none */
 } VapourLake;
 enum { ALSO_MIST = 1, ALSO_WATER };
 /* Strips that the level leaves where they are when the camera moves. They go with it now, by so many
  * thousandths, the nearer the more, and sink when it rises. */
-typedef struct VapourStrip { unsigned char level, layer; unsigned char side, sink; } VapourStrip;
+typedef struct VapourStrip { unsigned char level, layer; short side, sink; } VapourStrip;
 /* Smoke that drifts: a layer of ribbons. size: 0 = small and far, 2 = in front of all. */
 typedef struct VapourWisps { unsigned char level, stage, layer, size, r, g, b; } VapourWisps;
 extern const VapourLake vapour_lakes[];
@@ -143,10 +144,14 @@ extern const int vapour_lakeCount;
 void lake_stage(int level, int stage);
 void lake_layer(int number, void *grid);
 int  lake_hides(void *grid);                /* it is replaced now */
+int  lake_side(int number, int scroll);      /* how fast a layer goes with the camera, 0x10000 = as it does */
+int  lake_sink(int number, int scroll);
+void *lake_tint(int number, void *tint);    /* its colours */
 void lake_draw(void *grid);                 /* it would be drawn now */
 int  vapour_lake_wanted(void);
 int  vapour_water_wanted(void);
 int  vapour_also_wanted(void);
+void vapour_sky(const VapourLake *lake, int camX, unsigned time, void *ot, int buffer);
 void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, int buffer);
 void vapour_lake(const VapourLake *lake, int strip, int down, int camX, unsigned time, void *ot, int buffer);
 

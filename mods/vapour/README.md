@@ -161,10 +161,12 @@ Where parts 2, 3 and 5 have
 columns as high as the screen, tendrils of steam rise from whirls on the water instead. Nothing pushes either yet.
 
 `lake_water` (off by default) is the surface: waves in perspective that bend the mirror image in the still picture, rings
-from the whirls and from drops, rough and smooth patches, the light of the steam, and the deep, which is seen where the
-water is near or steep. For tests: `PORT_LAKE=n`, 1 mist and steam, 2 water, 4 the
+from the whirls, rough and smooth patches, the light of the steam, and the deep, which is seen where the
+water is near or steep. Above it clouds hang so low that the far eggs reach into them (not in part 3, a cave). For tests: `PORT_LAKE=n`, 1 mist and steam, 2 water, 4 the
 levels below; add them up.
 
 `deep_places` (off by default) does the like for other levels: the ribbons of smoke in Worm Graveyard, mist between the
 clouds of Monk Rushmore (parts 1, 2, 3, 6), whose strips now move with the camera, the nearer the more, and a surface
-for the sludge of the hot dog factory (parts 1, 3, 4), with a smog on it.
+for the sludge of the hot dog factory (parts 1, 3, 4), with a smog on it. What runs out of
+the pipes there takes the colour of the sludge. The speed and the colour of layers are settled when a part begins, so a
+change of this setting shows in full from the next part on.

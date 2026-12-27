@@ -75,6 +75,7 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int camX, unsigned
     static SurfaceTable air = { .bend = still, .w = 4, .h = 4 };
     LightPacket *p = &packets[buffer][strip];
     SetLightField(p);
+    p->soft = 1;
     p->shader = &shaders[lake->also == ALSO_WATER][strip];
     p->flow = &air;
     p->cell = 1024.0f / air.w;          /* so that .z goes over 1024 pixels */
@@ -169,6 +170,7 @@ void vapour_steam(const VapourSteam *steam, int which, unsigned time, void *ot, 
     table->w = table->h = CELLS;
     table->changed = 1;
     SetLightField(p);
+    p->soft = 1;
     p->shader = &shader;
     p->flow = table;
     p->cell = 1024.0f / CELLS;
@@ -209,38 +211,28 @@ static const char k_water[] =
     "  float k = 6.2832 / length_;\n"
     "  return to * cos(dot(p, to) * k - speed * uFrom.z) * smoothstep(1.5, 5.0, length_ / fine);\n"
     "}\n"
-    /* a drop now and then: a ring that grows and fades */
-    "vec2 drop(vec2 p, float size, float seed) {\n"
-    "  vec2 at = floor(p / size), in_ = p - (at + 0.5) * size;\n"
-    "  float clock = uFrom.z * 0.11 + hash(at + seed) * 7.0, age = fract(clock), id = floor(clock);\n"
-    "  if (hash(at + id * 3.7 + seed) < 0.55) return vec2(0.0);\n"
-    "  in_ -= (vec2(hash(at + id + 1.3), hash(at + id + 8.1)) - 0.5) * size * 0.4;\n"
-    "  float r = length(in_), off = r - age * size * 0.30;\n"
-    "  float ring = sin(off * 0.20) * exp(-off * off / (size * 1.2)) * (1.0 - age) * smoothstep(1.0, 4.0, 31.0 / fine);\n"
-    "  return in_ / max(r, 1.0) * ring;\n"
-    "}\n"
     "void main() {\n"
     "  vec2 at = gl_TexCoord[0].xy;\n"
     "  vec4 lines = cell(16), deep = cell(17), light = cell(18);\n"
     "  shore = lines.x;\n"
-    "  if (at.y < lines.y) discard;\n"
     "  float t = uFrom.z, near = nearness(at.y);\n"
     "  vec2 p = place(at.x, at.y, near);\n"
     "  fine = abs(60.0 / near - 60.0 / nearness(at.y + 1.0));\n"                 /* so much of the lake in one line */
     "  float patches = cloud(p * vec2(0.0032, 0.0050) + vec2(t * 0.030, t * 0.018)) * 0.65 + cloud(p * vec2(0.0085, 0.0130) - vec2(t * 0.02, 0.0)) * 0.35;\n"
     "  float rough = smoothstep(0.36, 0.68, patches);\n"                        /* where a breath of wind is on it */
     "  vec2 swirl = 26.0 * vec2(cloud(p * 0.014), cloud(p * 0.014 + 5.2));\n"  /* so that they are not straight */
-    "  vec2 slope = 0.20 * wave(p + swirl * 2.0, vec2(0.14, 0.99), 150.0, 0.38) + 0.18 * wave(p - swirl, vec2(-0.21, 0.98), 88.0, 0.52);\n"
-    "  slope += (0.05 + 0.27 * rough) * (wave(p + swirl, vec2(0.30, 0.95), 41.0, 0.85) + wave(p - swirl, vec2(-0.36, 0.93), 27.0, 1.05)\n"
-    "         + 0.8 * wave(p + swirl, vec2(0.05, 1.00), 18.0, 1.3));\n"
-    "  slope += 0.75 * drop(p, 310.0, 0.0) + 0.6 * drop(p + 170.0, 230.0, 4.0);\n"
+    "  vec2 slope = 0.20 * wave(p + swirl * 2.0, vec2(0.05, 1.00), 96.0, 0.30) + 0.18 * wave(p - swirl, vec2(-0.07, 1.00), 57.0, 0.40);\n"
+    "  slope += (0.04 + 0.13 * rough) * (wave(p + swirl, vec2(0.06, 1.00), 25.0, 0.60) + wave(p - swirl, vec2(-0.08, 1.00), 16.0, 0.75)\n"
+    "         + 0.8 * wave(p + swirl, vec2(0.04, 1.00), 10.0, 0.9));\n"
+    "  vec2 chop = p * vec2(0.045, 0.21) + vec2(t * 0.05, -t * 0.22);\n"      /* short crests, none like another */
+    "  slope.y += (0.35 + 0.65 * rough) * (cloud(chop) + 0.6 * cloud(chop * vec2(2.1, 1.9) + 5.0) - 0.8) * smoothstep(1.0, 4.0, 11.0 / fine);\n"
     "  float shine = 0.0;\n"
     "  for (int i = 0; i < 16; i++) {\n"
     "    vec4 c = cell(i);\n"
     "    if (c.y < 1.0) continue;\n"
     "    vec2 from = p - place(c.x, c.w, nearness(c.w));\n"                     /* rings from its whirl */
     "    float r = length(from);\n"
-    "    if (r < 420.0) slope += from / max(r, 1.0) * 0.42 * cos(r * 0.150 - t * 0.9 + c.z) * exp(-r / 130.0) * smoothstep(1.5, 5.0, 42.0 / fine);\n"
+    "    if (r < 160.0) slope += from / max(r, 1.0) * 0.26 * cos(r * 0.300 - t * 0.8 + c.z) * exp(-r / 40.0) * smoothstep(1.5, 5.0, 21.0 / fine);\n"
     "    float down = at.y - c.w, dx = (at.x - c.x + slope.x * 9.0) / (c.y * 0.8 + 0.12 * max(down, 0.0));\n"   /* and its light below it */
     "    if (down > -4.0) shine += exp(-dx * dx) * exp(-max(down, 0.0) / 45.0) * smoothstep(-4.0, 3.0, down) * (0.45 + 0.9 * slope.y);\n"
     "  }\n"
@@ -295,7 +287,9 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int
     p->fumes = table;
     p->l = -4096;
     p->r = 4096;
-    p->t = lake->also == ALSO_WATER ? 0 : lake->line - 4;
+    p->t = lake->line + down;
+    if (p->t < -200) p->t = -200;
+    p->seen = lake->also == ALSO_WATER ? 1 : lake->line - 4;
     p->b = 4096;
     p->cell = 1;
     p->x = camX;
@@ -354,6 +348,7 @@ void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, i
     static SurfaceTable air = { .bend = still, .w = 4, .h = 4 };
     LightPacket *p = &packets[buffer][w->size];
     SetLightField(p);
+    p->soft = 1;
     p->shader = &shaders[w->size];
     p->flow = &air;
     p->cell = 1024.0f / air.w;
@@ -364,5 +359,67 @@ void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, i
     p->r = w->r / 255.0f;
     p->g = w->g / 255.0f;
     p->b = w->b / 255.0f;
+    AddPrim(ot, p);
+}
+
+/* What makes the far things large: clouds that hang so low that their tops are in them, and haze where the lake ends.
+ * Both hardly move. */
+static const char k_sky[] =
+    "#version 120\n"
+    "uniform vec4 uLight;\n"
+    "uniform sampler2D uFlow;\n"
+    "float hash(vec2 p) {\n"
+    "  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));\n"
+    "  q += dot(q, q.yzx + 33.33);\n"
+    "  return fract((q.x+q.y)*q.z);\n"
+    "}\n"
+    "float cloud(vec2 p) {\n"
+    "  vec2 a = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n"
+    "  return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),\n"
+    "             mix(hash(a+vec2(0,1)),hash(a+vec2(1)),f.x),f.y);\n"
+    "}\n"
+    "void main() {\n"
+    "  vec4 lines = texture2D(uFlow, vec2(0.5));\n"
+    "  float x = gl_TexCoord[0].x - 160.0, y = gl_TexCoord[0].y, t = uLight.w;\n"
+    "  float sum = 0.0, down = y / lines.x;\n"
+    "  if (down < 1.35) {\n"
+    "    float far = 1.0 / (1.25 - 0.62 * clamp(down, -0.6, 1.35));\n"          /* the lower, the further: smaller and flatter */
+    "    vec2 p = vec2(x * 0.0100, y * 0.034) * far + vec2(40.0 + t * 0.012, 9.0);\n"
+    "    vec2 q = p + 0.7 * vec2(cloud(p * 1.7 + t * 0.010), cloud(p * 1.7 + vec2(7.7, -t * 0.013)));\n"
+    "    float puff = 0.50 * cloud(q * 1.3) + 0.27 * cloud(q * 3.1 + 3.1) + 0.15 * cloud(q * 7.0) + 0.08 * cloud(q * 15.0);\n"
+    "    sum = 0.62 * smoothstep(0.34 + 0.22 * max(down, 0.0), 0.88, puff) * smoothstep(1.35, 0.60, down);\n"
+    "  }\n"
+    "  float off = (y - lines.y) / (y < lines.y ? 26.0 : 8.0);\n"
+    "  if (abs(off) < 2.5) sum += exp(-off * off) * (0.16 + 0.42 * cloud(vec2(x * 0.011 - t * 0.015, 3.0 + y * 0.03)));\n"
+    "  gl_FragColor = vec4(uLight.rgb * (1.0 - exp(-1.3 * sum)), 1.0);\n"
+    "}\n";
+
+void vapour_sky(const VapourLake *lake, int camX, unsigned time, void *ot, int buffer) {
+    static LightProgram shader = { .fragment = k_sky };
+    static LightPacket packets[2];
+    static float lines[2][4 * 4 * 4];
+    static SurfaceTable tables[2];
+    LightPacket *p = &packets[buffer];
+    SurfaceTable *table = &tables[buffer];
+    int i;
+    for (i = 0; i < 4 * 4 * 4; i += 4) {
+        lines[buffer][i] = lake->sky;
+        lines[buffer][i + 1] = lake->shore - 9;
+    }
+    table->bend = lines[buffer];
+    table->w = table->h = 4;
+    table->changed = 1;
+    SetLightField(p);
+    p->soft = 1;
+    p->shader = &shader;
+    p->flow = table;
+    p->cell = 256;
+    p->offX = p->offY = -0.5f;
+    p->x = camX * 0.02f;                /* the picture behind stands still; these all but */
+    p->y = 0;
+    p->time = time * 0.02f;
+    p->r = lake->r * 0.0095f;
+    p->g = lake->g * 0.0095f;
+    p->b = lake->b * 0.0095f;
     AddPrim(ot, p);
 }
