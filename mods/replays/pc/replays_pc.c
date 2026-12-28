@@ -229,6 +229,9 @@ static int read_run(Run *r, const char *path) {
 static int s_on = 1, s_ghostOn;
 static Run s_ghost;                         /* who runs beside him */
 static int s_ghostAt, s_ghostGap;           /* its step here; how many he is later than that */
+static Run s_rival;                         /* another player's, to be raced: instead of the own best one */
+static char s_rivalName[32];
+static int s_isRival;                       /* s_ghost is that one */
 static void find_ghost(void), compare_ghost(void);
 static Run s_now;                           /* the present one */
 static ReplayStart s_loaded;                /* what there was when the last level was loaded */
@@ -610,11 +613,32 @@ static int file_of(char *out, size_t size, int level, int stage, const char *rul
 static void find_ghost(void) {
     char path[1300];
     const char *test = getenv("PORT_GHOST");
+    int i;
     empty(&s_ghost);
-    s_ghostAt = s_ghostGap = 0;
+    s_ghostAt = s_ghostGap = s_isRival = 0;
     if (test) s_ghostOn = read_run(&s_ghost, test);
-    else if (s_ghostOn && file_of(path, sizeof(path), s_now.level, s_now.stage, records_key())) read_run(&s_ghost, path);
+    else if ((s_isRival = s_rival.lookCount && s_rival.level == s_now.level && s_rival.stage == s_now.stage)) {
+        s_ghost.level = s_rival.level;
+        s_ghost.stage = s_rival.stage;
+        for (i = 0; i < s_rival.lookCount; i++) *ADD(&s_ghost, looks, lookCount, lookRoom) = s_rival.looks[i];
+    } else if (s_ghostOn && file_of(path, sizeof(path), s_now.level, s_now.stage, records_key())) read_run(&s_ghost, path);
     if (s_ghost.level != s_now.level || s_ghost.stage != s_now.stage) empty(&s_ghost);
+}
+int replay_rival(const char *path, const char *who, int *level, int *stage) {
+    empty(&s_rival);
+    if (!path || !read_run(&s_rival, path) || !s_rival.lookCount) {
+        empty(&s_rival);
+        return 0;
+    }
+    snprintf(s_rivalName, sizeof(s_rivalName), "%s", who);
+    *level = s_rival.level;
+    *stage = s_rival.stage;
+    if (s_recording && s_now.steps) {       /* he is in a stage already: from here on, if it is that one */
+        find_ghost();
+        s_ghostAt = (int)s_now.steps;
+    }
+    port_log("replay: %s is to be raced in level %d stage %d%s", who, *level, *stage, s_isRival ? ", from now on" : "");
+    return 1;
 }
 /* From records: the present run is the quickest under these rules. */
 static void best(int level, int stage, const char *rules) {
@@ -661,7 +685,9 @@ static void compare_ghost(void) {
     const ReplayLook *he = &s_now.looks[s_now.lookCount - 1];
     int i, best = -1, least = NEAR * NEAR;
     for (i = s_ghostAt > BACK ? s_ghostAt - BACK : 0; i < s_ghostAt + ON && i < s_ghost.lookCount; i++) {
-        int dx = s_ghost.looks[i].x - he->x, dy = s_ghost.looks[i].y - he->y, far = dx * dx + dy * dy;
+        int dx = s_ghost.looks[i].x - he->x, dy = s_ghost.looks[i].y - he->y, far;
+        if (abs(dx) > NEAR || abs(dy) > NEAR) continue;
+        far = dx * dx + dy * dy;
         if (far < least || (far == least && best >= 0 && abs(i - (int)s_now.steps) < abs(best - (int)s_now.steps))) {
             least = far;
             best = i;
@@ -673,12 +699,13 @@ static void compare_ghost(void) {
 }
 static void draw_ghost(void) {
     TitlePage p;
-    char text[48], time[32];
-    if (!s_ghostOn || !s_recording || !s_now.steps || g_titlePaused || !s_ghost.lookCount) return;
+    char text[80], time[32];
+    if (!(s_ghostOn || s_isRival) || !s_recording || !s_now.steps || g_titlePaused || !s_ghost.lookCount) return;
     if (s_now.steps <= (unsigned)s_ghost.lookCount) ghost_draw(&s_ghost.looks[s_now.steps - 1]);
     if (!port_title_over_begin(&p)) return;
     records_time(time, sizeof(time), (unsigned)abs(s_ghostGap));
-    snprintf(text, sizeof(text), "%s %s", s_ghostGap > 0 ? "BEHIND" : "AHEAD", time);
+    if (s_isRival) snprintf(text, sizeof(text), "%s %s %s", s_rivalName, s_ghostGap > 0 ? "IS AHEAD BY" : "IS BEHIND BY", time);
+    else snprintf(text, sizeof(text), "%s %s", s_ghostGap > 0 ? "BEHIND" : "AHEAD", time);
     if (s_ghostGap) port_title_page_text((p.w - port_title_page_width(text)) / 2, p.row * 5 / 2, text, 0.8f);
     port_title_page_end();
 }

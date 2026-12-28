@@ -32,6 +32,7 @@ void network_named(void);                   /* the name has changed */
 const char *network_file(const char *name); /* beside the settings; 0 = nothing is kept in this game */
 void network_capitals(char *out, size_t size, const char *in);
 void network_place(int level, int stage, char *out, unsigned size);     /* the name of a stage */
+void network_race(const char *run, const char *who, char *said, size_t size);       /* it runs beside the player from now on */
 int  network_pasted(char *out, size_t size);    /* what was copied elsewhere */
 
 /* ---- share_pc.c ---- */
@@ -49,7 +50,7 @@ int  share_has(int number);
 void share_text(int number, char *left, char *right, unsigned size);
 int  share_can_take(int number);
 void share_note(int number, char *out, unsigned size);
-int  share_take(int number);
+int  share_take(int number, int race, const char *who);
 void share_not(void);
 const char *share_fetched(void);
 int  share_watch(int go);                   /* for g_titleWatch */

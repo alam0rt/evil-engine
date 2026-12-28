@@ -65,6 +65,9 @@ int  replay_check(const char *text, void (*over)(int step));
 const char *replay_folder(void);            /* with a / at its end, or "" */
 extern void (*g_replayKept)(const char *file);          /* that one in it is new: LEVEL-STAGE-RULES.replay */
 int  replay_show(const char *path);         /* any file; 0 = it cannot be played */
+/* That run is the ghost whenever its stage is played, until the game ends; `who` stands beside the time. path 0: no more.
+ * 1 = and this is its stage. */
+int  replay_rival(const char *path, const char *who, int *level, int *stage);
 
 /* ---- a run while it is played (mods/network) ---- *
  * "begin", then the lines of a file as soon as they are known (without `rules`, `steps` and how he looked), then "end". */

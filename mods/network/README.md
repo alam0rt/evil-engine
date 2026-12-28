@@ -13,7 +13,7 @@ which is in the package, with the notices of the libraries in it (`evil-net-noti
   until the game ends. They do not hear of it. CHAT NO (`chat = 0`) shows nothing that anybody says.
 - OTHERS MAY WATCH ME says how many do.
 - **Sharing**: SHARE has your maps and your quickest runs, left and right; choose one, and the others see it below your name. It goes
-  from your computer to those who take it. A map gets among their own maps, a run is shown. Only one at a time, and only
+  from your computer to those who take it. A map gets among their own maps, a run is shown, or raced with left or right. Only one at a time, and only
   while you are in the lobby.
 
 ## Ranked
@@ -26,7 +26,8 @@ run ([net/server](https://github.com/alam0rt/evil-engine/blob/main/net/server/RE
 - **Only what is true gets a place.** The server plays each run again with the game itself. Until then it has none, and an earlier one stays.
 - Only what was played under the same rules is compared. All together: 100 points for the quickest run of a stage, 50 for twice the time.
 - SPEEDRUN, in the tables of Klassic, is the time to beat; [records](../records/README.md) says whose that is.
-- Choose a run to watch it.
+- Choose a run to watch it. Left or right: race it. Whenever you play its stage, until the game ends, that player runs beside you, pale.
+  Play under the same rules, or it is not a fair race.
 - What has been sent stays there when this is turned off again. Whoever runs the server can take it away.
 
 It is another evil-net than that of the lobbies (`--ranks`), and runs are sent without the page NETWORK being open.
@@ -48,4 +49,4 @@ the page says so when they are not. The one who is watched plays as always, and 
 `tools/check_network.py` stands in for evil-net, and with `--net` two games watch each other through two real ones.
 `tools/check_ranked.py` does the same with a real server and its checker.
 Tests: `PORT_NET=<evil-net>`, `PORT_NETWORK=<folder>` for the files, `PORT_NET_TEST=host:<file>` or `watch:<file>`,
-`map:<file>` or `run:<file>` to offer one, `take:<file>` to take it.
+`map:<file>` or `run:<file>` to offer one, `take:<file>` to take it, `race:<file>` to race it.
