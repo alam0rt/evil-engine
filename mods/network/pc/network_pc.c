@@ -271,7 +271,7 @@ static void loop(void) {
 }
 
 /* ---- the page ---- */
-enum Row { R_NAME, R_ALLOW, R_HOST, R_FOUND, R_PASTE, R_RELAY, R_SAY, R_MEMBER, R_COPY, R_LEAVE, R_OFFLINE, R_BACK };
+enum Row { R_NAME, R_ALLOW, R_RANKED, R_HOST, R_FOUND, R_PASTE, R_RELAY, R_SAY, R_MEMBER, R_COPY, R_LEAVE, R_OFFLINE, R_BACK };
 typedef struct PageRow { unsigned char what, i; } PageRow;
 static PageRow s_rows[MEMBERS + LOBBIES + 8];
 static int s_rowCount;
@@ -288,6 +288,7 @@ static int rows(void) {
     if (s_me < 0) {
         add(R_NAME, 0);
         add(R_ALLOW, 0);
+        if (g_titleExtra[TITLE_RANKED]->can()) add(R_RANKED, 0);
         add(R_HOST, 0);
         for (i = 0; i < s_foundCount; i++) add(R_FOUND, i);
         add(R_PASTE, 0);
@@ -297,6 +298,7 @@ static int rows(void) {
         add(R_SAY, 0);
         for (i = 0; i < s_memberCount; i++) add(R_MEMBER, i);
         add(R_ALLOW, 0);
+        if (g_titleExtra[TITLE_RANKED]->can()) add(R_RANKED, 0);
         if (s_invite[0]) add(R_COPY, 0);
         add(R_LEAVE, 0);
     }
@@ -325,7 +327,7 @@ static void place_text(const Member *m, char *out, unsigned size) {
     snprintf(out, size, "-");
 }
 static void row_text(int row, char *left, char *right, unsigned size) {
-    static const char *const k[] = { "NAME", "OTHERS MAY WATCH ME", "HOST A LOBBY", "", "JOIN BY INVITATION", "RELAY", "SAY", "", "COPY THE INVITATION", "LEAVE THE LOBBY", "GO OFFLINE", "BACK" };
+    static const char *const k[] = { "NAME", "OTHERS MAY WATCH ME", "RANKED", "HOST A LOBBY", "", "JOIN BY INVITATION", "RELAY", "SAY", "", "COPY THE INVITATION", "LEAVE THE LOBBY", "GO OFFLINE", "BACK" };
     PageRow r = row_at(row);
     snprintf(left, size, "%s", k[r.what]);
     switch (r.what) {
@@ -347,8 +349,9 @@ static void row_note(int row, char *out, unsigned size) {
     PageRow r = row_at(row);
     if (s_status[0]) { snprintf(out, size, "%s", s_status); return; }
     switch (r.what) {
-    case R_NAME: snprintf(out, size, s_writes ? "ENTER WHEN IT IS DONE" : "WHAT THE OTHERS CALL YOU"); break;
+    case R_NAME: snprintf(out, size, s_writes ? "ENTER WHEN IT IS DONE" : "WHAT THE OTHERS CALL YOU, ALSO IN THE RANKED TABLES"); break;
     case R_ALLOW: snprintf(out, size, "ONLY THOSE IN THE SAME LOBBY, FROM THE START OF THE STAGE ON"); break;
+    case R_RANKED: snprintf(out, size, "%s", g_titleExtra[TITLE_RANKED]->help); break;
     case R_HOST: snprintf(out, size, "THE OTHERS IN THIS NETWORK SEE IT HERE"); break;
     case R_FOUND: snprintf(out, size, "JOIN"); break;
     case R_PASTE: snprintf(out, size, "COPY THE LINE THAT THE HOST HAS SENT YOU, THEN CHOOSE THIS"); break;
@@ -420,6 +423,7 @@ static const char *row_choose(int row) {
         port_title_write(s_text, r.what == R_NAME ? NAME : TEXT, written);
         break;
     case R_ALLOW: toggle(); break;
+    case R_RANKED: port_title_open(TITLE_RANKED); break;
     case R_HOST: link_say(g_linkLobbies, "host %s'S LOBBY", s_own.name); break;
     case R_FOUND:
         link_say(g_linkLobbies, "join %s", s_found[r.i].id);
@@ -467,7 +471,7 @@ static void page_draw(void) {
     draw_chat(&p, p.x, p.row * 3 / 2 + p.row * (s_chatCount < 4 ? s_chatCount : 4), 1);
     port_title_page_end();
 }
-static const TitleExtra k_page = { "NETWORK", "PLAY BESIDE OTHERS: LOBBIES, CHAT, AND WATCHING", can_open, opened, rows, can_choose, row_text, row_note, row_move, writing, page_draw, row_choose };
+static const TitleExtra k_page = { "NETWORK", "LOBBIES, CHAT, WATCHING OTHERS, AND WHO IS THE QUICKEST", can_open, opened, rows, can_choose, row_text, row_note, row_move, writing, page_draw, row_choose };
 
 /* ---- another player's game ---- */
 static int watch(int go) {

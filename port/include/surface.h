@@ -101,6 +101,7 @@ typedef struct HazePacket {
     int l, t, r, b;                     /* only there */
     float cell, offX, offY;
     float x, y, time;
+    float slowX, slowY, pace;           /* between two steps: how much slower than the level it goes, 0 = with it; seconds in a step */
     int seen;                           /* not 0: it reads the picture from this line on; and two pixels for one of
                                          * the game's are enough, all of l, t, r, b is covered */
 } HazePacket;

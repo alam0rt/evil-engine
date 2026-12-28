@@ -7,6 +7,7 @@ extern "C" {
 
 /* editor.c: runs until the player goes back to the game or closes the window. */
 void port_editor_run(void);
+int  port_editor_started(int level, int stage);     /* 1 = this one was the last that it started */
 void port_editor_maps(const char *path);
 /* game/editor_game.cc: the map of map_use, as a custom game */
 void port_map_start(void);

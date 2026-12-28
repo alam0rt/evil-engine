@@ -251,8 +251,8 @@ const EvilMod evil_title_menu = {
 
 enum Page { MAIN, NEW, LOAD, LEVELS, CUSTOM, HALL, SETTINGS_PAGE, FILES_PAGE, RELEASE_PAGE, CHECK_PAGE, EXTRA_PAGE, PAGES };
 enum ReleaseRow { RELEASE_ID, RELEASE_KNOWN, SOURCE_HASH, BLB_HASH, USE_BASE, VERIFY_FILES, OPEN_RECEIPT, RELEASE_BACK };
-enum MainRow { RESUME, EXTRA, CONTINUE, NEW_GAME, LOAD_GAME, CUSTOM_GAME, MAP_MAKER, NETWORK, RANKED, HALL_OF_RECORDS, OPTIONS, MAIN_MENU, QUIT, MAIN_ROWS };
-static const char *const k_main[MAIN_ROWS] = { "RESUME", "", "CONTINUE", "NEW GAME", "LOAD GAME", "CUSTOM GAME", "MAP MAKER", "", "", "HALL OF RECORDS", "OPTIONS", "MAIN MENU", "QUIT GAME" };
+enum MainRow { RESUME, EDIT, EXTRA, CONTINUE, NEW_GAME, LOAD_GAME, CUSTOM_GAME, MAP_MAKER, NETWORK, HALL_OF_RECORDS, OPTIONS, MAIN_MENU, QUIT, MAIN_ROWS };
+static const char *const k_main[MAIN_ROWS] = { "RESUME", "BACK TO THE MAP MAKER", "", "CONTINUE", "NEW GAME", "LOAD GAME", "CUSTOM GAME", "MAP MAKER", "", "HALL OF RECORDS", "OPTIONS", "MAIN MENU", "QUIT GAME" };
 
 static int s_playing, s_level, s_stage;     /* paused in a level: which             */
 static int s_sure;                          /* leaving it was chosen once           */
@@ -371,6 +371,7 @@ const TitleExtra *g_titleExtra[TITLE_EXTRAS];
 static int s_extra;                         /* the one whose page it is */
 int (*g_titleWatch)(int go);
 void (*g_titleMaps)(void);
+int (*g_titleEdit)(int level, int stage, int go);
 int g_titleMapLevel = -1;
 const char *g_titleMapName = "";
 void (*g_titleResults)(const TitlePage *p);
@@ -411,9 +412,10 @@ static int rows(int page) {
     }
 }
 static int in_playthrough(void) { return s_playing && evil_play_kind() != EVIL_PLAY_CUSTOM && evil_play_kind() != EVIL_PLAY_OWN; }
-static int extra_of(int row) { return row == EXTRA ? TITLE_IN_LEVEL : row == NETWORK ? TITLE_NETWORK : row == RANKED ? TITLE_RANKED : -1; }     /* of the first page */
+static int extra_of(int row) { return row == EXTRA ? TITLE_IN_LEVEL : row == NETWORK ? TITLE_NETWORK : -1; }     /* of the first page */
 static int can_choose(int page, int row) {
     if (page == MAIN && row == CUSTOM_GAME && in_playthrough()) return 0;     /* its settings are not the player's now */
+    if (page == MAIN && row == EDIT) return s_playing && g_titleEdit && g_titleEdit(s_level, s_stage, 0);
     if (page == MAIN && row == MAP_MAKER) return g_titleMaps && !s_playing;
     if (page == MAIN && row == HALL_OF_RECORDS && (s_playing || !g_titleHall)) return 0;
     if (page == NEW && row >= NEW_BOXES && row < new_klassic()) return can_tick(row - NEW_BOXES);
@@ -574,6 +576,8 @@ static void help_text(char *out, size_t size) {
         snprintf(out, size, "NOT SAVED. %s AGAIN TO LEAVE", yes);
     } else if (s_page == MAIN && row == RESUME) {
         part_text(out, size, s_level, s_stage);
+    } else if (s_page == MAIN && row == EDIT) {
+        snprintf(out, size, "CHANGE IT, THEN PLAY ON. F8 DOES THE SAME");
     } else if (s_page == MAIN && extra_of(row) >= 0) {
         snprintf(out, size, "%s", g_titleExtra[extra_of(row)]->help);
     } else if (s_page == EXTRA_PAGE) {
@@ -771,6 +775,16 @@ static void sideways(int by) {
         port_title_sound(0);
     }
 }
+/* Ranked is a page within Network. */
+void port_title_open(int extra) {
+    s_extra = extra;
+    go(EXTRA_PAGE);
+}
+static int back_to_extra(void) {
+    if (s_page != EXTRA_PAGE || s_extra != TITLE_RANKED) return 0;
+    port_title_open(TITLE_NETWORK);
+    return 1;
+}
 /* Out of a level only when it was chosen twice. */
 static void leave(int what) {
     if (s_playing && !s_sure) s_sure = 1;
@@ -783,9 +797,12 @@ static void choose(void) {
     case MAIN:
         switch (row) {
         case RESUME: s_ask = TITLE_RESUME; break;
+        case EDIT:
+            g_titleEdit(s_level, s_stage, 1);
+            s_ask = TITLE_RESUME;
+            break;
         case EXTRA:
         case NETWORK:
-        case RANKED:
             s_extra = extra_of(row);
             go(EXTRA_PAGE);
             break;
@@ -828,6 +845,7 @@ static void choose(void) {
     case EXTRA_PAGE: {
         const char *say = g_titleExtra[s_extra]->choose(row);
         if (!say) break;
+        if (back_to_extra()) break;
         go(MAIN);
         if (s_playing) s_row[MAIN] = RESUME;
         if (say[0]) notice(say);
@@ -956,7 +974,7 @@ int port_title_step(unsigned pressed, unsigned held, int ended, int *a, int *b) 
     else if (keys & MENU_KEY_BACK && s_page == MAIN && s_playing) s_ask = TITLE_RESUME;
     else if (pressed & (TRIANGLE | CIRCLE) && s_page != MAIN) {
         port_title_sound(1);
-        go(s_page == CUSTOM ? LEVELS : s_page == RELEASE_PAGE ? FILES_PAGE : s_page == FILES_PAGE || s_page == CHECK_PAGE ? SETTINGS_PAGE : MAIN);
+        if (!back_to_extra()) go(s_page == CUSTOM ? LEVELS : s_page == RELEASE_PAGE ? FILES_PAGE : s_page == FILES_PAGE || s_page == CHECK_PAGE ? SETTINGS_PAGE : MAIN);
     }
     if (*library_status()) {
         notice(translated(library_status()));

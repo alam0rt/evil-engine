@@ -112,6 +112,8 @@ extern int (*g_titleReplay)(const TitleHall *row, int play);
 /* The level editor's maps: opens the window with all of them, when this step is over. And their number as a level:
  * when one is finished, "change map" goes there. */
 extern void (*g_titleMaps)(void);
+/* While a level is paused, 1 = it was started from the map maker, or is one of its maps; go: and back there now. */
+extern int (*g_titleEdit)(int level, int stage, int go);
 extern int g_titleMapLevel;
 extern const char *g_titleMapName;             /* of the one that is played, in capitals */
 /* A page of another mod in the menu, with a row on its first page. */
@@ -129,7 +131,8 @@ typedef struct TitleExtra {
     void (*draw)(void);                     /* over the menu, while the page is open */
     const char *(*choose)(int row);         /* 0 = stay; else back to the first page, and say this there */
 } TitleExtra;
-enum { TITLE_IN_LEVEL, TITLE_NETWORK, TITLE_RANKED, TITLE_EXTRAS };       /* the first only while a level is paused */
+enum { TITLE_IN_LEVEL, TITLE_NETWORK, TITLE_RANKED, TITLE_EXTRAS };       /* the first only while a level is paused; the last has no row, but is opened from the one before it */
+void port_title_open(int extra);            /* from a page to another; its way back leads there again */
 extern const TitleExtra *g_titleExtra[TITLE_EXTRAS];
 /* A line of text for such a page, title_write.c: changed in place, at most `most` letters, all of them capitals; done: 1 = Enter,
  * 0 = Escape. While port_title_writing(pressed), called in each step, is 1, it is being written. */

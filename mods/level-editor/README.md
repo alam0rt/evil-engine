@@ -14,6 +14,7 @@ F8 opens the stage you are in, where you are. The game waits meanwhile.
 | Ctrl+Z, Ctrl+Y, Ctrl+S | Undo, redo, save. |
 | F5 / F6 | Play from the mouse / from the start of the stage. |
 | F8, Esc | Back to the game, with the changes. |
+| F8, or BACK TO THE MAP MAKER in the pause menu | From the game to the editor again, where you left it. |
 
 The numbers at the side change with - and + or the wheel: Shift by 10, Ctrl by 100.
 
