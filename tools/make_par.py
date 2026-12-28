@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""Writes mods/records/pc/par.h: the time in which a good run finishes each stage, and how many Swirly Qs and 1970s icons it has.
+"""Writes mods/records/pc/par.h: for each stage the time to beat, the time of a good run, and how many Swirly Qs and 1970s icons it has.
 
     tools/make_par.py PORT GAME.BLB [--list]
 
-A par is the time that the way from the start to the exit takes without a stop, and a third of it for everything in the
-way. Klaymen runs 3 pixels in a step of the game, and climbing gains about one and a half; the way goes through open tiles, and
+The times to beat are those of a filmed speedrun of 2018, Any% on the American disc: RECORDS. They were read off its video, from the
+first picture of a stage to the word LOADING after it, good to a tenth of a second. The American game does the same in each step as the
+European one (he moves by the same 3.5 or 4 pixels), but 60 times a second instead of 50, so the seconds of the video times 60 are steps.
+Deaths are in them: they take the same number of steps in both. Parts that this run went past with the red warps have none.
+
+A par is a quarter more than that. Where there is none, it is the time that the way from the start to the exit takes without
+a stop, times what the other parts of that level take for theirs. Klaymen runs 3 pixels in a step of the game, and climbing gains about one and a half; the way goes through open tiles, and
 through a wall only where there is no other. Where he does not choose his speed (the cars, Finn, falling) the
 speeds are those of the vehicles. Bosses have none: there is no way to measure.
 
-Checked against real games: on speedrun.com the quickest whole games take 59 to 76 minutes by the clock on the American disc,
-with loading and menus, and there are no times for single stages. All pars together, without bonus rooms and bosses, are to
-stay near that. Change a number that is off in OWN below, not in the table.
+Change a par that is off in OWN below, not in the table.
 """
 import argparse
 import heapq
@@ -22,11 +25,36 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SECOND = 50                                     # steps
 SIDE, UP, DOWN = 16 / 3, 11, 2.5                 # steps for a tile
-MORE, BEGIN = 4 / 3, 100                        # and the drop at the start and the way out at the end
+BEGIN = 100                                     # and the drop at the start and the way out at the end
 SPEEDS = {'FINN': (8, 8, 8), 'SOAR': (16 / 3, 16, 10)}
 CARS = {'RUNN': 4.5}                            # pixels in a step, from one end to the other
 NONE = {'MENU', 'ARNA', 'FALL', 'MEGA', 'HEAD', 'GLEN', 'WIZZ', 'KLOG'}
 OWN = {}                                        # (id, part): seconds
+# In steps. BOIL 1 and 4, GLID 4, EVIL 3 and 4 and WIZZ have a death in them, CLOU 3, CRYS 1 and MOSS 4 two.
+RECORDS = {
+    'SCIE': {1: 2444, 3: 1376, 4: 2468},
+    'TMPL': {1: 760, 3: 1924},
+    'MEGA': {1: 566},
+    'BOIL': {1: 2752, 3: 2388, 4: 2812, 5: 3820},
+    'SNOW': {1: 2318, 3: 1092, 5: 3828},
+    'FOOD': {1: 6078, 2: 2036, 3: 4644},
+    'HEAD': {1: 446},
+    'BRG1': {1: 1556, 2: 2244, 4: 1360},
+    'GLID': {1: 3548, 2: 4258, 3: 4140, 4: 5368, 5: 5248},
+    'CAVE': {1: 2068, 3: 788, 4: 2218},
+    'WEED': {1: 3344, 2: 3322, 3: 4180},
+    'EGGS': {1: 3898, 2: 5696, 3: 3856, 4: 5150},
+    'GLEN': {1: 1764},
+    'CLOU': {1: 2014, 3: 5438, 5: 4072},
+    'SOAR': {1: 1206, 2: 1124, 3: 1180},
+    'CRYS': {1: 4384, 2: 3214, 4: 4088},
+    'CSTL': {1: 3934, 2: 3008, 3: 1690, 4: 3980},
+    'WIZZ': {1: 1794},
+    'RUNN': {1: 4184},
+    'MOSS': {1: 3746, 2: 2078, 4: 4036},
+    'KLOG': {1: 3124},
+    'EVIL': {1: 7254, 2: 5454, 3: 4310, 4: 4342, 5: 4012},
+}
 
 
 def ground(port, blb):
@@ -80,18 +108,38 @@ def way(stage):
     return last
 
 
-def par(stage):
+def straight(stage):
+    """Steps without a stop, or None."""
+    if stage['id'] in CARS:
+        return stage['w'] * 16 / CARS[stage['id']]
+    return way(stage)
+
+
+def slower(stages):
+    """How many times that the record takes, for each level; None: for those without one."""
+    found = {}
+    for s in stages:
+        steps, record = straight(s), RECORDS.get(s['id'], {}).get(s['part'])
+        if steps and record:
+            found.setdefault(s['id'], []).append(record / (steps + BEGIN))
+    found = {k: sum(v) / len(v) for k, v in found.items()}
+    found[None] = sorted(found.values())[len(found) // 2]
+    return found
+
+
+def par(stage, times):
     """In seconds, or 0."""
     if stage['id'] in NONE:
         return 0
     if (stage['id'], stage['part']) in OWN:
         return OWN[stage['id'], stage['part']]
-    if stage['id'] in CARS:
-        return round((stage['w'] * 16 / CARS[stage['id']] * 1.05 + BEGIN) / SECOND)
-    steps = way(stage)
-    if steps is None:
-        return 0
-    seconds = (steps * MORE + BEGIN) / SECOND
+    record = RECORDS.get(stage['id'], {}).get(stage['part'])
+    if not record:
+        steps = straight(stage)
+        if steps is None:
+            return 0
+        record = (steps + BEGIN) * times.get(stage['id'], times[None])
+    seconds = record * 1.25 / SECOND
     return int(-(-seconds // 5) * 5)            # up to the next 5 seconds
 
 
@@ -102,18 +150,21 @@ def main():
     p.add_argument('--list', action='store_true', help='only show them')
     a = p.parse_args()
     stages = ground(os.path.abspath(a.port), os.path.abspath(a.blb))
-    pars = [(s, par(s)) for s in stages]
+    times = slower(stages)
+    pars = [(s, par(s, times)) for s in stages]
     if a.list:
         for s, seconds in pars:
-            print(f'{s["id"]} {s["part"]}: {f"{seconds // 60}:{seconds % 60:02}" if seconds else "-"}, {s["treasures"]} treasures')
+            record = RECORDS.get(s['id'], {}).get(s['part'], 0)
+            print(f'{s["id"]} {s["part"]}: record {record / SECOND}, par {f"{seconds // 60}:{seconds % 60:02}" if seconds else "-"}, {s["treasures"]} treasures')
         print(f'{sum(n for _, n in pars) / 60:.1f} minutes, {sum(s["treasures"] for s in stages if s["id"] not in ("ARNA", "FALL"))} treasures')
         return
     with open(f'{ROOT}/mods/records/pc/par.h', 'w') as f:
-        f.write('/* par.h  --  made by tools/make_par.py, which says how: do not change it here. In seconds, 0 = it has none. */\n')
-        f.write('static const struct { unsigned char level, part; unsigned short seconds; unsigned char treasures; } k_par[] = {\n')
+        f.write('/* par.h  --  made by tools/make_par.py, which says how: do not change it here. The record is in steps, the par in seconds, 0 = it has none. */\n')
+        f.write('static const struct { unsigned char level, part; unsigned short record, seconds; unsigned char treasures; } k_par[] = {\n')
         for s, seconds in pars:
-            if (seconds or s['treasures']) and s['id'] not in ('ARNA', 'FALL'):
-                f.write(f'    {{ {s["level"]}, {s["part"]}, {seconds}, {s["treasures"]} }},       /* {s["id"]} */\n')
+            record = RECORDS.get(s['id'], {}).get(s['part'], 0)
+            if (record or seconds or s['treasures']) and s['id'] not in ('ARNA', 'FALL'):
+                f.write(f'    {{ {s["level"]}, {s["part"]}, {record}, {seconds}, {s["treasures"]} }},       /* {s["id"]} */\n')
         f.write('};\n')
 
 
