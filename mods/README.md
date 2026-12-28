@@ -31,7 +31,7 @@ keys and a say in each frame (`evil-engine/include/evil.h`).
 | `better-sound` | sound effects with more of their high tones; quieter and duller from above, below and beyond the picture, and never in one ear only; echoes indoors; for headphones, a little later in the far ear (off by default) | |
 | `records` | counts what happens in each stage, and keeps the best results | |
 | `replays` | records the buttons of every run, and shows the quickest ones again; F5 starts a stage once more | |
-| [`network`](network/README.md) | lobbies in the same network or over the internet, with chat, and watching each other play; nothing goes out before its page is opened | |
+| [`network`](network/README.md) | lobbies in the same network or over the internet, with chat, and watching each other play; a ranked leaderboard. Nothing goes out before a page is opened or SEND MY RUNS is set | |
 | `phantoms` | white phantoms of how you died, and messages left in the levels; off by default, in Klassic too | |
 | `title-menu` | one menu, over a ride through the levels and when a level is paused | |
 | `arena` | SPACE ARENA, a map of its own in Custom Game, made from the disc's pictures | |

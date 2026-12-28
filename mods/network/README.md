@@ -10,16 +10,33 @@ which is in the package; `make net` builds it for one's own. The game starts it 
 - **Watching**: only who has set OTHERS MAY WATCH ME (`spectate = 1`, off at first) can be watched, and only by members of the
   same lobby. One sees the stage from its start, quickly up to the present, and the stages after it.
 
+## Ranked
+
+RANKED in the main menu: who was the quickest in each stage, and all stages together. It needs the address of a server, which anybody can
+run ([net/server](https://github.com/alam0rt/evil-engine/blob/main/net/server/README.md)); none is set at first.
+
+- With SEND MY RUNS (`ranked = 1`, off at first) the quickest run of each stage goes there as soon as the stage is finished, and those from
+  before too: the buttons, the settings of the mods, the version, and your name. One that could not be sent is sent later.
+- **Only what is true gets a place.** The server plays each run again with the game itself. Until then it has none, and an earlier one stays.
+- Only what was played under the same rules is compared. All together: 100 points for the quickest run of a stage, 50 for twice the time.
+- Choose a run to watch it.
+- What has been sent stays there when this is turned off again. Whoever runs the server can take it away.
+
+It is another evil-net than that of the lobbies (`--ranks`): nobody in the network is told anything.
+`ranked.txt` beside the settings says what the server has.
+
 ## How
 
 What goes over the network is not the picture but a replay (`mods/replays`), line by line while it is played: the start of the
 stage, and the buttons of each step. The other game plays the same again, some steps later. So the versions have to be the same;
 the page says so when they are not. The one who is watched plays as always, and waits for nobody.
 
-- `pc/net_link.c` starts evil-net and carries lines, without ever waiting. `pc/network_pc.c` is the page and what is said.
+- `pc/net_link.c` starts evil-net and carries lines, without ever waiting. `pc/network_pc.c` is the page and what is said,
+  `pc/ranks_pc.c` all about RANKED.
 - All that comes from others was taken apart by evil-net first. Texts are cut to their room, and to the letters of the menu.
-- The name and the relay are in `network.txt`, the key by which others know this player in `network.key`, both beside the settings.
+- The name, the relay and the server are in `network.txt`, the key by which others know this player in `network.key`, both beside the settings.
   Keep the key to yourself.
 
 `tools/check_network.py` stands in for evil-net, and with `--net` two games watch each other through two real ones.
+`tools/check_ranked.py` does the same with a real server and its checker.
 Tests: `PORT_NET=<evil-net>`, `PORT_NETWORK=<folder>` for the files, `PORT_NET_TEST=host:<file>` or `watch:<file>`.
