@@ -1,6 +1,7 @@
 # make             build it, to try things out
 # make release     the program as players get it, with SDL inside; tools/pack_release.sh takes its symbols out
 # make test        checks that need no copy of the game
+# make net         evil-net beside the game, for its network page; needs cargo
 # make check-game  the others; GAME=path/to/GAME.BLB
 # make check-sanitize  plays with gcc's sanitizers; GAME=path/to/GAME.BLB, JOBS=how many at once
 # make check-psx   which mods run on a PlayStation; LAB=breaking-the-mold, built; DISC=image; needs pcsx-redux
@@ -12,7 +13,7 @@ BUILD ?= build$(BITS:32=)
 SDL   ?= build-sdl
 CMAKE  = cmake -S port -G Ninja -DCMAKE_C_COMPILER="$(CC32)" -DMODS="$(MODS)" -DBITS=$(BITS)
 
-.PHONY: all run release test check-game check-psx clean
+.PHONY: all run release test net check-game check-psx clean
 all:
 	$(CMAKE) -B $(BUILD) -DCMAKE_BUILD_TYPE=Debug
 	cmake --build $(BUILD)
@@ -25,6 +26,12 @@ release:
 	PORT_PKG_CONFIG_PATH="$(CURDIR)/$(SDL)/lib/pkgconfig" $(CMAKE) -B $(BUILD)-release -DCMAKE_BUILD_TYPE=Release \
 	    -DCMAKE_C_FLAGS_RELEASE="-O2 -g" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -g" -DPORT_STATIC_SDL=ON -DPORT_VERSION="$(VERSION)"
 	cmake --build $(BUILD)-release
+
+# The program for lobbies and watching, beside the game. It needs cargo.
+NET_TO ?= $(BUILD)/evil-net
+net:
+	cd net && cargo build --release --locked -p evil-net $(if $(NET_TARGET),--target $(NET_TARGET))
+	install -D net/target/$(if $(NET_TARGET),$(NET_TARGET)/)release/evil-net $(NET_TO)
 
 test: all
 	python3 tools/sync_game.py --check

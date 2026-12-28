@@ -49,6 +49,7 @@ With Nix: `nix develop`, then
     make                  # to try things out
     make run
     make test             # checks that need no copy of the game
+    make net              # evil-net beside the game, for its network page; needs cargo
     make release          # as players get it
     make check-game GAME=path/to/GAME.BLB      # plays every level by chance, and again from the recording
     make check-sanitize GAME=path/to/GAME.BLB  # the same with gcc's sanitizers, see port/README.md
