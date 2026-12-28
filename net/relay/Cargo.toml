@@ -1,0 +1,19 @@
+[package]
+name = "evil-relay"
+description = "Helps players of Evil Engine in different networks to reach each other"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+iroh-relay = { version = "1.7", default-features = false, features = ["server"] }
+rustls = { version = "0.23", default-features = false }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
+
+[dev-dependencies]
+iroh = { version = "1.7", default-features = false, features = ["tls-ring"] }
+tokio = { version = "1", features = ["time"] }
+
+[lints]
+workspace = true

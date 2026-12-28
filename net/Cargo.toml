@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["run", "server", "peer"]
+members = ["run", "server", "peer", "relay"]
 
 [workspace.package]
 version = "0.1.0"

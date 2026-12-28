@@ -15,11 +15,8 @@ QUIC, encrypted, and each player has a key by which the others know them.
 
 ## A relay
 
-    cargo install iroh-relay --features server
-    iroh-relay --help
-
-For a name of your own with a certificate, see [its page](https://docs.rs/iroh-relay). To try one here: `iroh-relay --dev`,
-and `--relay http://localhost:3340`. No other relay is ever used than the one that the player has set; without one, nothing leaves
+[evil-relay](../relay/README.md): one command, and a name on the internet. To try one here: `cargo run -p evil-relay -- --plain`, and
+`--relay http://127.0.0.1:3340`. No other relay is ever used than the one that the player has set; without one, nothing leaves
 the local network unless an invitation from elsewhere is used.
 
 ## What the others learn
