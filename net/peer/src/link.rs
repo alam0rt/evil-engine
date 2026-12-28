@@ -1,13 +1,19 @@
 //! Lines to and from another player.
 use crate::words::MOST_LINE;
 use iroh::endpoint::{Connection, RecvStream, SendStream};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
 
 pub struct Lines(BufReader<RecvStream>);
 impl Lines {
     pub fn new(from: RecvStream) -> Self {
         Lines(BufReader::new(from))
+    }
+    /// What comes after the last line, if it is exactly so long.
+    pub async fn rest(self, size: usize) -> Option<Vec<u8>> {
+        let mut all = Vec::new();
+        self.0.take(size as u64 + 1).read_to_end(&mut all).await.ok()?;
+        (all.len() == size).then_some(all)
     }
     /// None = that was all, or it is not as our program writes it.
     pub async fn next(&mut self) -> Option<String> {

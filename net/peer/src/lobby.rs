@@ -2,11 +2,12 @@
 //!
 //! One player hosts it, and all others are connected to them. Who watches somebody is connected to that player. One
 //! task has all of the state, and everything that happens comes to it as an `Event`.
+use crate::gift::{self, Gift, Kind, Offer};
 use crate::link::{Lines, Out};
 use crate::show::{self, Show};
 use crate::words::{self, MOST_NAME, MOST_TEXT, MOST_TITLE};
 use iroh::Watcher;
-use iroh::endpoint::Connection;
+use iroh::endpoint::{Connection, SendStream};
 use iroh::{Endpoint, EndpointAddr, EndpointId};
 use iroh_mdns_address_lookup::{DiscoveryEvent, MdnsAddressLookup};
 use iroh_tickets::endpoint::EndpointTicket;
@@ -24,6 +25,8 @@ const MOST_FOUND: usize = 32;
 const MOST_WATCHERS: usize = 8;
 const MOST_GUESTS: usize = 40; // connections at once
 const PATIENCE: Duration = Duration::from_secs(8);
+const MOST_SENT: usize = 4; // files at once
+const FILE_PATIENCE: Duration = Duration::from_secs(120);
 
 #[derive(Clone)]
 struct Member {
@@ -74,6 +77,8 @@ enum Event {
     Address(EndpointAddr),
     Hello(Connection, Out, Member, Lines),
     WantsToWatch(Connection, Out),
+    WantsFile(Connection, SendStream, u32),
+    Fetched(u64, Result<(), String>),
     Joined(u64, Result<(Connection, Out, Lines), String>),
     FromGuest(u32, String),
     GuestLeft(u32),
@@ -88,6 +93,11 @@ pub struct Lobby {
     place: Place,
     members: BTreeMap<u32, Member>, // 0 = the host
     found: BTreeSet<EndpointId>,    // lobbies in this network, that the game knows of
+    offers: BTreeMap<u32, Offer>,
+    gift: Option<Gift>, // our own
+    gifts: u32,
+    sending: Arc<Semaphore>,
+    fetching: Option<AbortHandle>,
     show: Show,
     watchers: Vec<(Connection, AbortHandle)>,
     watching: Option<AbortHandle>,
@@ -135,6 +145,11 @@ pub async fn run(net: Endpoint, lan: Option<MdnsAddressLookup>, online: bool, mu
         place: Place::Alone,
         members: BTreeMap::new(),
         found: BTreeSet::new(),
+        offers: BTreeMap::new(),
+        gift: None,
+        gifts: 0,
+        sending: Arc::new(Semaphore::new(MOST_SENT)),
+        fetching: None,
         show: Show::new(),
         watchers: Vec::new(),
         watching: None,
@@ -177,6 +192,12 @@ async fn answer(net: Endpoint, events: mpsc::Sender<Event>) {
                 Some((link, to, lines, line))
             };
             let Ok(Some((link, to, lines, line))) = timeout(PATIENCE, first).await else { return };
+            if let Some(id) = line.strip_prefix("fetch ").and_then(|id| id.parse().ok()) {
+                if events.send(Event::WantsFile(link.clone(), to, id)).await.is_ok() {
+                    link.closed().await;
+                }
+                return drop(seat);
+            }
             let out = Out::new(to, link.clone());
             let event = match line.split_once(' ') {
                 Some(("hello", text)) => match Member::read(text) {
@@ -249,6 +270,8 @@ impl Lobby {
             }
             "watch" => self.watch(rest).await,
             "unwatch" => self.unwatch(),
+            "offer" => self.offer(rest).await,
+            "fetch" => self.fetch(rest).await,
             _ => self.tell(format!("no there is no command {what:.20}")).await,
         }
     }
@@ -296,6 +319,11 @@ impl Lobby {
         self.times += 1;
         self.unwatch();
         self.send_watchers_away();
+        self.gift = None;
+        self.offers.clear();
+        if let Some(task) = self.fetching.take() {
+            task.abort();
+        }
         self.members.clear();
         // What was still to be said is, then the connections end by themselves: see `Out`.
         if let Place::Joining(task) = std::mem::replace(&mut self.place, Place::Alone) {
@@ -315,6 +343,74 @@ impl Lobby {
             }
             _ => self.tell("no you are in no lobby".into()).await,
         }
+    }
+
+    /// `KIND PATH<tab>TITLE`, or nothing: not any more.
+    async fn offer(&mut self, what: &str) {
+        let me = match &self.place {
+            Place::Host { .. } => 0,
+            Place::Guest { me: Some(me), .. } => *me,
+            _ => return self.tell("no you are in no lobby".into()).await,
+        };
+        self.gift = None;
+        if let Some((kind, rest)) = what.split_once(' ')
+            && let (Some(kind), Some((path, title))) = (Kind::read(kind), rest.split_once('\t'))
+        {
+            self.gifts += 1;
+            match Gift::open(self.gifts, kind, title, path) {
+                Ok(gift) => self.gift = Some(gift),
+                Err(why) => self.tell(format!("no {}", words::clean(&why, MOST_TEXT))).await,
+            }
+        }
+        let offer = self.gift.as_ref().map(|g| g.offer.clone());
+        if let Place::Guest { out, .. } = &self.place {
+            out.say(format!("offer {}", offer.map_or("0".into(), |o| o.text())));
+        } else {
+            self.offered(me, offer).await;
+        }
+    }
+    /// The host tells all, also the one who offers it.
+    async fn offered(&mut self, number: u32, offer: Option<Offer>) {
+        if offer.is_none() && !self.offers.contains_key(&number) {
+            return;
+        }
+        self.tell_guests(&format!("offer {number} {}", offer.as_ref().map_or("0".into(), Offer::text)));
+        self.keep_offer(number, offer).await;
+    }
+    async fn keep_offer(&mut self, number: u32, offer: Option<Offer>) {
+        self.tell(format!("offer {number} {}", offer.as_ref().map_or("-".into(), Offer::told))).await;
+        match offer {
+            Some(offer) => self.offers.insert(number, offer),
+            None => self.offers.remove(&number),
+        };
+    }
+    /// `N PATH`: what that member offers, into that file.
+    async fn fetch(&mut self, what: &str) {
+        let (whom, path) = what.split_once(' ').unwrap_or((what, ""));
+        let whom: u32 = whom.parse().unwrap_or(u32::MAX);
+        let (Some(member), Some(offer)) = (self.members.get(&whom), self.offers.get(&whom)) else {
+            return self.tell("no it is not offered any more".into()).await;
+        };
+        if member.at.id == self.net.id() || path.is_empty() {
+            return self.tell("no that is your own".into()).await;
+        }
+        if self.fetching.as_ref().is_some_and(|t| !t.is_finished()) {
+            return self.tell("no one after the other".into()).await;
+        }
+        let (net, at, offer, path) = (self.net.clone(), member.at.clone(), offer.clone(), path.to_string());
+        let (events, times) = (self.events.clone(), self.times);
+        let task = tokio::spawn(async move {
+            let all = async {
+                let ask = open(&net, at, format!("fetch {}", offer.id));
+                let Ok(Some((link, _out, lines))) = timeout(PATIENCE, ask).await else { return Err("nobody answers there".to_string()) };
+                let got = gift::receive(lines, &offer, &path).await;
+                link.close(0u32.into(), b"");
+                got
+            };
+            let got = timeout(FILE_PATIENCE, all).await.unwrap_or_else(|_| Err("it takes too long".into()));
+            let _ = events.send(Event::Fetched(times, got)).await;
+        });
+        self.fetching = Some(task.abort_handle());
     }
 
     async fn i_am_at(&mut self, place: (u8, u8)) {
@@ -405,6 +501,11 @@ impl Lobby {
             }
             Event::Hello(link, out, member, lines) => self.hello(link, out, member, lines).await,
             Event::WantsToWatch(link, out) => self.wants_to_watch(link, out),
+            Event::WantsFile(link, to, id) => self.wants_file(link, to, id),
+            Event::Fetched(times, got) if times == self.times => {
+                self.fetching = None;
+                self.tell(got.map_or_else(|why| format!("no {why}"), |()| "fetched".into())).await;
+            }
             Event::Joined(times, joined) if times == self.times => match joined {
                 Err(why) => {
                     self.place = Place::Alone;
@@ -503,6 +604,9 @@ impl Lobby {
         for (n, m) in &self.members {
             out.say(format!("member {n} {}", m.text()));
         }
+        for (n, o) in &self.offers {
+            out.say(format!("offer {n} {}", o.text()));
+        }
         guests.insert(number, Guest { link, out, spoke: (Instant::now(), 0) });
         self.members.insert(number, member);
         let events = self.events.clone();
@@ -532,6 +636,10 @@ impl Lobby {
         }
         match line.split_once(' ')? {
             ("say", text) if words::is_clean(text, MOST_TEXT) => self.said(number, text).await,
+            ("offer", text) => {
+                let offer = Offer::read(text)?;
+                self.offered(number, offer).await;
+            }
             ("me", text) => {
                 let member = Member::read(text)?;
                 (member.at.id == self.members.get(&number)?.at.id).then_some(())?;
@@ -550,6 +658,7 @@ impl Lobby {
         if let Some(member) = self.members.remove(&number) {
             self.send_watcher_away(member.at.id);
         }
+        self.offers.remove(&number);
         self.tell_guests(&format!("left {number}"));
         self.tell(format!("left {number}")).await;
         self.announce();
@@ -605,7 +714,12 @@ impl Lobby {
                 self.tell(format!("member {number} {told}")).await;
                 return Some(());
             }
+            "offer" if self.members.contains_key(&number) => {
+                self.keep_offer(number, Offer::read(rest)?).await;
+                return Some(());
+            }
             "left" => {
+                self.offers.remove(&number);
                 if let Some(member) = self.members.remove(&number) {
                     self.send_watcher_away(member.at.id);
                 }
@@ -615,6 +729,23 @@ impl Lobby {
         }
         self.tell(line.into()).await;
         Some(())
+    }
+
+    /// What is offered goes to the members of the lobby, and to nobody else.
+    fn wants_file(&mut self, link: Connection, to: SendStream, id: u32) {
+        let member = self.members.values().any(|m| m.at.id == link.remote_id());
+        let bytes = self.gift.as_ref().filter(|g| member && g.offer.id == id).map(|g| g.bytes.clone());
+        let (why, seat) = match (&bytes, self.sending.clone().try_acquire_owned()) {
+            (None, _) => ("it is not offered any more", None),
+            (_, Err(_)) => ("too many ask for it, try again", None),
+            (_, Ok(seat)) => ("", Some(seat)),
+        };
+        let (Some(bytes), Some(seat)) = (bytes, seat) else { return refuse(&Out::new(to, link), why) };
+        tokio::spawn(async move {
+            let _ = timeout(FILE_PATIENCE, gift::send(to, bytes)).await;
+            link.close(0u32.into(), b"");
+            drop(seat);
+        });
     }
 
     /// Only who is in the same lobby, and only while the player allows it.

@@ -27,6 +27,8 @@ the local network unless an invitation from elsewhere is used.
 - Who looks for lobbies announces in their own network that evil-net is there, with its public key and addresses.
 - In a lobby all members get each other's names, version of the game, stage, and **IP addresses**. An invitation has the
   host's addresses: give it only to people who may know them.
+- A map or run that a player offers is given to the members of the lobby who ask for it, by the player's own computer; of all other
+  files nothing is ever sent, only what the player has chosen in the menu, as it was then.
 - The game is only shown to members of the same lobby, only if the player allows it (off at first), and at most to 8 at once.
 
 What comes from others is taken apart here: lines have a greatest length and only plain letters, names and texts are as
@@ -57,6 +59,8 @@ One command or event in each line. `N` is a member's number, 0 the host; `ALLOWS
 | `join ID` or `join INVITATION` | one that was found, or one from elsewhere |
 | `leave`, `say TEXT` | |
 | `watch N`, `unwatch` | |
+| `offer map\|run PATH<tab>TITLE`, `offer` | a file for the others, in place of the one before; nothing any more. At most 4 MB for a map, 1 MB for a run |
+| `fetch N PATH` | what that member offers, into this file |
 | `begin`, `run LINE`, `end` | the stage that is played here: the lines of a replay (`mods/replays`), as soon as they are known |
 
 | This program says | |
@@ -68,6 +72,8 @@ One command or event in each line. `N` is a member's number, 0 the host; `ALLOWS
 | `invite INVITATION` | of one's own lobby; a new one when the addresses change |
 | `member N ALLOWS LEVEL STAGE VERSION NAME`, `left N` | also when something about a member has changed |
 | `chat N TEXT` | |
+| `offer N map\|run BYTES TITLE`, `offer N -` | what a member offers, also oneself; nothing any more |
+| `fetched` | the file is there, whole. A run is one that evil-run understands. Of a map only that it is text: the game reads it as one from a stranger |
 | `alone` | in no lobby any more |
 | `begin`, `run LINE`, `end`, `unwatched` | what the member who is watched plays, from the start of the stage on |
 | `no WHY` | something did not work, in words for the player |

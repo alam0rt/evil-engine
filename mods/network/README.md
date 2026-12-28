@@ -9,6 +9,9 @@ which is in the package; `make net` builds it for one's own. The game starts it 
   host's address in it. If the routers let nothing through, both need the same RELAY, which anybody can run.
 - **Watching**: only who has set OTHERS MAY WATCH ME (`spectate = 1`, off at first) can be watched, and only by members of the
   same lobby. One sees the stage from its start, quickly up to the present, and the stages after it.
+- **Sharing**: SHARE has your maps and your quickest runs, left and right; choose one, and the others see it below your name. It goes
+  from your computer to those who take it. A map gets among their own maps, a run is shown. Only one at a time, and only
+  while you are in the lobby.
 
 ## Ranked
 
@@ -33,6 +36,7 @@ stage, and the buttons of each step. The other game plays the same again, some s
 the page says so when they are not. The one who is watched plays as always, and waits for nobody.
 
 - `pc/net_link.c` starts evil-net and carries lines, without ever waiting. `pc/network_pc.c` is the page and what is said,
+  `pc/share_pc.c` maps and runs for the others,
   `pc/ranks_pc.c` all about RANKED.
 - All that comes from others was taken apart by evil-net first. Texts are cut to their room, and to the letters of the menu.
 - The name, the relay and the server are in `network.txt`, the key by which others know this player in `network.key`, both beside the settings.
@@ -40,4 +44,5 @@ the page says so when they are not. The one who is watched plays as always, and 
 
 `tools/check_network.py` stands in for evil-net, and with `--net` two games watch each other through two real ones.
 `tools/check_ranked.py` does the same with a real server and its checker.
-Tests: `PORT_NET=<evil-net>`, `PORT_NETWORK=<folder>` for the files, `PORT_NET_TEST=host:<file>` or `watch:<file>`.
+Tests: `PORT_NET=<evil-net>`, `PORT_NETWORK=<folder>` for the files, `PORT_NET_TEST=host:<file>` or `watch:<file>`,
+`map:<file>` or `run:<file>` to offer one, `take:<file>` to take it.
