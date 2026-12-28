@@ -1,7 +1,7 @@
 # Server
 
 Shares runs between players: each can send the quickest one of a stage, see who was how quick, and fetch a run to
-watch it or to race against its ghost. This is the core. The game does not ask it yet.
+watch it. A run gets a place once the game itself has played it again to the same end. In the game this is the page RANKED.
 
     cargo build --release           # Rust 1.85 or later, a C compiler for SQLite
     cargo test
@@ -39,7 +39,7 @@ of the computer, and nothing of the disc. Addresses are only in memory, for how 
 
     evil-server --data evil-server.db check ./skullmonkeys --disc disc.iso --stay
 
-It can be another program at another time; until then a run is "waiting". One that comes out otherwise is not shown any
+It can be another program at another time; until then a run is "waiting" and has no place, and an earlier true one of the same player stays. One that comes out otherwise is not shown any
 more. If another version made it, it is "other" and tried again when `check` starts next. "True" is a run that the game plays to the
 same end, in which the stage is finished, under the rules that it says. It does not show that a person played it, or what
 Klaymen had earned when it began. The game is a C program that reads what a stranger sent, so let `check` run as a user of its own. It needs no screen.
@@ -51,7 +51,8 @@ Text, a line for each thing. Errors are a line too.
 | | |
 |---|---|
 | `GET /v1/health` | `evil-server 1` |
-| `GET /v1/board/LEVEL/STAGE/RULES` | `board COUNT`, then for each of the best 100 `run PLACE STEPS CHECKED SENT ID NAME`. CHECKED: `waiting`, `true` or `other`; SENT: seconds since 1970; 50 steps are a second |
+| `GET /v1/board/LEVEL/STAGE/RULES` | `board COUNT`, then for each of the best 100 `run PLACE STEPS CHECKED SENT ID NAME`. PLACE: 0 as long as CHECKED is not `true` but `waiting` or `other`, and these come last; SENT: seconds since 1970; 50 steps are a second |
+| `GET /v1/ranked/RULES` | all stages together: `ranked COUNT`, then `player PLACE POINTS STAGES NAME` for the best 100. The quickest true run of a stage is 100 points, one that took twice as long 50 |
 | `GET /v1/runs/ID` | the run |
 | `POST /v1/runs` | the run as body: 201 = kept, 200 = there is one as quick |
 | `DELETE /v1/runs/ID` | one's own |

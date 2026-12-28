@@ -3,6 +3,7 @@
 //! the network is in the same memory as the game.
 mod link;
 mod lobby;
+mod ranks;
 mod show;
 #[cfg(test)]
 mod tests;
@@ -18,19 +19,22 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 const HELP: &str = "evil-net --key FILE [--relay ADDRESS] [--no-lan]
+evil-net --key FILE --ranks SERVER
   --key      who you are, for the others; made if it is not there
   --relay    of an iroh-relay, for players in other networks: https://relay.example.org
-  --no-lan   lobbies in this network are not looked for, and nothing is said in it";
+  --no-lan   lobbies in this network are not looked for, and nothing is said in it
+  --ranks    no lobbies at all: only sends runs to an evil-server, and asks it for the tables";
 
 type Whatever<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 fn main() -> ExitCode {
-    let (mut key, mut relay, mut lan) = (None, None, true);
+    let (mut key, mut relay, mut ranks, mut lan) = (None, None, None, true);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--key" => key = args.next(),
             "--relay" => relay = args.next(),
+            "--ranks" => ranks = args.next(),
             "--no-lan" => lan = false,
             _ => key = None,
         }
@@ -39,7 +43,11 @@ fn main() -> ExitCode {
         eprintln!("{HELP}");
         return ExitCode::FAILURE;
     };
-    match start(Path::new(&key), relay, lan) {
+    let done = match ranks {
+        Some(server) => read_key(Path::new(&key)).and_then(|key| ranks::run(&key, &server)),
+        None => start(Path::new(&key), relay, lan),
+    };
+    match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             println!("no {}", words::clean(&why.to_string(), words::MOST_TEXT));

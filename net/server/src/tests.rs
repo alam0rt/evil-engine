@@ -133,3 +133,43 @@ fn names() {
         assert!(!name_ok(bad), "{bad}");
     }
 }
+
+/// A quicker run takes nobody's place before it is known to be true, not even that of the same player.
+#[tokio::test]
+async fn only_what_is_true_is_ranked() {
+    let (app, shared) = server(1 << 30);
+    let (one, two) = (player(1, "Klaymen"), player(2, "Joe Head"));
+    let set = |text: &str, how| shared.store.lock().unwrap().set_checked(&id_of(text), how).unwrap();
+    let table = async || ask(&app, "GET", "/v1/ranked/klassic", &[], String::new()).await.1;
+    let places = async || {
+        let text = ask(&app, "GET", "/v1/board/2/1/klassic", &[], String::new()).await.1;
+        text.lines().skip(1).map(|l| l.split(' ').take(4).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>()
+    };
+    let (first, theirs, better) = (sample(800, "klassic"), sample(400, "klassic"), sample(200, "klassic"));
+    assert_eq!(send(&app, &one, &first).await.0, 201);
+    assert_eq!(table().await, "ranked 0\n");
+    set(&first, Checked::True);
+    assert_eq!(send(&app, &two, &theirs).await.0, 201);
+    assert_eq!(places().await, ["run 1 800 true", "run 0 400 waiting"]);
+    assert_eq!(table().await, "ranked 1\nplayer 1 100 1 Klaymen\n");
+    set(&theirs, Checked::True);
+    assert_eq!(table().await, "ranked 2\nplayer 1 100 1 Joe Head\nplayer 2 50 1 Klaymen\n");
+
+    assert_eq!(send(&app, &one, &better).await.0, 201);
+    assert_eq!(places().await, ["run 1 400 true", "run 2 800 true", "run 0 200 waiting"]);
+    set(&better, Checked::False);
+    assert_eq!(places().await, ["run 1 400 true", "run 2 800 true"]);
+    let again = sample(250, "klassic");
+    assert_eq!(send(&app, &one, &again).await.0, 201);
+    set(&again, Checked::True);
+    assert_eq!(places().await, ["run 1 250 true", "run 2 400 true"]);
+    assert_eq!(send(&app, &one, &sample(300, "klassic")).await.0, 200); // not as quick as the true one
+    assert_eq!(table().await, "ranked 2\nplayer 1 100 1 Klaymen\nplayer 2 62 1 Joe Head\n");
+    // Equal points are an equal place, and somebody who is blocked sets no time for the others.
+    let elsewhere = sample(100, "klassic").replace("stage 2 1", "stage 2 2");
+    assert_eq!(send(&app, &two, &elsewhere).await.0, 201);
+    set(&elsewhere, Checked::True);
+    shared.store.lock().unwrap().block("klaymen", true).unwrap();
+    assert_eq!(table().await, "ranked 1\nplayer 1 200 2 Joe Head\n");
+    assert_eq!(ask(&app, "GET", "/v1/ranked/..%2fx", &[], String::new()).await.0, 404);
+}

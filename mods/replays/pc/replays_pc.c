@@ -599,6 +599,9 @@ static const char *folder(void) {
     folder_make(dir);
     return dir;
 }
+const char *replay_folder(void) { return folder(); }
+int replay_show(const char *path) { return play_file(path); }
+void (*g_replayKept)(const char *file);
 static int file_of(char *out, size_t size, int level, int stage, const char *rules) {
     if (!folder()[0]) return 0;
     return snprintf(out, size, "%s%d-%d-%s.replay", folder(), level, stage, rules) < (int)size;
@@ -618,7 +621,9 @@ static void best(int level, int stage, const char *rules) {
     char path[1300];
     if (!s_on || s_now.level != level || s_now.stage != stage || !s_now.steps || !file_of(path, sizeof(path), level, stage, rules)) return;
     snprintf(s_now.rules, sizeof(s_now.rules), "%s", rules);
-    if (write_run(&s_now, path)) port_log("replay: kept level %d stage %d, %u steps", level, stage, s_now.steps);
+    if (!write_run(&s_now, path)) return;
+    port_log("replay: kept level %d stage %d, %u steps", level, stage, s_now.steps);
+    if (g_replayKept) g_replayKept(strrchr(path, '/') + 1);
 }
 
 static void test_write(void) {

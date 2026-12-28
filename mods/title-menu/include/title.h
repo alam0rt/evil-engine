@@ -129,7 +129,7 @@ typedef struct TitleExtra {
     void (*draw)(void);                     /* over the menu, while the page is open */
     const char *(*choose)(int row);         /* 0 = stay; else back to the first page, and say this there */
 } TitleExtra;
-enum { TITLE_IN_LEVEL, TITLE_NETWORK, TITLE_EXTRAS };       /* the first only while a level is paused */
+enum { TITLE_IN_LEVEL, TITLE_NETWORK, TITLE_RANKED, TITLE_EXTRAS };       /* the first only while a level is paused */
 extern const TitleExtra *g_titleExtra[TITLE_EXTRAS];
 /* A line of text for such a page, title_write.c: changed in place, at most `most` letters, all of them capitals; done: 1 = Enter,
  * 0 = Escape. While port_title_writing(pressed), called in each step, is 1, it is being written. */

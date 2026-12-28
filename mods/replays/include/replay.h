@@ -61,6 +61,11 @@ const unsigned char *replay_sprite(unsigned id);        /* its file, in the pres
 enum { CHECK_STOPPED = -2 };
 int  replay_check(const char *text, void (*over)(int step));
 
+/* ---- the ones that are kept, for mods/network ---- */
+const char *replay_folder(void);            /* with a / at its end, or "" */
+extern void (*g_replayKept)(const char *file);          /* that one in it is new: LEVEL-STAGE-RULES.replay */
+int  replay_show(const char *path);         /* any file; 0 = it cannot be played */
+
 /* ---- a run while it is played (mods/network) ---- *
  * "begin", then the lines of a file as soon as they are known (without `rules`, `steps` and how he looked), then "end". */
 extern void (*g_replayLive)(const char *line);          /* takes our own; 0 = nobody wants them */
