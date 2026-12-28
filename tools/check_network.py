@@ -7,11 +7,13 @@ come before the first could be shown only the second is.
 First without a network. The port records some stages; then this script stands in for evil-net and gives them to a second port as
 another player's: all at once, drop by drop, with gaps in which it has to wait, two stages one after the other, one that is left
 in the middle, and with a pause and a leave by the one who watches. The check sums in the runs tell if it was the same game.
+Two more runs say that the player had what nobody can have; the game only has to stay whole.
 With --net two ports play and watch through two real evil-net programs, on this computer only.
 SKULLMONKEYS_BLB is the game's data.
 """
 import argparse
 import os
+import random
 import re
 import subprocess
 import sys
@@ -22,8 +24,9 @@ from concurrent.futures import ThreadPoolExecutor
 from check_replays import ROOT, buttons
 
 STAGES = {'a': (2, 1, 1000, 21), 'b': (6, 1, 700, 22), 'c': (7, 1, 800, 23)}
+NAMES = {2: 'SCIE', 6: 'BOIL', 7: 'SNOW'}
 GO = 'ready 0;lobby 1 THE PIT;member 0 1 2 1 v ANN;member 1 0 0 0 v BOB;WATCH'
-# What the stand-in does. +x: a whole run; x5: so many steps and so on; sleep: seconds.
+# What the stand-in does. +x: a whole run; x5: so many steps at a time; !: only half of it; ?x and #x: with odd things in the pockets.
 PLANS = {
     'at once':        ([GO, '+a', '+b', 'unwatched'], 'b', ''),
     'drop by drop':   ([GO, 'a5', '+c', 'unwatched'], 'ac', ''),
@@ -31,6 +34,9 @@ PLANS = {
     'left in it':     ([GO, 'a300!', '+b', 'alone'], 'b', ''),
     'it is over':     ([GO, 'c100', 'alone'], 'c', ''),
     'a pause':        ([GO, '+c', 'unwatched'], 'c', '500-503:800,560-563:800'),
+    'leaving':        ([GO, 'c5'], '', '500-503:800,560-563:1000,580-583:1000,620-623:40,680-683:40'),
+    'all of it':      ([GO, '?a5', '?b', 'unwatched'], '', ''),
+    'odd things':     ([GO, '#a5', '#c', 'unwatched'], '', ''),
 }
 
 
@@ -84,9 +90,13 @@ def stand_in(folder, plan):
         sys.stdout.write(line + '\n')
         sys.stdout.flush()
 
-    def a_run(name, each, leaves):
+    def a_run(name, each, leaves, odd=''):
         with open(f'{folder}/{name}.replay') as f:
             start, after = lines(f.read())
+        if odd:
+            has = 'ff' * 64 if odd == '?' else random.Random(name).randbytes(64).hex()
+            start = ['player ' + has if line.startswith('player') else line for line in start]
+            after = [(at, line) for at, line in after if line[0] == 'k']
         say('begin')
         for line in start:
             say('run ' + line)
@@ -105,14 +115,16 @@ def stand_in(folder, plan):
                 say(line)
             while not sys.stdin.readline().startswith('watch 0'):
                 pass
+        elif what[0] in '?#':
+            a_run(what[1], int(what[2:] or 0), False, what[0])
         elif what[0] == '+':
             a_run(what[1], 0, False)
         elif what[1:].strip('!').isdigit():
             a_run(what[0], int(what[1:].strip('!')), what.endswith('!'))
         else:
             say(what)
-    while sys.stdin.readline():
-        pass
+    with open(f'{folder}/{plan.replace(" ", "-")}.heard', 'w') as f:
+        f.writelines(sys.stdin)
 
 
 def watch(port, out, plan):
@@ -133,6 +145,14 @@ def watch(port, out, plan):
         level, _, steps, _ = STAGES[run]
         if not any(int(t[0]) == level and t[1] == t[2] and int(t[1]) > steps - 100 for t in told):
             bad.append(f'level {level} was not seen to its end: {told}')
+    if plan == 'leaving':
+        with open(f'{out}/{name}.heard') as f:
+            if 'unwatch' not in f.read().split():
+                bad.append('evil-net was not told')
+    if not seen:
+        for level in {STAGES[c][0] for do in PLANS[plan][0][1:] for c in do[1 if do[0] in '?#' else 0] if c in STAGES}:
+            if f'order: level {NAMES[level]}' not in log:
+                bad.append(f'level {level} was not shown')
     if 'order: level MENU' not in log.split('replay: level')[-1]:
         bad.append('it does not go back to the menu')
     return plan, bad

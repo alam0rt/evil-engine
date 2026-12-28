@@ -66,7 +66,7 @@ GitHub only does the quick checks and the release; what plays the game is run at
 | `src/cxx`, `include`, `symbol_addrs.txt` | The game's own code, reconstructed in C++ from the program on the disc until it compiled to the same bytes. No original source was used. Made in [breaking-the-mold](https://github.com/alam0rt/breaking-the-mold); **copied, never changed here**. `GAME_SOURCE` names the commit, `tools/sync_game.py` copies a newer one. |
 | `port` | What takes the place of the PlayStation: picture, sound, input, files. |
 | `mods` | Everything that changes the game or adds to it. |
-| `net` | Programs in Rust, not used by the game yet: a server that shares runs ([README](https://github.com/alam0rt/evil-engine/blob/main/net/server/README.md)), and lobbies between players ([README](https://github.com/alam0rt/evil-engine/blob/main/net/peer/README.md)). |
+| `net` | Programs in Rust, for playing with others: a server that shares runs, not used by the game yet ([README](https://github.com/alam0rt/evil-engine/blob/main/net/server/README.md)), and what the game starts for lobbies ([README](https://github.com/alam0rt/evil-engine/blob/main/net/peer/README.md)). |
 
 Notes in the code that name files in `docs/` mean those of breaking-the-mold.
 

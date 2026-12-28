@@ -11,6 +11,30 @@ extern "C" unsigned port_rand_seed();
 static ReplayKeys s_keys;                   /* of this step */
 static u32 s_pausedSeed;
 
+/* It may come from a stranger: no more than the game itself ever gives, as the HUD and the bosses go by these. */
+static void Most(u8 &n, u8 most) { if (n > most) n = most; }
+static void Allowed(PlayerState *p) {
+    Most(p->level, 99);
+    Most(p->stage, 99);
+    Most(p->secrets, 99);
+    Most(p->secretsFound, 99);
+    for (u32 i = 0; i < sizeof(p->secretSeen); i++) Most(p->secretSeen[i], 1);
+    Most(p->levelsDone, 99);
+    Most(p->lives, 99);
+    Most(p->orbs, 99);
+    Most(p->bullets, 20);
+    Most(p->phoenixHands, 7);
+    Most(p->phartHeads, 7);
+    Most(p->universeEnemas, 7);
+    Most(p->superWillies, 7);
+    p->powerups &= HAS_HALO | HAS_BIRD;
+    Most(p->small, 1);
+    Most(p->icons1970, 3);
+    Most(p->swirlyQs, 3);
+    Most(p->swirlyQTotal, 48);
+    Most(p->bossHP, 5);
+}
+
 extern "C" void replay_load() {
     ReplayStart s;
     u32 i;
@@ -25,6 +49,7 @@ extern "C" void replay_load() {
     s.view[2] = g_playEdge;
     if (!replay_begins(&s)) return;
     for (i = 0; i < sizeof(PlayerState); i++) has[i] = s.player[i];
+    Allowed(g_pPlayerState);
     srand(s.seed);
     jumpButton = s.buttons[0];
     shootButton = s.buttons[1];
