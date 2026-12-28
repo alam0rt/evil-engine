@@ -6,6 +6,8 @@
 #include "evil.h"
 #include "play.h"
 #include "play_pc.h"
+#include "port_hal.h"
+#include "port_runtime.h"
 
 enum { MOST = 128 };
 static const PortSetting *s_settings[MOST];
@@ -67,7 +69,8 @@ void evil_watch_set(const char *text) {
     for (; sscanf(text, "%63s %d%n", name, &v, &n) == 2; text += n) {
         for (i = 0; i < s_count; i++) {
             const PortSetting *s = s_settings[i];
-            if (strcmp(s->name, name) || *s->value == v || v < s->min || v > s->max) continue;
+            /* The others are the player's own business, and a run can come from anybody. */
+            if (!s->play || strcmp(s->name, name) || *s->value == v || v < s->min || v > s->max) continue;
             *s->value = v;
             if (s->changed) s->changed();
         }
@@ -88,6 +91,14 @@ void evil_check(int (*keep)(const PortSetting *s)) {
     for (i = 0; i < s_count; i++) if (!keep(s_settings[i])) *s_settings[i]->value = s_settings[i]->min;
 }
 int evil_checking(void) { return s_checking; }
+static int s_skims;
+void evil_skim(int on) {
+    if (on == s_skims) return;
+    s_skims = on;
+    g_portHurry = on || getenv("PORT_FAST");
+    port_spu_set_volume(on ? 0 : g_host_options.volume);
+}
+int evil_skims(void) { return s_skims; }
 int evil_test_plain(void) { return host_options_scripted() && !s_checking; }
 int evil_demo_plain(int demo) {
     static int asked = -1;

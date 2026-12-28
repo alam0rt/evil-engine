@@ -251,8 +251,8 @@ const EvilMod evil_title_menu = {
 
 enum Page { MAIN, NEW, LOAD, LEVELS, CUSTOM, HALL, SETTINGS_PAGE, FILES_PAGE, RELEASE_PAGE, CHECK_PAGE, EXTRA_PAGE, PAGES };
 enum ReleaseRow { RELEASE_ID, RELEASE_KNOWN, SOURCE_HASH, BLB_HASH, USE_BASE, VERIFY_FILES, OPEN_RECEIPT, RELEASE_BACK };
-enum MainRow { RESUME, EXTRA, CONTINUE, NEW_GAME, LOAD_GAME, CUSTOM_GAME, MAP_MAKER, HALL_OF_RECORDS, OPTIONS, MAIN_MENU, QUIT, MAIN_ROWS };
-static const char *const k_main[MAIN_ROWS] = { "RESUME", "", "CONTINUE", "NEW GAME", "LOAD GAME", "CUSTOM GAME", "MAP MAKER", "HALL OF RECORDS", "OPTIONS", "MAIN MENU", "QUIT GAME" };
+enum MainRow { RESUME, EXTRA, CONTINUE, NEW_GAME, LOAD_GAME, CUSTOM_GAME, MAP_MAKER, NETWORK, HALL_OF_RECORDS, OPTIONS, MAIN_MENU, QUIT, MAIN_ROWS };
+static const char *const k_main[MAIN_ROWS] = { "RESUME", "", "CONTINUE", "NEW GAME", "LOAD GAME", "CUSTOM GAME", "MAP MAKER", "", "HALL OF RECORDS", "OPTIONS", "MAIN MENU", "QUIT GAME" };
 
 static int s_playing, s_level, s_stage;     /* paused in a level: which             */
 static int s_sure;                          /* leaving it was chosen once           */
@@ -266,6 +266,7 @@ static TitleScene s_scene;
 static int s_farShown;                      /* the scene is one of k_farTour       */
 static TitleArt s_art;
 static int s_idle = 240;
+static int s_watch;                         /* TITLE_REPLAY is for another player's run */
 static int s_let_go = 1;                    /* 0 = the button that led here may still be down */
 
 /* A drop can arrive on any page. Count game steps, not interpolated draws. */
@@ -366,7 +367,9 @@ int (*g_titleMark)(int level, int part);
 int (*g_titleHall)(int i, TitleHall *row);
 int (*g_titleReplay)(const TitleHall *row, int play);
 int (*g_titleCheck)(int i, TitleCheck *row);
-const TitleExtra *g_titleExtra;
+const TitleExtra *g_titleExtra[TITLE_EXTRAS];
+static int s_extra;                         /* the one whose page it is */
+int (*g_titleWatch)(int go);
 void (*g_titleMaps)(void);
 int g_titleMapLevel = -1;
 const char *g_titleMapName = "";
@@ -401,13 +404,14 @@ static int rows(int page) {
     case LEVELS: return g_titleLevelCount + 1;
     case HALL: return s_hallRows + 1;
     case CHECK_PAGE: return CHECK_FIRST + check_found() + 1;
-    case EXTRA_PAGE: return g_titleExtra->rows();
+    case EXTRA_PAGE: return g_titleExtra[s_extra]->rows();
     case FILES_PAGE: return 2 + library_count() + (library_base() < 0);   /* heading, releases, import, back */
     case RELEASE_PAGE: return RELEASE_BACK + 1;
     default: return s_settingRows;
     }
 }
 static int in_playthrough(void) { return s_playing && evil_play_kind() != EVIL_PLAY_CUSTOM && evil_play_kind() != EVIL_PLAY_OWN; }
+static int extra_of(int row) { return row == EXTRA ? TITLE_IN_LEVEL : row == NETWORK ? TITLE_NETWORK : -1; }     /* of the first page */
 static int can_choose(int page, int row) {
     if (page == MAIN && row == CUSTOM_GAME && in_playthrough()) return 0;     /* its settings are not the player's now */
     if (page == MAIN && row == MAP_MAKER) return g_titleMaps && !s_playing;
@@ -417,8 +421,8 @@ static int can_choose(int page, int row) {
     if (page == MAIN && (row == RESUME || row == MAIN_MENU) && !s_playing) return 0;
     if (page == MAIN && (row == CONTINUE || row == NEW_GAME) && s_playing) return 0;
     if (page == MAIN && (row == CONTINUE || row == LOAD_GAME)) return port_saves_newest() >= 0;
-    if (page == MAIN && row == EXTRA) return s_playing && g_titleExtra && g_titleExtra->can();
-    if (page == EXTRA_PAGE) return g_titleExtra->can_choose(row);
+    if (page == MAIN && extra_of(row) >= 0) return (s_playing || row != EXTRA) && g_titleExtra[extra_of(row)] && g_titleExtra[extra_of(row)]->can();
+    if (page == EXTRA_PAGE) return g_titleExtra[s_extra]->can_choose(row);
     if (page == CHECK_PAGE) return row != 1;
     if (page == SETTINGS_PAGE && row == check_mods_row()) return g_titleCheck && !s_playing;
     if (page == SETTINGS_PAGE) return row == OPT_FILES || row == OPT_LANGUAGE || row == s_settingRows - 1 || s_settings[row].setting;
@@ -440,10 +444,10 @@ static void row_text(int page, int row, char *left, char *right, size_t size) {
     left[0] = right[0] = 0;
     switch (page) {
     case MAIN:
-        snprintf(left, size, "%s", row == EXTRA && g_titleExtra ? g_titleExtra->name : k_main[row]);
+        snprintf(left, size, "%s", extra_of(row) >= 0 && g_titleExtra[extra_of(row)] ? g_titleExtra[extra_of(row)]->name : k_main[row]);
         break;
     case EXTRA_PAGE:
-        g_titleExtra->text(row, left, right, (unsigned)size);
+        g_titleExtra[s_extra]->text(row, left, right, (unsigned)size);
         break;
     case LOAD:
         n = saves(slots);
@@ -570,10 +574,10 @@ static void help_text(char *out, size_t size) {
         snprintf(out, size, "NOT SAVED. %s AGAIN TO LEAVE", yes);
     } else if (s_page == MAIN && row == RESUME) {
         part_text(out, size, s_level, s_stage);
-    } else if (s_page == MAIN && row == EXTRA) {
-        snprintf(out, size, "%s", g_titleExtra->help);
+    } else if (s_page == MAIN && extra_of(row) >= 0) {
+        snprintf(out, size, "%s", g_titleExtra[extra_of(row)]->help);
     } else if (s_page == EXTRA_PAGE) {
-        g_titleExtra->note(row, out, (unsigned)size);
+        g_titleExtra[s_extra]->note(row, out, (unsigned)size);
     } else if (s_page == MAIN && row == CONTINUE && n) {
         const SavedGame *g = port_saves_get(slots[0]);
         const char *mode = g->mode ? evil_play_name(evil_play_of(g->mode)) : "";
@@ -723,7 +727,7 @@ static void go(int page) {
         s_ticked = 0;
     }
     if (page == HALL) make_hall();
-    if (page == EXTRA_PAGE) g_titleExtra->opened();
+    if (page == EXTRA_PAGE) g_titleExtra[s_extra]->opened();
     if (page != MAIN && !(page == FILES_PAGE && from == RELEASE_PAGE) && !(page == LEVELS && from == CUSTOM)) {
         s_row[page] = 0;
         if (page == SETTINGS_PAGE) s_row[page] = OPT_FILES;
@@ -756,7 +760,7 @@ static void sideways(int by) {
         s_row[HALL] = s_top[HALL] = 0;
         port_title_sound(0);
     }
-    if (s_page == EXTRA_PAGE && g_titleExtra->move(s_row[s_page], by)) port_title_sound(0);
+    if (s_page == EXTRA_PAGE && g_titleExtra[s_extra]->move(s_row[s_page], by)) port_title_sound(0);
     if (s_page == SETTINGS_PAGE && s_row[s_page] == OPT_LANGUAGE) move_language(by);
     if ((s_page == SETTINGS_PAGE || s_page == CUSTOM) && s_settings[s_row[s_page]].setting && host_setting_move(s_settings[s_row[s_page]].setting, by)) port_title_sound(0);
     if (s_page == LEVELS && browsing_level()) {
@@ -779,7 +783,11 @@ static void choose(void) {
     case MAIN:
         switch (row) {
         case RESUME: s_ask = TITLE_RESUME; break;
-        case EXTRA: go(EXTRA_PAGE); break;
+        case EXTRA:
+        case NETWORK:
+            s_extra = extra_of(row);
+            go(EXTRA_PAGE);
+            break;
         case CONTINUE: if (n) ask(TITLE_LOAD, slots[0], 0); break;
         case NEW_GAME: go(NEW); break;
         case LOAD_GAME: go(LOAD); break;
@@ -817,10 +825,10 @@ static void choose(void) {
         else if (g_titleReplay && g_titleReplay(&s_hall[row], 0)) ask(TITLE_REPLAY, 0, 0);
         break;
     case EXTRA_PAGE: {
-        const char *say = g_titleExtra->choose(row);
+        const char *say = g_titleExtra[s_extra]->choose(row);
         if (!say) break;
         go(MAIN);
-        s_row[MAIN] = RESUME;
+        if (s_playing) s_row[MAIN] = RESUME;
         if (say[0]) notice(say);
         break;
     }
@@ -912,11 +920,20 @@ int port_title_step(unsigned pressed, unsigned held, int ended, int *a, int *b) 
             *a = s_a;
             *b = s_b;
             if (s_ask == TITLE_REPLAY && s_page == CHECK_PAGE) return g_titleCheck(-1, 0) ? TITLE_REPLAY : TITLE_SCENE;
+            if (s_ask == TITLE_REPLAY && s_watch) {
+                s_watch = 0;
+                return g_titleWatch(1) ? TITLE_REPLAY : TITLE_SCENE;
+            }
             if (s_ask == TITLE_REPLAY) return g_titleReplay(&s_hall[s_row[HALL]], 1) ? TITLE_REPLAY : TITLE_SCENE;
             return s_ask;
         }
     } else if (s_fade > 0) s_fade -= FADE;
     if (s_out && s_ask != TITLE_SCENE) return TITLE_NOTHING;
+    if (!s_playing && g_titleWatch && g_titleWatch(0)) {
+        s_watch = 1;
+        ask(TITLE_REPLAY, 0, 0);
+        return TITLE_NOTHING;
+    }
 
     if (!(held & (CROSS | START))) s_let_go = 1;
     if (!s_let_go) pressed &= ~(CROSS | START);
@@ -925,7 +942,7 @@ int port_title_step(unsigned pressed, unsigned held, int ended, int *a, int *b) 
         int language = s_page == SETTINGS_PAGE && s_row[s_page] == OPT_LANGUAGE;
         pressed |= held & (language ? UP | DOWN : WAYS);
     }
-    if (s_page == EXTRA_PAGE && !s_out && g_titleExtra->writing(pressed)) return TITLE_NOTHING;
+    if (s_page == EXTRA_PAGE && !s_out && g_titleExtra[s_extra]->writing(pressed)) return TITLE_NOTHING;
     if (keys & MENU_KEY_BACK) pressed = (pressed & ~START) | TRIANGLE;      /* Escape is also Start in the game */
     if (keys & MENU_KEY_DELETE) pressed |= SQUARE;
 
@@ -1497,6 +1514,6 @@ static void draw_end(void) {
 }
 static void draw_over(void) {
     port_title_draw();
-    if (g_titlePaused && s_page == EXTRA_PAGE && !s_out) g_titleExtra->draw();
+    if ((g_titlePaused || g_titleTouring) && s_page == EXTRA_PAGE && !s_out) g_titleExtra[s_extra]->draw();
     draw_end();
 }

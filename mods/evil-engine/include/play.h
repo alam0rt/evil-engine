@@ -56,6 +56,9 @@ void evil_settings_text(char *out, unsigned size);      /* those with .play: "na
  * As evil_watch, but every setting is at its lowest, that is off, except those that `keep` says 1 to. */
 void evil_check(int (*keep)(const PortSetting *s));
 int  evil_checking(void);
+/* As many steps as there is time for, without sound and with few pictures. */
+void evil_skim(int on);
+int  evil_skims(void);
 /* A test drives the port, so mods are off unless it asks for them. */
 int  evil_test_plain(void);
 /* Is a feature on? Never in Klassic. A test names its features in a variable, a bit for each (0 = none); without

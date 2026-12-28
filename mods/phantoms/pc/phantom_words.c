@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "phantoms.h"
+#include "title.h"
 
 static const char *const k_forms[] = {
     "%s AHEAD", "BEWARE OF %s", "TRY %s", "NEED %s", "NO %s HERE", "PRAISE THE %s", "IF ONLY I HAD %s",
@@ -27,13 +28,9 @@ void words_choice(char *out, unsigned size, int list, int i) {
     else snprintf(out, size, "%s", list == WORDS_WORD ? k_words[i] : k_joins[i]);
 }
 static int within(int v, int n) { return v >= 0 && v < n; }
-int words_letter(int c) {
-    if (c >= 'a' && c <= 'z') return c - 32;
-    return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c && strchr(" .,:!?-'", c)) ? c : 0;
-}
 int words_fit(const Message *m) {
     const char *c;
-    for (c = m->text; *c; c++) if (words_letter(*c) != *c) return 0;
+    for (c = m->text; *c; c++) if (port_title_letter(*c) != *c) return 0;
     if (m->text[0]) return 1;
     return within(m->form, COUNT(k_forms)) && within(m->word, COUNT(k_words)) && within(m->join, COUNT(k_joins))
         && within(m->form2, COUNT(k_forms)) && within(m->word2, COUNT(k_words));

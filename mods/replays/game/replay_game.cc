@@ -11,6 +11,30 @@ extern "C" unsigned port_rand_seed();
 static ReplayKeys s_keys;                   /* of this step */
 static u32 s_pausedSeed;
 
+/* It may come from a stranger: no more than the game itself ever gives, as the HUD and the bosses go by these. */
+static void Most(u8 &n, u8 most) { if (n > most) n = most; }
+static void Allowed(PlayerState *p) {
+    Most(p->level, 99);
+    Most(p->stage, 99);
+    Most(p->secrets, 99);
+    Most(p->secretsFound, 99);
+    for (u32 i = 0; i < sizeof(p->secretSeen); i++) Most(p->secretSeen[i], 1);
+    Most(p->levelsDone, 99);
+    Most(p->lives, 99);
+    Most(p->orbs, 99);
+    Most(p->bullets, 20);
+    Most(p->phoenixHands, 7);
+    Most(p->phartHeads, 7);
+    Most(p->universeEnemas, 7);
+    Most(p->superWillies, 7);
+    p->powerups &= HAS_HALO | HAS_BIRD;
+    Most(p->small, 1);
+    Most(p->icons1970, 3);
+    Most(p->swirlyQs, 3);
+    Most(p->swirlyQTotal, 48);
+    Most(p->bossHP, 5);
+}
+
 extern "C" void replay_load() {
     ReplayStart s;
     u32 i;
@@ -25,13 +49,14 @@ extern "C" void replay_load() {
     s.view[2] = g_playEdge;
     if (!replay_begins(&s)) return;
     for (i = 0; i < sizeof(PlayerState); i++) has[i] = s.player[i];
+    Allowed(g_pPlayerState);
     srand(s.seed);
     jumpButton = s.buttons[0];
     shootButton = s.buttons[1];
     runButton = s.buttons[2];
 }
 
-static void Next() {
+static int Next() {
     Pad *pad = g_pGameState->pad;
     int what;
     s_keys.held = pad->held;
@@ -41,20 +66,24 @@ static void Next() {
         pad->held = s_keys.held;
         pad->pressed = s_keys.pressed;
     } else if (what == -1) replay_go(0, 0);
+    return what == 2;
 }
 
 extern "C" void replay_first() { Next(); }
 
-extern "C" void replay_tick() {
+extern "C" int replay_tick() {
     GameState *g = g_pGameState;
-    if (g->paused || !g->player) return;
+    if (g->paused || !g->player) return 0;
     /* Start still pauses a replay, for the menu. */
-    if (evil_watching() && !evil_checking() && g->pad->pressed & PADstart && g->canPause && !g->pauseTimer) return;
-    Next();
+    if (evil_watching() && !evil_checking() && !replay_live_waits() && g->pad->pressed & PADstart && g->canPause && !g->pauseTimer) return 0;
+    return Next();
 }
 
 extern "C" void replay_pause(int on) {
-    if (on) s_pausedSeed = port_rand_seed();        /* the menu's sounds draw from it */
+    if (on) {
+        s_pausedSeed = port_rand_seed();    /* the menu's sounds draw from it */
+        evil_skim(0);
+    }
     else {
         srand(s_pausedSeed);
         Next();
