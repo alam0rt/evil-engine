@@ -41,14 +41,14 @@ static int s_fetching, s_fetched;
 static void say_status(const char *t) { network_capitals(s_status, sizeof(s_status), t); }
 
 /* ---- which runs there are, and which the server has ---- */
-static int name_of(const char *file, int *level, int *stage, char *rules) {     /* rules: 96 */
+int run_name(const char *file, int *level, int *stage, char *rules) {     /* rules: 96 */
     size_t n;
     int at = 0;
     if (sscanf(file, "%d-%d-%n%95[a-z0-9_,+-]", level, stage, &at, rules) != 3 || !at) return 0;
     n = strlen(rules);
     return !strcmp(file + at + n, ".replay") && *level >= 1 && *level <= ON_DISC && strcmp(rules, "test") && strcmp(rules, "crash") && strcmp(rules, "mixed");
 }
-static unsigned steps_of(const char *file) {
+unsigned run_steps(const char *file) {
     char path[1300], line[4200];
     unsigned steps = 0;
     int i;
@@ -76,7 +76,7 @@ static void offer(const char *file) {
     int level, stage;
     unsigned steps;
     Kept *k;
-    if (!name_of(file, &level, &stage, rules) || !(steps = steps_of(file)) || !(k = kept_of(file))) return;
+    if (!run_name(file, &level, &stage, rules) || !(steps = run_steps(file)) || !(k = kept_of(file))) return;
     add_rules(rules);
     if (k->steps == steps) return;
     if (!k->waits) s_waitCount++;
@@ -188,8 +188,8 @@ static void sent(const char *what, const char *why) {
         say_status(why);
         return;
     }
-    if (steps_of(k->file) != k->steps) {    /* it was beaten while it was on its way */
-        k->steps = steps_of(k->file);
+    if (run_steps(k->file) != k->steps) {    /* it was beaten while it was on its way */
+        k->steps = run_steps(k->file);
         return;
     }
     k->waits = 0;

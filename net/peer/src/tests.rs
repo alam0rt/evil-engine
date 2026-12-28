@@ -116,6 +116,89 @@ async fn watching() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn sharing() {
+    let folder = std::env::temp_dir().join(format!("evil-net-test-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = |name: &str| folder.join(name).to_str().unwrap().to_string();
+    let map = format!("stage MAPS 1\nmap format 1\n{}", "kinds 1 2 : 65\n".repeat(20_000));
+    let run = evil_run::sample(50, "klassic");
+    std::fs::write(file("a map.smm"), &map).unwrap();
+    std::fs::write(file("run"), &run).unwrap();
+    std::fs::write(file("secret"), "root:x:0:0\n").unwrap();
+    let (mut a, mut b, mut c) = (Player::new("Ann").await, Player::new("Bob").await, Player::new("Cy").await);
+    a.does(&format!("offer map {}\tPit", file("a map.smm"))).await;
+    a.hears("no you are in no lobby").await;
+    let invite = a.hosts().await;
+    b.does(&format!("join {invite}")).await;
+    b.hears("member 1").await;
+    a.does(&format!("offer map {}\tDeep  Pit", file("a map.smm"))).await;
+    a.hears(&format!("offer 0 map {} Deep Pit", map.len())).await;
+    b.hears(&format!("offer 0 map {} Deep Pit", map.len())).await;
+    b.does(&format!("offer run {}\tMine", file("run"))).await;
+    b.hears(&format!("offer 1 run {} Mine", run.len())).await;
+    // One who comes later hears of both, and gets a guest's too.
+    c.does(&format!("join {invite}")).await;
+    c.hears("offer 0 map").await;
+    c.hears("offer 1 run").await;
+    c.does(&format!("fetch 0 {}", file("got map"))).await;
+    c.hears("fetched").await;
+    assert_eq!(std::fs::read_to_string(file("got map")).unwrap(), map);
+    c.does(&format!("fetch 1 {}", file("got run"))).await;
+    c.hears("fetched").await;
+    assert_eq!(std::fs::read_to_string(file("got run")).unwrap(), run);
+    c.does(&format!("fetch 2 {}", file("none"))).await;
+    c.hears("no it is not offered any more").await;
+    // Only maps and runs, never another file.
+    a.does(&format!("offer map {}\tX", file("secret"))).await;
+    a.hears("no that is not a map").await;
+    b.hears("offer 0 -").await;
+    b.does(&format!("fetch 0 {}", file("none"))).await;
+    b.hears("no it is not offered any more").await;
+    a.does(&format!("offer map {}\tX", file("a map.smm"))).await;
+    b.hears("offer 0 map").await;
+    // Nobody from outside of the lobby.
+    let stranger = bind(SecretKey::generate(), None, false).await.unwrap().0;
+    let at = invite.parse::<iroh_tickets::endpoint::EndpointTicket>().unwrap().endpoint_addr().clone();
+    let link = stranger.connect(at, lobby::ALPN).await.unwrap();
+    let (mut to, mut from) = link.open_bi().await.unwrap();
+    to.write_all(b"fetch 3\nfetch 2\n").await.unwrap();
+    let answer = timeout(Duration::from_secs(10), from.read_to_end(10_000_000)).await.expect("no answer").unwrap_or_default();
+    assert_eq!(String::from_utf8(answer).unwrap(), "no it is not offered any more\n");
+    assert!(!folder.join("none").exists() && !folder.join("none.part").exists());
+    // Nothing goes along into the next lobby.
+    b.does("leave").await;
+    a.hears("left 1").await;
+    b.does(&format!("join {invite}")).await;
+    b.hears("offer 0 map").await;
+    a.does("say end").await;
+    c.hears("chat 0 end").await;
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn offers() {
+    use crate::gift::Offer;
+    for good in ["1 map 100 Pit", "7 run 5 A long title"] {
+        assert_eq!(Offer::read(good).unwrap().unwrap().text(), good);
+    }
+    assert!(Offer::read("0").unwrap().is_none());
+    for bad in [
+        "",
+        "1",
+        "0 map 100 Pit",
+        "1 map 0 Pit",
+        "1 map 99999999 Pit",
+        "1 run 1048577 Pit",
+        "1 exe 5 Pit",
+        "1 map 5 ",
+        "1 map 5  Pit",
+        "-1 map 5 Pit",
+    ] {
+        assert!(Offer::read(bad).is_none(), "{bad:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn strangers() {
     let (mut a, mut b) = (Player::new("Ann").await, Player::new("Bob").await);
     let invite = a.hosts().await;

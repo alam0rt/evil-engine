@@ -1,6 +1,7 @@
 //! Lobbies, chat and watching each other play, for Evil Engine. The game starts this program and talks with it in lines
 //! of text over its input and output; README.md has them. It is a program of its own so that nothing that comes from
 //! the network is in the same memory as the game.
+mod gift;
 mod link;
 mod lobby;
 mod ranks;

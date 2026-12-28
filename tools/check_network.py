@@ -8,7 +8,8 @@ First without a network. The port records some stages; then this script stands i
 another player's: all at once, drop by drop, with gaps in which it has to wait, two stages one after the other, one that is left
 in the middle, and with a pause and a leave by the one who watches. The check sums in the runs tell if it was the same game.
 Two more runs say that the player had what nobody can have; the game only has to stay whole.
-With --net two ports play and watch through two real evil-net programs, on this computer only.
+With --net two ports play and watch through two real evil-net programs, on this computer only, and give each other a map and a run:
+the map has to be the same file afterwards, and only once although it is taken twice; the run has to play as it did.
 SKULLMONKEYS_BLB is the game's data.
 """
 import argparse
@@ -173,6 +174,42 @@ def two(port, net, out):
     return 'two games', [] if told and int(told[0][0]) > 1300 else [f'it was not watched: {told}'] + re.findall(r'replay: .*', log)
 
 
+def the_map(port, out):
+    """A folder with one map, made by the program."""
+    play(port, environment(f'{out}/maker', PORT_FAST='1', PORT_LEVEL='2', PORT_TEST_MAPS=f'{out}/maker', PORT_TEST_ONLY='SCIE', PORT_TEST_PART='1'), f'{out}/maker.log')
+    os.makedirs(f'{out}/maps', exist_ok=True)
+    os.replace(f'{out}/maker/SCIE-1-open.smm', f'{out}/maps/pit.smm')
+
+
+def give(port, net, out, what):
+    helper = f'{out}/evil-net-{what}'
+    with open(helper, 'w') as f:
+        f.write(f'#!/bin/sh\nexec {os.path.abspath(net)} "$@" --no-lan\n')
+    os.chmod(helper, 0o755)
+    invite, own, taken = f'{out}/invite-{what}', f'{out}/give-{what}', f'{out}/taken-{what}'
+    os.makedirs(f'{own}/replays', exist_ok=True)
+    os.makedirs(taken, exist_ok=True)
+    if what == 'run':
+        with open(f'{out}/a.replay') as f, open(f'{own}/replays/2-1-klassic.replay', 'w') as to:
+            to.write(f.read().replace('\nrules test\n', '\nrules klassic\n'))         # those of a test go to nobody
+    with ThreadPoolExecutor(1) as pool:
+        host = pool.submit(play, port, environment(own, PORT_NET=helper, PORT_NET_TEST=f'{what}:{invite}', PORT_MAPS=f'{out}/maps' if what == 'map' else own,
+                           PORT_REPLAYS=f'{own}/replays', PORT_MENU='1', PORT_MAX_FRAMES='2200'), f'{own}.log')
+        for turn in range(2 if what == 'map' else 1):
+            code, log = play(port, environment(f'{taken}-{turn}', PORT_NET=helper, PORT_NET_TEST=f'take:{invite}', PORT_MAPS=taken, PORT_MENU='1',
+                                               PORT_MAX_FRAMES='500' if what == 'map' else '1500'), f'{taken}-{turn}.log')
+        host.result()
+    if code:
+        return f'a {what}', [f'exit {code}']
+    if what == 'run':
+        told = re.findall(r'replay: level 2 stage 1: the same in all (\d+) of (\d+) steps', log)
+        return 'a run', [] if told and told[0][0] == told[0][1] else [f'it was not shown: {told}']
+    got = [open(f'{taken}/{n}').read().split('\n')[1:] for n in os.listdir(taken) if n.endswith('.smm')]
+    with open(f'{out}/maps/pit.smm') as f:
+        same = [f.read().split('\n')[1:]] == got           # the first line is a remark
+    return 'a map', [] if same else [f'{len(got)} came, not the same one']
+
+
 def main():
     if sys.argv[1:2] == ['--stand-in']:
         return stand_in(*sys.argv[2:4])
@@ -194,6 +231,8 @@ def main():
         tries = [pool.submit(watch, port, out, plan) for plan in PLANS]
         if a.net:
             tries.append(pool.submit(two, port, a.net, out))
+            the_map(port, out)
+            tries += [pool.submit(give, port, a.net, out, what) for what in ('map', 'run')]
         for t in tries:
             name, bad = t.result()
             print(f'{name}: {"ok" if not bad else "; ".join(bad)}', flush=True)

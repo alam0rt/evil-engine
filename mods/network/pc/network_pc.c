@@ -102,6 +102,7 @@ static void chat_line(const char *who, const char *text) {
     s->left = SHOWN;
 }
 static void alone(void) {
+    share_alone();
     s_memberCount = 0;
     s_me = -1;
     s_joining = 0;
@@ -129,6 +130,7 @@ static void left_line(int number) {
     if (!m) return;
     snprintf(text, sizeof(text), "%s LEFT", m->name);
     chat_line("", text);
+    share_left(number);
     *m = s_members[--s_memberCount];
 }
 static void found_line(const char *text, int gone) {
@@ -166,7 +168,20 @@ static void heard(const char *line) {
     else if (!strcmp(what, "member")) member_line(rest);
     else if (!strcmp(what, "left")) left_line(atoi(rest));
     else if (!strcmp(what, "invite")) snprintf(s_invite, sizeof(s_invite), "%s", rest);
-    else if (!strcmp(what, "no")) say_status(rest);
+    else if (!strcmp(what, "no")) {
+        share_not();
+        say_status(rest);
+    } else if (!strcmp(what, "fetched")) say_status(share_fetched());
+    else if (!strcmp(what, "offer")) {
+        const char *said = share_heard(rest, &n);
+        const Member *m = member_of(n);
+        if (n == s_me) share_said(said != 0);
+        else if (said && m && !s_joining) {
+            char text[NAME + TITLE + 24];
+            snprintf(text, sizeof(text), "%s %s", m->name, said);
+            chat_line("", text);
+        }
+    }
     else if (!strcmp(what, "alone")) {
         alone();
         if (s_watched >= 0) replay_live_over();
@@ -178,6 +193,7 @@ static void heard(const char *line) {
         s_memberCount = s_chatCount = 0;
         s_status[0] = 0;
         s_joining = 1;
+        share_look();
     } else if (!strcmp(what, "chat") && sscanf(rest, "%*d %n", &n) >= 0 && n) {
         const Member *m = member_of(atoi(rest));
         char text[TEXT + 1];
@@ -214,7 +230,8 @@ static void go_offline(void) {
     alone();
     s_foundCount = 0;
 }
-/* For tests: PORT_NET_TEST=host:FILE opens a lobby and writes the invitation there, watch:FILE goes to it and watches the host. */
+/* For tests: PORT_NET_TEST=host:FILE opens a lobby and writes the invitation there, watch:FILE goes to it and watches the host.
+ * map:FILE and run:FILE are hosts that offer one, and take:FILE takes what the host offers. */
 static void watch_member(const Member *m);
 static void test(void) {
     static const char *does;
@@ -226,13 +243,14 @@ static void test(void) {
     if (!(file = strchr(does, ':'))) return;
     file++;
     if (state == 0 && go_online()) {
-        if (does[0] == 'h') link_say(g_linkLobbies, "host THE PIT");
+        if (does[0] != 'w' && does[0] != 't') link_say(g_linkLobbies, "host THE PIT");
         state = 1;
-    } else if (state == 1 && does[0] == 'h' && s_invite[0] && (f = fopen(file, "w"))) {
+    } else if (state == 1 && does[0] != 'w' && does[0] != 't' && s_invite[0] && (f = fopen(file, "w"))) {
         fprintf(f, "%s\n", s_invite);
         fclose(f);
+        if (does[0] != 'h' && !share_test(does[0] == 'r')) port_log("network: there is nothing to offer");
         state = 2;
-    } else if (state == 1 && does[0] == 'w' && (f = fopen(file, "r"))) {
+    } else if (state == 1 && (does[0] == 'w' || does[0] == 't') && (f = fopen(file, "r"))) {
         if (fgets(line, sizeof(line), f) && strchr(line, '\n')) {
             link_say(g_linkLobbies, "join %.*s", (int)strcspn(line, "\n"), line);
             state = 2;
@@ -241,7 +259,7 @@ static void test(void) {
     } else if (state == 2 && does[0] == 'w' && member_of(0) && member_of(0)->allows) {
         watch_member(member_of(0));
         state = 3;
-    }
+    } else if (state == 2 && does[0] == 't' && share_has(0)) state = share_take(0) ? 3 : 2;
 }
 /* In each step, outside of the game. The own run only leaves the game while somebody could watch it. */
 static void loop(void) {
@@ -271,9 +289,9 @@ static void loop(void) {
 }
 
 /* ---- the page ---- */
-enum Row { R_NAME, R_ALLOW, R_RANKED, R_HOST, R_FOUND, R_PASTE, R_RELAY, R_SAY, R_MEMBER, R_COPY, R_LEAVE, R_OFFLINE, R_BACK };
+enum Row { R_NAME, R_ALLOW, R_RANKED, R_HOST, R_FOUND, R_PASTE, R_RELAY, R_SAY, R_MEMBER, R_GET, R_SHARE, R_COPY, R_LEAVE, R_OFFLINE, R_BACK };
 typedef struct PageRow { unsigned char what, i; } PageRow;
-static PageRow s_rows[MEMBERS + LOBBIES + 8];
+static PageRow s_rows[2 * MEMBERS + LOBBIES + 10];
 static int s_rowCount;
 static char s_text[TEXT + 1];
 static int s_writes;                        /* the row that is written, + 1 */
@@ -296,7 +314,11 @@ static int rows(void) {
         add(R_OFFLINE, 0);
     } else {
         add(R_SAY, 0);
-        for (i = 0; i < s_memberCount; i++) add(R_MEMBER, i);
+        for (i = 0; i < s_memberCount; i++) {
+            add(R_MEMBER, i);
+            if (s_members[i].number != s_me && share_has(s_members[i].number)) add(R_GET, i);
+        }
+        if (share_can()) add(R_SHARE, 0);
         add(R_ALLOW, 0);
         if (g_titleExtra[TITLE_RANKED]->can()) add(R_RANKED, 0);
         if (s_invite[0]) add(R_COPY, 0);
@@ -313,26 +335,30 @@ static int can_open(void) { return host_options_dir()[0] || getenv("PORT_NETWORK
 static void opened(void) {
     s_status[0] = 0;
     if (!go_online()) say_status("evil-net is not beside the game");
+    if (s_me >= 0) share_look();
 }
 static int can_choose(int row) {
     PageRow r = row_at(row);
+    if (r.what == R_GET) return share_can_take(s_members[r.i].number);
     return r.what != R_MEMBER || (s_members[r.i].allows && s_members[r.i].number != s_me && !g_titlePaused);
 }
-static void place_text(const Member *m, char *out, unsigned size) {
+void network_place(int level, int stage, char *out, unsigned size) {
     int i;
-    if (m->level) for (i = 0; i < g_titleLevelCount; i++) if (g_titleLevels[i].number == m->level) {
-        snprintf(out, size, g_titleLevels[i].parts > 1 ? "%s %d" : "%s", g_titleLevels[i].name, m->stage);
+    if (level) for (i = 0; i < g_titleLevelCount; i++) if (g_titleLevels[i].number == level) {
+        snprintf(out, size, g_titleLevels[i].parts > 1 ? "%s %d" : "%s", g_titleLevels[i].name, stage);
         return;
     }
     snprintf(out, size, "-");
 }
 static void row_text(int row, char *left, char *right, unsigned size) {
-    static const char *const k[] = { "NAME", "OTHERS MAY WATCH ME", "RANKED", "HOST A LOBBY", "", "JOIN BY INVITATION", "RELAY", "SAY", "", "COPY THE INVITATION", "LEAVE THE LOBBY", "GO OFFLINE", "BACK" };
+    static const char *const k[] = { "NAME", "OTHERS MAY WATCH ME", "RANKED", "HOST A LOBBY", "", "JOIN BY INVITATION", "RELAY", "SAY", "", "", "SHARE", "COPY THE INVITATION", "LEAVE THE LOBBY", "GO OFFLINE", "BACK" };
     PageRow r = row_at(row);
     snprintf(left, size, "%s", k[r.what]);
     switch (r.what) {
     case R_NAME: snprintf(right, size, "%s%s", s_writes == R_NAME + 1 ? s_text : s_own.name, s_writes == R_NAME + 1 ? "-" : ""); break;
     case R_ALLOW: snprintf(right, size, s_allow ? "YES" : "NO"); break;
+    case R_SHARE: share_own_text(right, size); break;
+    case R_GET: share_text(s_members[r.i].number, left, right, size); break;
     case R_RELAY: snprintf(right, size, s_own.relay[0] ? "SET" : "NONE"); break;
     case R_FOUND:
         snprintf(left, size, "%s", s_found[r.i].title);
@@ -341,7 +367,7 @@ static void row_text(int row, char *left, char *right, unsigned size) {
     case R_SAY: if (s_writes == R_SAY + 1) snprintf(left, size, "SAY: %s-", strlen(s_text) > 30 ? s_text + strlen(s_text) - 30 : s_text); break;
     case R_MEMBER:
         snprintf(left, size, "%s", s_members[r.i].name);
-        place_text(&s_members[r.i], right, size);
+        network_place(s_members[r.i].level, s_members[r.i].stage, right, size);
         break;
     }
 }
@@ -363,6 +389,8 @@ static void row_note(int row, char *out, unsigned size) {
         else if (g_titlePaused) snprintf(out, size, "WATCH FROM THE MAIN MENU");
         else snprintf(out, size, strcmp(s_members[r.i].version, PORT_VERSION) ? "WATCH. ANOTHER VERSION OF THE GAME, SO IT MAY GO WRONG" : "WATCH");
         break;
+    case R_GET: share_note(s_members[r.i].number, out, size); break;
+    case R_SHARE: share_own_note(out, size); break;
     case R_COPY: snprintf(out, size, "FOR SOMEBODY ELSEWHERE. IT HAS THE ADDRESS OF THIS COMPUTER IN IT"); break;
     case R_OFFLINE: snprintf(out, size, "NOBODY IN THIS NETWORK SEES YOU ANY MORE"); break;
     }
@@ -373,7 +401,10 @@ static void toggle(void) {
     for (i = 0; (s = host_setting(i)); i++) if (s->value == &s_allow) host_setting_move(s, s_allow ? -1 : 1);
 }
 static int row_move(int row, int by) {
-    (void)by;
+    if (row_at(row).what == R_SHARE) {
+        s_status[0] = 0;
+        return share_move(by);
+    }
     if (row_at(row).what != R_ALLOW) return 0;
     toggle();
     return 1;
@@ -447,6 +478,8 @@ static const char *row_choose(int row) {
         go_online();
         break;
     case R_MEMBER: watch_member(&s_members[r.i]); break;
+    case R_GET: say_status(share_take(s_members[r.i].number) ? "ASKING" : "one after the other"); break;
+    case R_SHARE: share_offer(); break;
     case R_COPY: say_status(SDL_SetClipboardText(s_invite) ? "it cannot be copied" : "copied. send it to them"); break;
     case R_LEAVE: link_say(g_linkLobbies, "leave"); break;
     case R_OFFLINE:
@@ -475,7 +508,7 @@ static const TitleExtra k_page = { "NETWORK", "LOBBIES, CHAT, WATCHING OTHERS, A
 
 /* ---- another player's game ---- */
 static int watch(int go) {
-    if (ranks_watch(go)) return 1;
+    if (ranks_watch(go) || share_watch(go)) return 1;
     if (!s_watchReady || !replay_live_ready()) return 0;
     if (!go) return 1;
     s_status[0] = 0;
