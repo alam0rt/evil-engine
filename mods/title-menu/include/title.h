@@ -114,7 +114,7 @@ extern int (*g_titleReplay)(const TitleHall *row, int play);
 extern void (*g_titleMaps)(void);
 extern int g_titleMapLevel;
 extern const char *g_titleMapName;             /* of the one that is played, in capitals */
-/* A page of another mod in the menu of a paused level, with a row on its first page. */
+/* A page of another mod in the menu, with a row on its first page. */
 typedef struct TitleExtra {
     const char *name, *help;                /* of that row */
     int  (*can)(void);                      /* 0 = the row is not there now */
@@ -129,7 +129,15 @@ typedef struct TitleExtra {
     void (*draw)(void);                     /* over the menu, while the page is open */
     const char *(*choose)(int row);         /* 0 = stay; else back to the first page, and say this there */
 } TitleExtra;
-extern const TitleExtra *g_titleExtra;
+enum { TITLE_IN_LEVEL, TITLE_NETWORK, TITLE_EXTRAS };       /* the first only while a level is paused */
+extern const TitleExtra *g_titleExtra[TITLE_EXTRAS];
+/* A line of text for such a page, title_write.c: changed in place, at most `most` letters, all of them capitals; done: 1 = Enter,
+ * 0 = Escape. While port_title_writing(pressed), called in each step, is 1, it is being written. */
+void port_title_write(char *text, unsigned most, void (*done)(int ok));
+int  port_title_writing(unsigned pressed);
+int  port_title_letter(int c);              /* as it is written, or 0 */
+/* Asked in each step of the title menu: 1 = there is another player's run to show. go = 1: and starts it. */
+extern int (*g_titleWatch)(int go);
 /* The page of Check Mods. i from 0: what was found, returns 0 after the last; i = -1: begins it. */
 typedef struct TitleCheck { char name[64], result[24], detail[160]; } TitleCheck;
 extern int (*g_titleCheck)(int i, TitleCheck *row);

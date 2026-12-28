@@ -44,7 +44,7 @@ typedef struct ReplaySums { unsigned who, things, luck; } ReplaySums;
 /* 1 = start from *s instead: it has been filled with what is to be played. */
 int  replay_begins(ReplayStart *s);
 /* Before a step. 1 = with *k instead, -1 = it is over. */
-int  replay_next(ReplayKeys *k);
+int  replay_next(ReplayKeys *k);            /* ... 2 = not yet: the step does not take place */
 void replay_done(const ReplaySums *(*sums)(void));      /* after it */
 
 /* ---- replay_game.cc ---- */
@@ -61,6 +61,19 @@ const unsigned char *replay_sprite(unsigned id);        /* its file, in the pres
 enum { CHECK_STOPPED = -2 };
 int  replay_check(const char *text, void (*over)(int step));
 
+/* ---- a run while it is played (mods/network) ---- *
+ * "begin", then the lines of a file as soon as they are known (without `rules`, `steps` and how he looked), then "end". */
+extern void (*g_replayLive)(const char *line);          /* takes our own; 0 = nobody wants them */
+void replay_live_begin(void);               /* the present run too, from its start: g_replayLive has just been set */
+/* Another player's. They have to be right: evil-net has checked them. */
+void replay_live_line(const char *line);
+void replay_live_over(void);                /* no more will come */
+int  replay_live_ready(void);               /* there is enough of a stage to show it */
+int  replay_live_show(void);                /* goes there; the stages after it follow by themselves */
+int  replay_live_waits(void);               /* all that has come was shown */
+extern void (*g_replayLiveLeft)(void);      /* it is not shown any more */
+extern void (*g_replayLiveWords)(char *out, unsigned size);     /* what stands above it */
+
 /* ---- check.c ---- */
 extern const char *const g_checkRuns[];     /* check_runs.c, made by tools/make_check_runs.py; 0 after the last */
 int  check_keeps(const PortSetting *s);
@@ -74,7 +87,7 @@ void ghost_draw(const ReplayLook *look);
 
 /* For ../patches.py. */
 void replay_load(void);
-void replay_tick(void);
+int  replay_tick(void);                     /* 1 = this step does not take place */
 void replay_stepped(void);
 void replay_pause(int on);
 

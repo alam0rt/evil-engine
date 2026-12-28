@@ -43,7 +43,6 @@ void marks_remove(int i);
 enum { WORDS_FORM, WORDS_WORD, WORDS_JOIN };
 int  words_count(int list);
 void words_choice(char *out, unsigned size, int list, int i);       /* for the menu */
-int  words_letter(int c);                   /* as it is kept, in capitals; 0 = there is none */
 int  words_fit(const Message *m);           /* 0 = there is something in it that cannot be */
 void words_say(const Message *m, char *out, unsigned size);
 

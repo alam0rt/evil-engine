@@ -31,7 +31,7 @@ extern "C" void replay_load() {
     runButton = s.buttons[2];
 }
 
-static void Next() {
+static int Next() {
     Pad *pad = g_pGameState->pad;
     int what;
     s_keys.held = pad->held;
@@ -41,20 +41,24 @@ static void Next() {
         pad->held = s_keys.held;
         pad->pressed = s_keys.pressed;
     } else if (what == -1) replay_go(0, 0);
+    return what == 2;
 }
 
 extern "C" void replay_first() { Next(); }
 
-extern "C" void replay_tick() {
+extern "C" int replay_tick() {
     GameState *g = g_pGameState;
-    if (g->paused || !g->player) return;
+    if (g->paused || !g->player) return 0;
     /* Start still pauses a replay, for the menu. */
-    if (evil_watching() && !evil_checking() && g->pad->pressed & PADstart && g->canPause && !g->pauseTimer) return;
-    Next();
+    if (evil_watching() && !evil_checking() && !replay_live_waits() && g->pad->pressed & PADstart && g->canPause && !g->pauseTimer) return 0;
+    return Next();
 }
 
 extern "C" void replay_pause(int on) {
-    if (on) s_pausedSeed = port_rand_seed();        /* the menu's sounds draw from it */
+    if (on) {
+        s_pausedSeed = port_rand_seed();    /* the menu's sounds draw from it */
+        evil_skim(0);
+    }
     else {
         srand(s_pausedSeed);
         Next();

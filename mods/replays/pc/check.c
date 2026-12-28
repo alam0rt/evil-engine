@@ -57,10 +57,7 @@ static void report(void) {
 static void end(int state) {
     s_state = state;
     if (g_portJob) report();
-    else {
-        g_portHurry = 0;
-        port_spu_set_volume(g_host_options.volume);
-    }
+    else evil_skim(0);
 }
 static int wanted(int with) { return with < 0 || !s_tried[with].setting->looks || s_together != UNTRIED; }
 static void over(int step);
@@ -116,10 +113,7 @@ int check_begin(void) {
     s_with = NOTHING;
     s_together = UNTRIED;
     s_run = s_done = s_good = 0;
-    if (!g_portJob) {
-        g_portHurry = 1;
-        port_spu_set_volume(0);
-    }
+    if (!g_portJob) evil_skim(1);
     next();
     return s_state == 1;
 }

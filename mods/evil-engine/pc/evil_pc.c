@@ -47,11 +47,11 @@ static void frame(void) {
     { EACH(m, frame) (*m)->frame(); }
     ask_muffle();
 }
-/* While mods are checked ten pictures a second are enough, and the rest of the time is for the steps. */
+/* While mods are checked, or somebody catches up, ten pictures a second are enough, and the rest of the time is for the steps. */
 static int show(void) {
     static Uint32 last;
     if (g_portJob) return 1;                /* nobody is looking */
-    if (evil_checking()) {
+    if (evil_skims()) {
         Uint32 now = SDL_GetTicks();
         if (now - last < 100) return 1;
         last = now;

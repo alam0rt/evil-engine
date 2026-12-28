@@ -282,40 +282,13 @@ static int row_move(int row, int by) {
     return 1;
 }
 
-/* Text: from the keyboard, or letter by letter with a controller. */
-static void end_writing(void) {
-    size_t n = strlen(s_says.text);
-    while (n && s_says.text[n - 1] == ' ') s_says.text[--n] = 0;
+static void written(int ok) {
+    (void)ok;
     s_writing = 0;
-    g_portTyping = 0;
-}
-static void typed(int c) {
-    size_t n = strlen(s_says.text);
-    if (c == 8) {
-        if (n) s_says.text[n - 1] = 0;
-    } else if (c == 13 || c == 27) end_writing();
-    else if ((c = words_letter(c)) && n < MESSAGE_TEXT && (n || c != ' ')) {
-        s_says.text[n] = (char)c;
-        s_says.text[n + 1] = 0;
-    }
 }
 static int writing(unsigned pressed) {
-    static const char k[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ .,:!?-'0123456789";
-    enum { UP = 0x1000, RIGHT = 0x2000, DOWN = 0x4000, LEFT = 0x8000, START = 0x800, BUTTONS = 0xF0, LETTERS = sizeof(k) - 1 };
-    size_t n = strlen(s_says.text);
-    if (!s_writing) return 0;
-    s_blink++;
-    if (pressed & (UP | DOWN)) {
-        if (!n) typed('A');
-        else {
-            int at = (int)(strchr(k, s_says.text[n - 1]) - k), by = pressed & DOWN ? 1 : LETTERS - 1;
-            do at = (at + by) % LETTERS; while (n == 1 && k[at] == ' ');
-            s_says.text[n - 1] = k[at];
-        }
-    } else if (pressed & RIGHT) typed('A');
-    else if (pressed & LEFT) typed(8);
-    else if (pressed & (START | BUTTONS)) end_writing();
-    return 1;
+    s_blink += s_writing;
+    return s_writing && port_title_writing(pressed);
 }
 static const char *row_choose(int row) {
     int what = k_rows[s_lists][row];
@@ -328,7 +301,7 @@ static const char *row_choose(int row) {
     }
     if (what == TEXT) {
         s_writing = 1;
-        g_portTyping = typed;
+        port_title_write(s_says.text, MESSAGE_TEXT, written);
         return 0;
     }
     if (what != LEAVE) {
@@ -341,7 +314,7 @@ static const char *row_choose(int row) {
 static const TitleExtra k_page = { "LEAVE A MESSAGE", "FOR WHOEVER COMES THIS WAY", can_write, opened, row_count, row_can, row_text, row_help, row_move, writing, row_draw, row_choose };
 
 static void init(void) {
-    g_titleExtra = &k_page;
+    g_titleExtra[TITLE_IN_LEVEL] = &k_page;
     if (getenv("PORT_PHANTOMS")) s_on = 1;
 }
 

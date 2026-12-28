@@ -116,23 +116,28 @@ static void put_looks(PutText put, const Run *r) {
         last = l[n - 1];
     }
 }
-/* last: the buttons of a step that has only begun, or 0. */
-static void put_run(PutText put, const Run *r, const char *rules, const ReplayKeys *last) {
+static void put_start(PutText put, const Run *r) {
     int i;
-    put_line(put, "skullmonkeys replay %d\nmade %s\nstage %d %d\nkind %d\nrules %s\nsteps %d\nseed %X", VERSION, PORT_VERSION, r->level, r->stage, r->kind,
-             rules, (int)r->steps + (last != 0), r->start.seed);
+    put_line(put, "made %s\nstage %d %d\nkind %d\nseed %X", PORT_VERSION, r->level, r->stage, r->kind, r->start.seed);
     put_text(put, "player ");
     for (i = 0; i < REPLAY_PLAYER; i++) put_hex(put, r->start.player[i], 2);
     put_line(put, "\nbuttons %x %x %x", r->start.buttons[0], r->start.buttons[1], r->start.buttons[2]);
     put_line(put, "view 0 %d %d %d\nset 0 %s", r->start.view[0], r->start.view[1], r->start.view[2], r->settings);
-    for (i = 0; i < r->changeCount; i++) {
-        const Change *c = &r->changes[i];
-        if (c->settings) put_line(put, "set %d %s", c->at, c->settings);
-        else put_line(put, "view %d %d %d %d", c->at, c->view[0], c->view[1], c->view[2]);
-    }
+}
+static void put_change(PutText put, const Change *c) {
+    if (c->settings) put_line(put, "set %d %s", c->at, c->settings);
+    else put_line(put, "view %d %d %d %d", c->at, c->view[0], c->view[1], c->view[2]);
+}
+static void put_sums(PutText put, const ReplaySums *s) { put_line(put, "s %X %X %X", s->who, s->things, s->luck); }
+/* last: the buttons of a step that has only begun, or 0. */
+static void put_run(PutText put, const Run *r, const char *rules, const ReplayKeys *last) {
+    int i;
+    put_line(put, "skullmonkeys replay %d\nrules %s\nsteps %d", VERSION, rules, (int)r->steps + (last != 0));
+    put_start(put, r);
+    for (i = 0; i < r->changeCount; i++) put_change(put, &r->changes[i]);
     for (i = 0; i < r->keyCount; i++) put_line(put, "k %d %x %x", r->keys[i].steps, r->keys[i].k.held, r->keys[i].k.pressed);
     if (last) put_line(put, "k 1 %x %x", last->held, last->pressed);
-    for (i = 0; i < r->sumCount; i++) put_line(put, "s %X %X %X", r->sums[i].who, r->sums[i].things, r->sums[i].luck);
+    for (i = 0; i < r->sumCount; i++) put_sums(put, &r->sums[i]);
     if (!last) put_looks(put, r);
 }
 static FILE *s_out;
@@ -152,49 +157,55 @@ static int next_line(const char **text, char *line, size_t size) {
     *text += n + ((*text)[n] != 0);
     return 1;
 }
+typedef struct Reading { ReplayLook look; unsigned steps, viewed; } Reading;       /* what the lines before have said */
+static void read_line(Run *r, Reading *w, const char *line) {
+    int dx, dy, n, i;
+    unsigned at, a, b, c;
+    n = 0;
+    if (sscanf(line, "k %u %x %x", &at, &a, &b) == 3) {
+        Keys *k = ADD(r, keys, keyCount, keyRoom);
+        *k = (Keys){ at, { (unsigned short)a, (unsigned short)b } };
+        w->steps += at;
+    } else if (sscanf(line, "s %x %x %x", &a, &b, &c) == 3) *ADD(r, sums, sumCount, sumRoom) = (ReplaySums){ a, b, c };
+    else if (sscanf(line, "g %u %d %d", &at, &dx, &dy) == 3) read_moves(r, &w->look, at, dx, dy);
+    else if (sscanf(line, "p %x %d %d %x", &w->look.sprite, &w->look.frame, &w->look.flip, (unsigned *)&w->look.scale) == 4) { }
+    else if (sscanf(line, "stage %d %d", &r->level, &r->stage) == 2 || sscanf(line, "steps %u", &r->steps) == 1
+             || sscanf(line, "kind %d", &r->kind) == 1 || sscanf(line, "rules %95s", r->rules) == 1 || sscanf(line, "seed %x", &r->start.seed) == 1) { }
+    else if (!strncmp(line, "player ", 7)) {
+        for (i = 0; i < REPLAY_PLAYER && sscanf(line + 7 + 2 * i, "%2x", &a) == 1; i++) r->start.player[i] = (unsigned char)a;
+    } else if (sscanf(line, "buttons %x %x %x", &a, &b, &c) == 3) {
+        r->start.buttons[0] = (unsigned short)a;
+        r->start.buttons[1] = (unsigned short)b;
+        r->start.buttons[2] = (unsigned short)c;
+    } else if (!strncmp(line, "view ", 5)) {
+        Change v = { 0 };
+        if (sscanf(line, "view %u %d %d %d", &v.at, &v.view[0], &v.view[1], &v.view[2]) != 4) return;
+        for (i = 0; i < 3; i++) if (v.view[i] < 0 || v.view[i] > VIEW_ZOOM_X) v.view[i] = 0;
+        if (w->viewed++) *ADD(r, changes, changeCount, changeRoom) = v;
+        else memcpy(r->start.view, v.view, sizeof(v.view));
+    } else if (sscanf(line, "set %u %n", &at, &n) == 1 && n) {
+        if (!r->settings) r->settings = copy_text(line + n);
+        else *ADD(r, changes, changeCount, changeRoom) = (Change){ at, { 0 }, copy_text(line + n) };
+    }
+}
+static int can_play(const Run *r) {
+    return r->settings && r->steps && r->level > 0 && r->level < 100 && r->stage > 0 && r->stage < 100
+        && r->kind >= EVIL_PLAY_OWN && r->kind <= EVIL_PLAY_CUSTOM;
+}
 static int read_text(Run *r, const char *text) {
     static char line[8192];
-    ReplayLook look = { 0 };
-    int dx, dy;
-    int version = 0, n, i;
-    unsigned at, a, b, c, total = 0, viewed = 0;
+    Reading w = { 0 };
+    int version = 0;
     empty(r);
     if (!next_line(&text, line, sizeof(line)) || sscanf(line, "skullmonkeys replay %d", &version) != 1 || version != VERSION) return 0;
     while (next_line(&text, line, sizeof(line))) {
         line[strcspn(line, "\r")] = 0;
-        n = 0;
-        if (sscanf(line, "k %u %x %x", &at, &a, &b) == 3) {
-            Keys *k = ADD(r, keys, keyCount, keyRoom);
-            *k = (Keys){ at, { (unsigned short)a, (unsigned short)b } };
-            total += at;
-        } else if (sscanf(line, "s %x %x %x", &a, &b, &c) == 3) *ADD(r, sums, sumCount, sumRoom) = (ReplaySums){ a, b, c };
-        else if (sscanf(line, "g %u %d %d", &at, &dx, &dy) == 3) read_moves(r, &look, at, dx, dy);
-        else if (sscanf(line, "p %x %d %d %x", &look.sprite, &look.frame, &look.flip, (unsigned *)&look.scale) == 4) { }
-        else if (sscanf(line, "stage %d %d", &r->level, &r->stage) == 2 || sscanf(line, "steps %u", &r->steps) == 1
-                 || sscanf(line, "kind %d", &r->kind) == 1 || sscanf(line, "rules %95s", r->rules) == 1 || sscanf(line, "seed %x", &r->start.seed) == 1) { }
-        else if (!strncmp(line, "player ", 7)) {
-            for (i = 0; i < REPLAY_PLAYER && sscanf(line + 7 + 2 * i, "%2x", &a) == 1; i++) r->start.player[i] = (unsigned char)a;
-        } else if (sscanf(line, "buttons %x %x %x", &a, &b, &c) == 3) {
-            r->start.buttons[0] = (unsigned short)a;
-            r->start.buttons[1] = (unsigned short)b;
-            r->start.buttons[2] = (unsigned short)c;
-        } else if (!strncmp(line, "view ", 5)) {
-            Change v = { 0 };
-            if (sscanf(line, "view %u %d %d %d", &v.at, &v.view[0], &v.view[1], &v.view[2]) != 4) continue;
-            for (i = 0; i < 3; i++) if (v.view[i] < 0 || v.view[i] > VIEW_ZOOM_X) v.view[i] = 0;
-            if (viewed++) *ADD(r, changes, changeCount, changeRoom) = v;
-            else memcpy(r->start.view, v.view, sizeof(v.view));
-        } else if (sscanf(line, "set %u %n", &at, &n) == 1 && n) {
-            if (!r->settings) r->settings = copy_text(line + n);
-            else *ADD(r, changes, changeCount, changeRoom) = (Change){ at, { 0 }, copy_text(line + n) };
-        }
+        read_line(r, &w, line);
     }
-    if (r->settings && r->steps && total == r->steps && r->level > 0 && r->level < 100 && r->stage > 0 && r->stage < 100
-        && r->kind >= EVIL_PLAY_OWN && r->kind <= EVIL_PLAY_CUSTOM) return 1;
+    if (can_play(r) && w.steps == r->steps) return 1;
     empty(r);
     return 0;
 }
-
 static int read_run(Run *r, const char *path) {
     FILE *f = fopen(path, "rb");
     char *text = 0;
@@ -224,8 +235,56 @@ static ReplayStart s_loaded;                /* what there was when the last leve
 static int s_recording, s_view[3];
 static unsigned s_settings;
 
+/* For those who watch: each line as soon as it is known. Buttons go out when others are pressed, and every few steps. */
+enum { LIVE_STEPS = 5 };
+void (*g_replayLive)(const char *line);
+static int s_live;                          /* 1 = this run goes out */
+static unsigned s_sent;                     /* its steps that have */
+static void to_live(const char *text, size_t n) {
+    static char line[4200];
+    static size_t at;
+    for (; n; n--, text++) {
+        if (*text != '\n') {
+            if (at < sizeof(line) - 1) line[at++] = *text;
+            continue;
+        }
+        line[at] = 0;
+        at = 0;
+        g_replayLive(line);
+    }
+}
+static void live_steps(void) {
+    const ReplayKeys *k;
+    if (!s_live || s_sent == s_now.steps) return;
+    k = &s_now.keys[s_now.keyCount - 1].k;
+    put_line(to_live, "k %d %x %x", s_now.steps - s_sent, k->held, k->pressed);
+    s_sent = s_now.steps;
+}
+static void live_end(void) {
+    if (!s_live) return;
+    live_steps();
+    s_live = 0;
+    g_replayLive("end");
+}
+void replay_live_begin(void) {
+    int i;
+    if (s_live || !s_recording || !g_replayLive || s_now.level > 25) return;   /* the others do not have one's own maps */
+    s_live = 1;
+    g_replayLive("begin");
+    put_start(to_live, &s_now);
+    for (i = 0; i < s_now.changeCount; i++) put_change(to_live, &s_now.changes[i]);
+    for (i = 0; i < s_now.keyCount; i++) put_line(to_live, "k %d %x %x", s_now.keys[i].steps, s_now.keys[i].k.held, s_now.keys[i].k.pressed);
+    for (i = 0; i < s_now.sumCount; i++) put_sums(to_live, &s_now.sums[i]);
+    s_sent = s_now.steps;
+}
+static void record_end(void) {
+    s_recording = 0;
+    live_end();
+}
+
 static void begin(int level, int stage) {
     static char text[4096];
+    live_end();
     empty(&s_now);
     s_now.level = level;
     s_now.stage = stage;
@@ -236,18 +295,22 @@ static void begin(int level, int stage) {
     s_settings = evil_settings_sum();
     memcpy(s_view, s_loaded.view, sizeof(s_view));
     s_recording = 1;
+    replay_live_begin();
 }
 static void note_changes(void) {
     int view[3] = { g_playMargin, g_playMarginY, g_playEdge };
     if (memcmp(view, s_view, sizeof(view))) {
         Change *c = ADD(&s_now, changes, changeCount, changeRoom);
         *c = (Change){ s_now.steps, { view[0], view[1], view[2] }, 0 };
+        if (s_live) live_steps(), put_change(to_live, c);
         memcpy(s_view, view, sizeof(view));
     }
     if (evil_settings_sum() != s_settings) {
         static char text[4096];
         evil_settings_text(text, sizeof(text));
-        *ADD(&s_now, changes, changeCount, changeRoom) = (Change){ s_now.steps, { 0 }, copy_text(text) };
+        Change *c = ADD(&s_now, changes, changeCount, changeRoom);
+        *c = (Change){ s_now.steps, { 0 }, copy_text(text) };
+        if (s_live) live_steps(), put_change(to_live, c);
         s_settings = evil_settings_sum();
     }
 }
@@ -272,6 +335,72 @@ static int s_key, s_change, s_differs;      /* s_differs: the step from which on
 
 static void (*s_over)(int step);            /* mods are being checked, see check.c */
 
+/* ---- another player's run, while they play it ---- *
+ * The lines go to the run that is shown, or to the one after it. The steps that have not come yet are waited for. */
+enum { LIVE_FIRST = 40, LIVE_FAR = 150, LIVE_NEAR = 45 };       /* so many steps before it begins; when it hurries, and until when */
+static Run s_next;                          /* what they play after s_shown */
+static Reading s_reading;                   /* of s_into */
+static Run *s_into;                         /* 0 = nothing is coming */
+static int s_watched, s_complete, s_nextComplete;       /* another player is watched; that run is all there */
+static int s_waits;                         /* there is no step to show now */
+static int s_ended;                         /* they are not to be watched any more */
+void (*g_replayLiveLeft)(void);
+
+static void live_forget(void) {
+    if (!s_watched) return;
+    s_watched = s_waits = 0;
+    s_into = 0;
+    empty(&s_next);
+    evil_skim(0);
+    if (g_replayLiveLeft) g_replayLiveLeft();
+}
+void replay_live_line(const char *line) {
+    if (!strcmp(line, "begin")) {
+        s_watched = 1;
+        s_ended = 0;
+        empty(&s_next);                     /* one that they have left too, before it was shown */
+        s_nextComplete = 0;
+        s_reading = (Reading){ 0 };
+        s_into = &s_next;
+    } else if (!strcmp(line, "end")) {
+        if (s_into == &s_next) s_nextComplete = 1;
+        else if (s_into) s_complete = 1;
+        s_into = 0;
+    } else if (s_into) {
+        read_line(s_into, &s_reading, line);
+        s_into->steps = s_reading.steps;
+    }
+}
+void replay_live_over(void) {               /* no more will come; what is there is shown to its end */
+    if (s_into) replay_live_line("end");
+    s_ended = 1;
+    if (s_playing == NOTHING && !replay_live_ready()) live_forget();
+}
+int replay_live_ready(void) {
+    return s_watched && can_play(&s_next) && (s_nextComplete || s_next.steps >= LIVE_FIRST);
+}
+int replay_live_show(void) {
+    if (s_playing != NOTHING || !replay_live_ready()) return 0;
+    empty(&s_shown);
+    s_shown = s_next;
+    memset(&s_next, 0, sizeof(s_next));
+    s_complete = s_nextComplete;
+    s_nextComplete = 0;
+    if (s_into) s_into = &s_shown;
+    s_playing = ASKED;
+    record_end();
+    replay_go(s_shown.level, s_shown.stage);
+    return 1;
+}
+int replay_live_waits(void) { return s_watched && s_waits; }
+/* Whoever comes late sees what was until then quickly. */
+static void live_speed(void) {
+    unsigned behind = s_shown.steps - s_at;
+    if (s_complete && !s_next.steps) behind = 0;
+    if (behind > LIVE_FAR) evil_skim(1);
+    else if (behind < LIVE_NEAR) evil_skim(0);
+}
+
 static void stop(void) {
     if (s_playing == PLAYING) {
         g_viewKept = 0;
@@ -285,14 +414,14 @@ static void stop(void) {
 static int play_file(const char *path) {
     if (s_playing || !read_run(&s_shown, path)) return 0;
     s_playing = ASKED;
-    s_recording = 0;
+    record_end();
     replay_go(s_shown.level, s_shown.stage);
     return 1;
 }
 int replay_check(const char *text, void (*over)(int step)) {
     if (s_playing || !read_text(&s_shown, text)) return 0;
     s_playing = ASKED;
-    s_recording = 0;
+    record_end();
     s_over = over;
     replay_go(s_shown.level, s_shown.stage);
     return 1;
@@ -313,12 +442,13 @@ static void verified(void);
 int replay_begins(ReplayStart *s) {
     int i;
     if (s_playing == PLAYING && g_portJob == PORT_JOB_VERIFY) verified();   /* it goes on after the end of the stage */
-    s_recording = 0;
+    record_end();
     if (s_playing == ASKED) {
         s_playing = PLAYING;
         s_at = s_left = 0;
         s_key = s_change = 0;
         s_differs = -1;
+        s_waits = 0;
         if (s_over) evil_check(check_keeps);
         else {
             evil_watch((EvilPlay)s_shown.kind, s_shown.settings);
@@ -329,6 +459,7 @@ int replay_begins(ReplayStart *s) {
         return 1;
     }
     if (s_over) check_over(CHECK_STOPPED);
+    if (s_playing == PLAYING) live_forget();
     stop();
     if (s_again == 2) {
         memcpy(s_againFrom.view, s->view, sizeof(s->view));     /* that is as it is now */
@@ -390,6 +521,18 @@ int replay_next(ReplayKeys *k) {
         check_over(s_differs >= 0 || s_at >= s_shown.steps ? s_differs : CHECK_STOPPED);
         return s_playing == ASKED ? 0 : -1;
     }
+    if (s_playing == PLAYING && s_watched) {
+        live_speed();
+        /* One step stays in hand while more are to come: after a pause there has to be one. */
+        s_waits = s_at + !s_complete >= s_shown.steps;
+        if (s_waits && k->pressed & 0x800) return -1;       /* Start: there is nothing to pause */
+        if (s_waits && s_complete && replay_live_ready()) {
+            stop();
+            replay_live_show();
+            return 0;
+        }
+        if (s_waits) return s_complete && s_ended ? -1 : 2;
+    }
     if (s_playing == PLAYING) {
         if (s_at >= s_shown.steps && g_portJob == PORT_JOB_VERIFY) verified();
         if (s_at >= s_shown.steps) return -1;
@@ -433,10 +576,16 @@ void replay_done(const ReplaySums *(*sums)(void)) {
     if (!s_recording) return;
     replay_look(ADD(&s_now, looks, lookCount, lookRoom));
     if (s_now.steps == 0) find_ghost();
+    if (s_now.keyCount && memcmp(&s_now.keys[s_now.keyCount - 1].k, &s_keys, sizeof(s_keys))) live_steps();
     if (s_now.keyCount && !memcmp(&s_now.keys[s_now.keyCount - 1].k, &s_keys, sizeof(s_keys))) s_now.keys[s_now.keyCount - 1].steps++;
     else *ADD(&s_now, keys, keyCount, keyRoom) = (Keys){ 1, s_keys };
     if (s_ghost.lookCount) compare_ghost();
-    if (++s_now.steps % REPLAY_CHECK == 0) *ADD(&s_now, sums, sumCount, sumRoom) = *sums();
+    if (++s_now.steps - s_sent >= LIVE_STEPS) live_steps();
+    if (s_now.steps % REPLAY_CHECK == 0) {
+        ReplaySums *now = ADD(&s_now, sums, sumCount, sumRoom);
+        *now = *sums();
+        if (s_live) live_steps(), put_sums(to_live, now);
+    }
 }
 
 /* ---- which ones are kept --------------------------------------------------------------- */
@@ -486,11 +635,11 @@ static void event(const EvilEvent *e) {
     if (e->what == EVIL_STAGE_START && !e->again && s_on) begin(e->kind, e->count);
     /* What a code does is not in the buttons. */
     if (e->what == EVIL_CODE) {
-        s_recording = 0;
+        record_end();
         empty(&s_now);
     }
     if (e->what == EVIL_STAGE_LEFT && s_recording) {
-        s_recording = 0;
+        record_end();
         test_write();
     }
 }
@@ -528,6 +677,7 @@ static void draw_ghost(void) {
     if (s_ghostGap) port_title_page_text((p.w - port_title_page_width(text)) / 2, p.row * 5 / 2, text, 0.8f);
     port_title_page_end();
 }
+void (*g_replayLiveWords)(char *out, unsigned size);
 static void draw(void) {
     TitlePage p;
     char now[32], all[32], text[80];
@@ -540,6 +690,7 @@ static void draw(void) {
     records_time(now, sizeof(now), s_at);
     records_time(all, sizeof(all), s_shown.steps);
     snprintf(text, sizeof(text), "REPLAY %s OF %s", now, all);
+    if (s_watched && g_replayLiveWords) g_replayLiveWords(text, sizeof(text));
     port_title_page_text((p.w - port_title_page_width(text)) / 2, p.row * 3 / 2, text, 1);
     if (s_differs >= 0) {
         const char *say = "NOT AS IT WAS PLAYED: ANOTHER VERSION OF THE GAME";
@@ -549,6 +700,7 @@ static void draw(void) {
 }
 static void quit(void) {
     if (s_recording) test_write();
+    record_end();
     stop();
 }
 /* The present run with the step it was in, so that the crash can be had again. In a signal handler: see put_run. */
