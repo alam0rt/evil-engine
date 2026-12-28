@@ -34,7 +34,7 @@ def load(root=HERE):
             continue
         with open(path, 'rb') as f:
             mod = tomllib.load(f)
-        unknown = set(mod) - {'description', 'builds', 'needs'}
+        unknown = set(mod) - {'description', 'builds', 'needs', 'controls'}
         if unknown:
             raise ModError(f'{path}: unknown {", ".join(sorted(unknown))}')
         mod.setdefault('needs', [])
@@ -170,6 +170,11 @@ def check(mods=None):
             said = re.search(r'\.settingCount = (\d+)', text)
             if table and said and int(said[1]) != (has := len(re.findall(r'^    \{ "', table[1], re.M))):
                 bad.append((name, f'{file} has {has} settings, but .settingCount = {said[1]}: the rest cannot be reached'))
+            if table and not re.search(r'\.(rule|unofficial) = ', text):
+                for setting in re.findall(r'^    \{ "(\w+)"(.*?)(?=^    \{ "|\Z)', table[1], re.S | re.M):
+                    if '.play = ' in setting[1] and '.looks = 1' not in setting[1] and setting[0] not in mods[name].get('controls', []) and name != ENGINE:
+                        bad.append((name, f'{setting[0]} does not say how it counts: .looks = 1 if it never changes how the game plays, else '
+                                          'EvilMod.rule or .unofficial, or in mod.toml controls = [...] if it is only another way to ask for the same'))
     seen = {}
     for name in mods:
         folder = os.path.join(HERE, name, 'game')
