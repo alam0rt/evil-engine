@@ -17,6 +17,7 @@ typedef struct HostOptions {
     int window_scale;       /* window size, in multiples of 320x240            */
     int integer_scale;      /* only whole multiples: even pixels, wider bars   */
     int vsync;
+    int strong_gpu;         /* laptops with two graphics chips: the quicker one */
     int pause_unfocused;    /* freeze while another window has the focus       */
     int films;              /* show the films and the pages before the menu    */
     int volume;             /* 0..100                                          */

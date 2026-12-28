@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "port_runtime.h"
+#include "gpu_choice.h"
 #include "host_options.h"
 #include "port_files.h"
 #include "port_hooks.h"
@@ -23,6 +24,10 @@ HostOptions g_host_options = {
 
 static int  move_fullscreen(int by) { (void)by; port_window_toggle_fullscreen(); return 1; }
 static void set_vsync(void) { port_gpu_set_vsync(g_host_options.vsync); }
+static int  one_gpu(void) { return !gpu_choice_two(); }
+static void about_gpu(char *out, unsigned size) {
+    snprintf(out, size, "%s", one_gpu() ? "THIS COMPUTER HAS ONLY ONE" : "QUICKER, BUT IT USES MORE BATTERY. COUNTS FROM THE NEXT START ON");
+}
 static void set_volume(void) { port_spu_set_volume(g_host_options.volume); }
 
 static const PortSetting k_settings[] = {
@@ -33,6 +38,8 @@ static const PortSetting k_settings[] = {
       SETTING_PICTURE, "EVEN PIXELS", "ONLY WHOLE MULTIPLES OF THE ORIGINAL PICTURE. BARS MAY BE WIDER" },
     { "vsync", &g_host_options.vsync, 0, 1, "wait for the monitor, which prevents tearing",
       SETTING_PICTURE, "WAIT FOR MONITOR", "PREVENTS TEARING", .changed = set_vsync },
+    { "strong_gpu", &g_host_options.strong_gpu, 0, 1, "laptops with two graphics chips: draw with the quicker one, which uses more battery",
+      SETTING_PICTURE, "STRONG GRAPHICS CHIP", "QUICKER, BUT IT USES MORE BATTERY", .describe = about_gpu, .locked = one_gpu, .looks = 1 },
     { "pause_unfocused", &g_host_options.pause_unfocused, 0, 1, "freeze while another window has the focus",
       SETTING_GAME, "PAUSE WHEN AWAY", "STOPS WHILE ANOTHER WINDOW IS IN USE" },
     { "films", &g_host_options.films, 0, 1, "show the films; any button skips one, Start the whole introduction",

@@ -98,6 +98,7 @@ async fn watching() {
     b.hears("member 0 1 2 1 abc-1 Ann").await;
     b.does("watch 0").await;
     b.hears("begin").await;
+    a.hears("watched 1").await;
     for line in first_lines() {
         assert_eq!(b.hears("run ").await, line);
     }
@@ -111,6 +112,13 @@ async fn watching() {
     b.hears("begin").await;
     a.does("allow 0").await;
     b.hears("unwatched").await;
+    a.hears("watched 0").await;
+    a.does("allow 1").await;
+    b.hears("member 0 1").await;
+    b.does("watch 0").await;
+    a.hears("watched 1").await;
+    b.does("unwatch").await;
+    a.hears("watched 0").await;
     b.does("watch 1").await;
     b.hears("no there is nobody").await;
 }
@@ -173,6 +181,44 @@ async fn sharing() {
     a.does("say end").await;
     c.hears("chat 0 end").await;
     std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn muting() {
+    let (mut a, mut b, mut c) = (Player::new("Ann").await, Player::new("Bob").await, Player::new("Cy").await);
+    let invite = a.hosts().await;
+    b.does(&format!("join {invite}")).await;
+    b.hears("member 1").await;
+    c.does(&format!("join {invite}")).await;
+    c.hears("member 2").await;
+    // A guest mutes a guest: only for themselves. Then the host does.
+    c.does("mute 1 1").await;
+    c.hears("muted 1 1").await;
+    b.does("say one").await;
+    assert_eq!(a.hears("chat").await, "chat 1 one");
+    a.does("say two").await;
+    assert_eq!(c.hears("chat").await, "chat 0 two");
+    c.does("mute 1 0").await;
+    c.hears("muted 1 0").await;
+    a.hears("chat 0 two").await;
+    a.does("mute 1 1").await;
+    a.hears("muted 1 1").await;
+    // Another name and another number do not help.
+    b.does("leave").await;
+    a.hears("left 1").await;
+    b.does("name Bert").await;
+    b.does(&format!("join {invite}")).await;
+    a.hears("muted 3 1").await;
+    b.hears("member 3").await;
+    b.does("say three").await;
+    c.hears("chat 3 three").await;
+    c.does("say four").await;
+    assert_eq!(a.hears("chat").await, "chat 2 four");
+    // Nobody can mute themselves, or who is not there.
+    a.does("mute 0 1").await;
+    a.does("mute 9 1").await;
+    a.does("say five").await;
+    a.hears("chat 0 five").await;
 }
 
 #[test]

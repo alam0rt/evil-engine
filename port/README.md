@@ -66,6 +66,13 @@ Settings, saves, records, replays and stages are written to a second file (`.new
 takes the place of the old one (`include/port_files.h`). If that fails, on a full disk or in a folder that cannot be
 written to, the old file stays as it was, the log says why, and the game goes on.
 
+### Laptops with two graphics chips
+
+The game is drawn by the chip that has the screen. STRONG GRAPHICS CHIP under Options, Picture (`strong_gpu = 1`) asks for the other
+one from the next start on: several times as quick, but it uses more battery. The log says which one it is. With NVIDIA's own driver the
+window is one of X11 then, also on Wayland (that needs Xwayland), and files may not be dropped on it from every file manager.
+If the chip gives no picture, the game starts again without it. `DRI_PRIME` and NVIDIA's variables, if you have set them, count more.
+
 ### If something goes wrong
 
 `skullmonkeys.log`, beside the settings, has what the program says, and where it was if it crashed.

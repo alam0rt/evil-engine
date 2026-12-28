@@ -59,6 +59,7 @@ One command or event in each line. `N` is a member's number, 0 the host; `ALLOWS
 | `join ID` or `join INVITATION` | one that was found, or one from elsewhere |
 | `leave`, `say TEXT` | |
 | `watch N`, `unwatch` | |
+| `mute N 0\|1` | nothing that this member says or offers is told any more, also when they come back under another name. They are not told |
 | `offer map\|run PATH<tab>TITLE`, `offer` | a file for the others, in place of the one before; nothing any more. At most 4 MB for a map, 1 MB for a run |
 | `fetch N PATH` | what that member offers, into this file |
 | `begin`, `run LINE`, `end` | the stage that is played here: the lines of a replay (`mods/replays`), as soon as they are known |
@@ -72,6 +73,8 @@ One command or event in each line. `N` is a member's number, 0 the host; `ALLOWS
 | `invite INVITATION` | of one's own lobby; a new one when the addresses change |
 | `member N ALLOWS LEVEL STAGE VERSION NAME`, `left N` | also when something about a member has changed |
 | `chat N TEXT` | |
+| `muted N 0\|1` | also after `member`, of one who was muted before |
+| `watched N` | so many watch now |
 | `offer N map\|run BYTES TITLE`, `offer N -` | what a member offers, also oneself; nothing any more |
 | `fetched` | the file is there, whole. A run is one that evil-run understands. Of a map only that it is text: the game reads it as one from a stranger |
 | `alone` | in no lobby any more |
