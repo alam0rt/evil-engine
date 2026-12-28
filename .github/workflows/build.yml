@@ -52,12 +52,15 @@ jobs:
           key: evil-net-${{ hashFiles('net/Cargo.lock') }}-${{ hashFiles('net/**/*.rs', 'net/**/Cargo.toml') }}
           restore-keys: evil-net-${{ hashFiles('net/Cargo.lock') }}-
       - run: make net NET_TARGET=x86_64-unknown-linux-musl NET_TO=evil-net
+      - run: tools/net_notices.py evil-net-notices.txt
       - name: It needs nothing else
         run: file evil-net | grep -E 'static(ally|-pie) linked' && ls -l evil-net
       - uses: actions/upload-artifact@v7
         with:
           name: evil-net
-          path: evil-net
+          path: |
+            evil-net
+            evil-net-notices.txt
           retention-days: 7
 
   # Debian 12, so that the program also runs on systems that are some years old.
