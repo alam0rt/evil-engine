@@ -11,6 +11,7 @@ its own so that nothing from the network is in the same memory as the game. The 
 QUIC, encrypted, and each player has a key by which the others know them.
 
     evil-net --key FILE [--relay ADDRESS] [--no-lan]
+    evil-net --key FILE --ranks SERVER
 
 ## A relay
 
@@ -31,6 +32,19 @@ the local network unless an invitation from elsewhere is used.
 What comes from others is taken apart here: lines have a greatest length and only plain letters, names and texts are as
 long as they may be, and a run is only passed on to the game line by line if [evil-run](../run/src/lib.rs) understands it. Who is too slow, says
 too much (ten lines in five seconds) or sends anything else is let go. The host is believed about who is in the lobby.
+
+## Ranked runs
+
+With `--ranks` it has nothing to do with lobbies: it only talks with an [evil-server](https://github.com/alam0rt/evil-engine/blob/main/net/server/README.md), whose address the player has set.
+It signs a run with the player's key and sends it, and asks for the tables. It believes the server no more than a player.
+
+| The game says | This program answers |
+|---|---|
+| (it starts) | `ready`, or `no WHY` and it ends |
+| `name NAME` | |
+| `send FILE` | `sent FILE`; `known FILE`: there is one as quick; `later WHY`: to be tried again; `refused WHY`; `stop WHY`: nor will any other be taken, the name is somebody else's, say |
+| `board LEVEL STAGE RULES`, `ranked RULES` | `table`, the server's lines, `done`; or `no WHY` |
+| `fetch ID FILE` | `fetched`, or `no WHY` |
 
 ## Lines between the game and this program
 
@@ -61,4 +75,4 @@ One command or event in each line. `N` is a member's number, 0 the host; `ALLOWS
 ## Working on it
 
 `cargo test` here plays whole lobbies in one process, without calling into the network. The three parts share one workspace, `net/`:
-`run` (reads runs from strangers), `server` (keeps runs, [README](../server/README.md)) and this one.
+`run` (reads runs from strangers), `server` (keeps runs, [README](https://github.com/alam0rt/evil-engine/blob/main/net/server/README.md)) and this one.

@@ -1,4 +1,5 @@
-//! The runs, in one SQLite file. Of each player the quickest is kept for each stage and its rules.
+//! The runs, in one SQLite file. Of each player the quickest true one is kept for each stage and its rules, and one more
+//! while it is not known if that is true: until then it takes nobody's place, not even that of their own.
 use evil_run::Run;
 use flate2::{Compression, read::ZlibDecoder, write::ZlibEncoder};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -32,6 +33,12 @@ pub struct Row {
     pub steps: u32,
     pub checked: i64,
     pub sent: i64,
+}
+/// One player in the table of all stages.
+pub struct Ranked {
+    pub name: String,
+    pub points: i64,
+    pub stages: i64,
 }
 pub struct Pending {
     pub id: String,
@@ -73,6 +80,10 @@ impl Store {
         db.pragma_update(None, "foreign_keys", "ON")?;
         db.pragma_update(None, "trusted_schema", "OFF")?;
         let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if version == 1 {
+            let why = "it is from an earlier version; begin with a new file".into();
+            return Err(rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_SCHEMA), Some(why)));
+        }
         if version == 0 {
             db.execute_batch(
                 "BEGIN IMMEDIATE;
@@ -81,10 +92,11 @@ impl Store {
                  CREATE TABLE IF NOT EXISTS runs (
                      id TEXT PRIMARY KEY, player TEXT NOT NULL REFERENCES players (key), level INTEGER NOT NULL, stage INTEGER NOT NULL,
                      rules TEXT NOT NULL, steps INTEGER NOT NULL, made TEXT NOT NULL, sent INTEGER NOT NULL,
-                     checked INTEGER NOT NULL DEFAULT 0, packed BLOB NOT NULL, UNIQUE (player, level, stage, rules)) STRICT;
+                     checked INTEGER NOT NULL DEFAULT 0, packed BLOB NOT NULL) STRICT;
+                 CREATE UNIQUE INDEX IF NOT EXISTS one ON runs (player, level, stage, rules, checked = 1);
                  CREATE INDEX IF NOT EXISTS board ON runs (level, stage, rules, steps, sent);
                  CREATE INDEX IF NOT EXISTS waiting ON runs (checked, sent);
-                 PRAGMA user_version = 1;
+                 PRAGMA user_version = 2;
                  COMMIT;",
             )?;
         }
@@ -106,17 +118,21 @@ impl Store {
         }
         let db = self.db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         player(&db, key, name)?;
-        let there: Option<(String, u32, i64)> = db
-            .query_row(
-                "SELECT id, steps, checked FROM runs WHERE player = ?1 AND level = ?2 AND stage = ?3 AND rules = ?4",
+        let one = |of: &str| {
+            db.query_row(
+                &format!(
+                    "SELECT id, steps, checked FROM runs WHERE player = ?1 AND level = ?2 AND stage = ?3 AND rules = ?4 AND (checked = 1) = {of}"
+                ),
                 params![key, run.level, run.stage, run.rules],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?, r.get::<_, i64>(2)?)),
             )
-            .optional()?;
+            .optional()
+        };
+        let (true_one, there) = (one("1")?, one("0")?);
         // The same file from somebody else: it is theirs who sent it first.
         let known = db.query_row("SELECT 1 FROM runs WHERE id = ?1", [id], |_| Ok(())).optional()?.is_some();
         let kept = match there {
-            _ if known => Kept::Not,
+            _ if known || true_one.is_some_and(|(_, steps, _)| steps <= run.steps) => Kept::Not,
             Some((_, steps, checked)) if steps <= run.steps && checked != Checked::False as i64 => Kept::Not,
             Some((old, ..)) => {
                 db.execute("DELETE FROM runs WHERE id = ?1", [old])?;
@@ -140,14 +156,26 @@ impl Store {
         Ok(kept)
     }
 
-    /// The quickest first. Those that were found to be false are not in it.
+    /// The quickest true ones first, and after them those of which it is not known. What was found to be false is not in it.
     pub fn board(&self, level: u8, stage: u8, rules: &str) -> rusqlite::Result<Vec<Row>> {
         let mut ask = self.db.prepare_cached(
             "SELECT id, name, steps, checked, sent FROM runs JOIN players ON key = player
-             WHERE level = ?1 AND stage = ?2 AND rules = ?3 AND checked <> 2 AND NOT blocked ORDER BY steps, sent LIMIT ?4",
+             WHERE level = ?1 AND stage = ?2 AND rules = ?3 AND checked <> 2 AND NOT blocked ORDER BY checked <> 1, steps, sent LIMIT ?4",
         )?;
         let row = |r: &rusqlite::Row| Ok(Row { id: r.get(0)?, name: r.get(1)?, steps: r.get(2)?, checked: r.get(3)?, sent: r.get(4)? });
         ask.query_map(params![level, stage, rules, BOARD as i64], row)?.collect()
+    }
+
+    /// All stages together, of true runs only: the quickest of a stage has 100 points for it, one who took twice as long 50.
+    pub fn ranked(&self, rules: &str) -> rusqlite::Result<Vec<Ranked>> {
+        let mut ask = self.db.prepare_cached(
+            "WITH good AS (SELECT name, level, stage, steps FROM runs JOIN players ON key = player WHERE rules = ?1 AND checked = 1 AND NOT blocked),
+                  best AS (SELECT level, stage, min(steps) AS least FROM good GROUP BY level, stage)
+             SELECT name, sum(100 * least / steps) AS points, count(*) AS stages FROM good JOIN best USING (level, stage)
+             GROUP BY name ORDER BY points DESC, stages, name LIMIT ?2",
+        )?;
+        let row = |r: &rusqlite::Row| Ok(Ranked { name: r.get(0)?, points: r.get(1)?, stages: r.get(2)? });
+        ask.query_map(params![rules, BOARD as i64], row)?.collect()
     }
 
     pub fn text(&self, id: &str) -> Result<Option<Vec<u8>>, Refused> {
@@ -175,8 +203,18 @@ impl Store {
         found.map(|(id, made, packed)| Ok(Pending { id, made, text: unpack(&packed)? })).transpose()
     }
 
-    pub fn set_checked(&self, id: &str, checked: Checked) -> rusqlite::Result<()> {
-        self.db.execute("UPDATE runs SET checked = ?2 WHERE id = ?1", params![id, checked as i64]).map(|_| ())
+    /// One that is true takes the place of the slower true one of the same player.
+    pub fn set_checked(&mut self, id: &str, checked: Checked) -> rusqlite::Result<()> {
+        let db = self.db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if checked == Checked::True {
+            db.execute(
+                "DELETE FROM runs WHERE checked = 1 AND id <> ?1
+                 AND (player, level, stage, rules) = (SELECT player, level, stage, rules FROM runs WHERE id = ?1)",
+                [id],
+            )?;
+        }
+        db.execute("UPDATE runs SET checked = ?2 WHERE id = ?1", params![id, checked as i64])?;
+        db.commit()
     }
 
     /// After the game was changed: those of other versions get another chance.

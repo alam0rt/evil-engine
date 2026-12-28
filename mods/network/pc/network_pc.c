@@ -19,7 +19,7 @@ typedef struct Found { char id[65], title[TITLE + 1]; int members; } Found;
 typedef struct Said { char text[NAME + TEXT + 4]; int left; } Said;    /* left: steps that it is still shown while playing */
 
 static int s_allow;                         /* the setting */
-static char s_name[NAME + 1], s_relay[200];
+static NetworkOwn s_own;
 static Member s_members[MEMBERS];
 static int s_memberCount, s_me = -1;        /* s_me: our number; -1 = in no lobby */
 static Found s_found[LOBBIES];
@@ -33,7 +33,7 @@ static char s_watchedName[NAME + 1];
 static int s_watchReady;                    /* it was asked for from the menu */
 
 /* ---- what is kept: network.txt beside the settings ---- */
-static const char *own_file(const char *name) {
+const char *network_file(const char *name) {
     static char path[1200];
     const char *test = getenv("PORT_NETWORK");      /* a folder */
     if (test) snprintf(path, sizeof(path), "%s/%s", test, name);
@@ -41,7 +41,7 @@ static const char *own_file(const char *name) {
     else return 0;
     return path;
 }
-static void capitals(char *out, size_t size, const char *in) {
+void network_capitals(char *out, size_t size, const char *in) {
     size_t n = 0;
     for (; *in && n < size - 1; in++) {
         int c = port_title_letter((unsigned char)*in);
@@ -51,33 +51,44 @@ static void capitals(char *out, size_t size, const char *in) {
 }
 static void read_own(void) {
     static int done;
-    const char *path = own_file("network.txt");
-    char line[sizeof(s_relay) + 6];
+    const char *path = network_file("network.txt");
+    char line[sizeof(s_own.relay) + 7];
     FILE *f;
     if (done++) return;
     if (path && (f = fopen(path, "r"))) {
         while (fgets(line, sizeof(line), f)) {
             line[strcspn(line, "\r\n")] = 0;
-            if (!strncmp(line, "name ", 5)) capitals(s_name, sizeof(s_name), line + 5);
-            if (!strncmp(line, "relay ", 6)) snprintf(s_relay, sizeof(s_relay), "%s", line + 6);
+            if (!strncmp(line, "name ", 5)) network_capitals(s_own.name, sizeof(s_own.name), line + 5);
+            if (!strncmp(line, "server ", 7)) snprintf(s_own.server, sizeof(s_own.server), "%.199s", line + 7);
+            if (!strncmp(line, "relay ", 6)) snprintf(s_own.relay, sizeof(s_own.relay), "%.199s", line + 6);
         }
         fclose(f);
     }
-    if (!s_name[0]) snprintf(s_name, sizeof(s_name), "KLAYMEN");
+    if (!s_own.name[0]) snprintf(s_own.name, sizeof(s_own.name), "KLAYMEN");
 }
-static void write_own(void) {
-    const char *path = own_file("network.txt");
+void network_write_own(void) {
+    const char *path = network_file("network.txt");
     FILE *f;
     if (!path) return;
     folder_make_for(path);
     if (!(f = fopen(path, "w"))) return;
-    fprintf(f, "name %s\n", s_name);
-    if (s_relay[0]) fprintf(f, "relay %s\n", s_relay);
+    fprintf(f, "name %s\n", s_own.name);
+    if (s_own.relay[0]) fprintf(f, "relay %s\n", s_own.relay);
+    if (s_own.server[0]) fprintf(f, "server %s\n", s_own.server);
     fclose(f);
+}
+NetworkOwn *network_own(void) {
+    read_own();
+    return &s_own;
+}
+void network_named(void) {
+    network_write_own();
+    link_say(g_linkLobbies, "name %s", s_own.name);
+    ranks_named();
 }
 
 /* ---- what evil-net says ---- */
-static void say_status(const char *t) { capitals(s_status, sizeof(s_status), t); }
+static void say_status(const char *t) { network_capitals(s_status, sizeof(s_status), t); }
 static Member *member_of(int number) {
     int i;
     for (i = 0; i < s_memberCount; i++) if (s_members[i].number == number) return &s_members[i];
@@ -101,7 +112,7 @@ static void member_line(const char *text) {
     Member m = { 0 }, *old;
     int at = 0;
     if (sscanf(text, "%d %d %d %d %63s %n", &m.number, &m.allows, &m.level, &m.stage, m.version, &at) < 5 || !at) return;
-    capitals(m.name, sizeof(m.name), text + at);
+    network_capitals(m.name, sizeof(m.name), text + at);
     if (!(old = member_of(m.number))) {
         char hello[NAME + 24];
         if (s_memberCount == MEMBERS) return;
@@ -129,14 +140,14 @@ static void found_line(const char *text, int gone) {
         if (i < s_foundCount) s_found[i] = s_found[--s_foundCount];
         return;
     }
-    capitals(f.title, sizeof(f.title), text + at);
+    network_capitals(f.title, sizeof(f.title), text + at);
     if (i == s_foundCount && s_foundCount++ == LOBBIES) s_foundCount = i = LOBBIES - 1;
     s_found[i] = f;
 }
 static void unwatch(void) {
     s_watched = -1;
     s_watchReady = 0;
-    link_say("unwatch");
+    link_say(g_linkLobbies, "unwatch");
 }
 static void heard(const char *line) {
     const char *rest = strchr(line, ' ');
@@ -163,43 +174,43 @@ static void heard(const char *line) {
     }
     else if (!strcmp(what, "online")) say_status("the relay is there");
     else if (!strcmp(what, "lobby") && sscanf(rest, "%d %n", &s_me, &n) >= 1) {
-        capitals(s_title, sizeof(s_title), rest + n);
+        network_capitals(s_title, sizeof(s_title), rest + n);
         s_memberCount = s_chatCount = 0;
         s_status[0] = 0;
         s_joining = 1;
     } else if (!strcmp(what, "chat") && sscanf(rest, "%*d %n", &n) >= 0 && n) {
         const Member *m = member_of(atoi(rest));
         char text[TEXT + 1];
-        capitals(text, sizeof(text), rest + n);
+        network_capitals(text, sizeof(text), rest + n);
         if (m) chat_line(m->name, text);
     }
 }
 
 static void live(const char *line) {
-    if (!strcmp(line, "begin") || !strcmp(line, "end")) link_say("%s", line);
-    else link_say("run %s", line);
+    if (!strcmp(line, "begin") || !strcmp(line, "end")) link_say(g_linkLobbies, "%s", line);
+    else link_say(g_linkLobbies, "run %s", line);
 }
 static int go_online(void) {
     static char key[1200];
-    if (link_up()) return 1;
+    if (link_up(g_linkLobbies)) return 1;
     read_own();
-    if (!own_file("network.key")) return 0;
-    snprintf(key, sizeof(key), "%s", own_file("network.key"));
+    if (!network_file("network.key")) return 0;
+    snprintf(key, sizeof(key), "%s", network_file("network.key"));
     folder_make_for(key);
     alone();
     s_foundCount = s_chatCount = 0;
     s_status[0] = 0;
-    if (!link_start(key, s_relay)) return 0;
-    link_say("version %s", PORT_VERSION);
-    link_say("name %s", s_name);
-    link_say("allow %d", s_allow);
+    if (!link_start(g_linkLobbies, key, "--relay", s_own.relay)) return 0;
+    link_say(g_linkLobbies, "version %s", PORT_VERSION);
+    link_say(g_linkLobbies, "name %s", s_own.name);
+    link_say(g_linkLobbies, "allow %d", s_allow);
     return 1;
 }
 static void go_offline(void) {
     g_replayLive = 0;
     if (s_watched >= 0) replay_live_over();
     s_watched = -1;
-    link_stop();
+    link_stop(g_linkLobbies);
     alone();
     s_foundCount = 0;
 }
@@ -215,7 +226,7 @@ static void test(void) {
     if (!(file = strchr(does, ':'))) return;
     file++;
     if (state == 0 && go_online()) {
-        if (does[0] == 'h') link_say("host THE PIT");
+        if (does[0] == 'h') link_say(g_linkLobbies, "host THE PIT");
         state = 1;
     } else if (state == 1 && does[0] == 'h' && s_invite[0] && (f = fopen(file, "w"))) {
         fprintf(f, "%s\n", s_invite);
@@ -223,7 +234,7 @@ static void test(void) {
         state = 2;
     } else if (state == 1 && does[0] == 'w' && (f = fopen(file, "r"))) {
         if (fgets(line, sizeof(line), f) && strchr(line, '\n')) {
-            link_say("join %.*s", (int)strcspn(line, "\n"), line);
+            link_say(g_linkLobbies, "join %.*s", (int)strcspn(line, "\n"), line);
             state = 2;
         }
         fclose(f);
@@ -237,25 +248,26 @@ static void loop(void) {
     static int allowed = -1, up;
     const char *line;
     int i, wanted;
+    ranks_loop();
     test();
-    if (!link_up() && !up) return;
-    while ((line = link_line())) heard(line);
-    if (up && !link_up()) {                 /* it has ended by itself */
+    if (!link_up(g_linkLobbies) && !up) return;
+    while ((line = link_line(g_linkLobbies))) heard(line);
+    if (up && !link_up(g_linkLobbies)) {                 /* it has ended by itself */
         go_offline();
         say_status("the network program has stopped");
     }
-    up = link_up();
-    if (allowed != s_allow) link_say("allow %d", allowed = s_allow);
+    up = link_up(g_linkLobbies);
+    if (allowed != s_allow) link_say(g_linkLobbies, "allow %d", allowed = s_allow);
     wanted = up && s_me >= 0 && s_allow;
     if (wanted && !g_replayLive) {
         g_replayLive = live;
         replay_live_begin();
     } else if (!wanted && g_replayLive) {
         g_replayLive = 0;
-        link_say("end");
+        link_say(g_linkLobbies, "end");
     }
     for (i = 0; i < s_chatCount; i++) if (s_chat[i].left) s_chat[i].left--;
-    link_flush();
+    link_flush(g_linkLobbies);
 }
 
 /* ---- the page ---- */
@@ -269,7 +281,7 @@ static void add(int what, int i) { s_rows[s_rowCount++] = (PageRow){ (unsigned c
 static int rows(void) {
     int i;
     s_rowCount = 0;
-    if (!link_up()) {
+    if (!link_up(g_linkLobbies)) {
         add(R_BACK, 0);
         return s_rowCount;
     }
@@ -317,9 +329,9 @@ static void row_text(int row, char *left, char *right, unsigned size) {
     PageRow r = row_at(row);
     snprintf(left, size, "%s", k[r.what]);
     switch (r.what) {
-    case R_NAME: snprintf(right, size, "%s%s", s_writes == R_NAME + 1 ? s_text : s_name, s_writes == R_NAME + 1 ? "-" : ""); break;
+    case R_NAME: snprintf(right, size, "%s%s", s_writes == R_NAME + 1 ? s_text : s_own.name, s_writes == R_NAME + 1 ? "-" : ""); break;
     case R_ALLOW: snprintf(right, size, s_allow ? "YES" : "NO"); break;
-    case R_RELAY: snprintf(right, size, s_relay[0] ? "SET" : "NONE"); break;
+    case R_RELAY: snprintf(right, size, s_own.relay[0] ? "SET" : "NONE"); break;
     case R_FOUND:
         snprintf(left, size, "%s", s_found[r.i].title);
         snprintf(right, size, s_found[r.i].members == 1 ? "%d PLAYER" : "%d PLAYERS", s_found[r.i].members);
@@ -340,7 +352,7 @@ static void row_note(int row, char *out, unsigned size) {
     case R_HOST: snprintf(out, size, "THE OTHERS IN THIS NETWORK SEE IT HERE"); break;
     case R_FOUND: snprintf(out, size, "JOIN"); break;
     case R_PASTE: snprintf(out, size, "COPY THE LINE THAT THE HOST HAS SENT YOU, THEN CHOOSE THIS"); break;
-    case R_RELAY: snprintf(out, size, s_relay[0] ? "CHOOSE THIS TO USE NONE ANY MORE" : "FOR PLAYERS ELSEWHERE. COPY ITS ADDRESS, THEN CHOOSE THIS"); break;
+    case R_RELAY: snprintf(out, size, s_own.relay[0] ? "CHOOSE THIS TO USE NONE ANY MORE" : "FOR PLAYERS ELSEWHERE. COPY ITS ADDRESS, THEN CHOOSE THIS"); break;
     case R_SAY: snprintf(out, size, s_writes ? "ENTER TO SEND IT, ESCAPE TO KEEP IT" : ""); break;
     case R_MEMBER:
         if (s_members[r.i].number == s_me) snprintf(out, size, "THAT IS YOU");
@@ -368,17 +380,16 @@ static void written(int ok) {
     s_writes = 0;
     if (!ok || !s_text[0]) return;
     if (what == R_NAME) {
-        snprintf(s_name, sizeof(s_name), "%s", s_text);
-        write_own();
-        link_say("name %s", s_name);
+        snprintf(s_own.name, sizeof(s_own.name), "%s", s_text);
+        network_named();
     } else {
-        link_say("say %s", s_text);
+        link_say(g_linkLobbies, "say %s", s_text);
         s_text[0] = 0;
     }
 }
 static int writing(unsigned pressed) { return s_writes && port_title_writing(pressed); }
 /* What was copied elsewhere; at most a line without spaces. */
-static int pasted(char *out, size_t size) {
+int network_pasted(char *out, size_t size) {
     char *t = SDL_GetClipboardText();
     out[0] = 0;
     if (t) {
@@ -393,7 +404,7 @@ static void watch_member(const Member *m) {
     s_watched = m->number;
     s_watchReady = 1;
     snprintf(s_watchedName, sizeof(s_watchedName), "%s", m->name);
-    link_say("watch %d", s_watched);
+    link_say(g_linkLobbies, "watch %d", s_watched);
     say_status(m->level ? "ASKING" : "IT BEGINS WHEN THEY PLAY");
 }
 static const char *row_choose(int row) {
@@ -404,36 +415,36 @@ static const char *row_choose(int row) {
     case R_BACK: return "";
     case R_NAME:
     case R_SAY:
-        if (r.what == R_NAME) snprintf(s_text, sizeof(s_text), "%s", s_name);
+        if (r.what == R_NAME) snprintf(s_text, sizeof(s_text), "%s", s_own.name);
         s_writes = r.what + 1;
         port_title_write(s_text, r.what == R_NAME ? NAME : TEXT, written);
         break;
     case R_ALLOW: toggle(); break;
-    case R_HOST: link_say("host %s'S LOBBY", s_name); break;
+    case R_HOST: link_say(g_linkLobbies, "host %s'S LOBBY", s_own.name); break;
     case R_FOUND:
-        link_say("join %s", s_found[r.i].id);
+        link_say(g_linkLobbies, "join %s", s_found[r.i].id);
         say_status("ASKING");
         break;
     case R_PASTE:
-        if (!pasted(line, sizeof(line))) say_status("nothing has been copied");
+        if (!network_pasted(line, sizeof(line))) say_status("nothing has been copied");
         else {
-            link_say("join %s", line);
+            link_say(g_linkLobbies, "join %s", line);
             say_status("ASKING");
         }
         break;
     case R_RELAY:
-        if (s_relay[0]) s_relay[0] = 0;
-        else if (!pasted(line, sizeof(line)) || strncmp(line, "http", 4) || strlen(line) >= sizeof(s_relay)) {
+        if (s_own.relay[0]) s_own.relay[0] = 0;
+        else if (!network_pasted(line, sizeof(line)) || strncmp(line, "http", 4) || strlen(line) >= sizeof(s_own.relay)) {
             say_status("copy its address first: https://...");
             break;
-        } else memcpy(s_relay, line, strlen(line) + 1);
-        write_own();
+        } else memcpy(s_own.relay, line, strlen(line) + 1);
+        network_write_own();
         go_offline();                       /* it is only read when the program starts */
         go_online();
         break;
     case R_MEMBER: watch_member(&s_members[r.i]); break;
     case R_COPY: say_status(SDL_SetClipboardText(s_invite) ? "it cannot be copied" : "copied. send it to them"); break;
-    case R_LEAVE: link_say("leave"); break;
+    case R_LEAVE: link_say(g_linkLobbies, "leave"); break;
     case R_OFFLINE:
         go_offline();
         return "OFFLINE";
@@ -460,6 +471,7 @@ static const TitleExtra k_page = { "NETWORK", "PLAY BESIDE OTHERS: LOBBIES, CHAT
 
 /* ---- another player's game ---- */
 static int watch(int go) {
+    if (ranks_watch(go)) return 1;
     if (!s_watchReady || !replay_live_ready()) return 0;
     if (!go) return 1;
     s_status[0] = 0;
@@ -478,15 +490,22 @@ static void draw(void) {
     port_title_page_end();
 }
 
+static void quit(void) {
+    go_offline();
+    ranks_quit();
+}
 static void init(void) {
     g_titleExtra[TITLE_NETWORK] = &k_page;
+    ranks_init();
     g_titleWatch = watch;
     g_replayLiveLeft = watch_left;
     g_replayLiveWords = watch_words;
 }
 static const PortSetting k_settings[] = {
     { "spectate", &s_allow, 0, 1, "in a lobby: the other members may watch you play", SETTING_GAME, "OTHERS MAY WATCH ME", "IN A LOBBY: ITS MEMBERS SEE YOUR GAME" },
+    { "ranked", &g_ranksSend, 0, 1, "with a server set on the page RANKED: your quickest runs are sent there, with your name",
+      SETTING_GAME, "SEND MY RUNS", "TO THE SERVER OF THE PAGE RANKED, WITH YOUR NAME" },
 };
 const EvilMod evil_network = {
-    .name = "network", .settings = k_settings, .settingCount = 1, .init = init, .loop = loop, .draw_over = draw, .quit = go_offline,
+    .name = "network", .settings = k_settings, .settingCount = 2, .init = init, .loop = loop, .draw_over = draw, .quit = quit,
 };

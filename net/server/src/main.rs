@@ -59,7 +59,7 @@ fn command(mut args: Vec<String>) -> Result<(), String> {
         ["check", game] => {
             let game = std::fs::canonicalize(game).map_err(|e| format!("{game}: {e}"))?;
             let disc = disc.map(|d| std::fs::canonicalize(&d).map_err(|e| format!("{}: {e}", d.display()))).transpose()?;
-            check::run(&open()?, &check::Checker { game, disc, folder }, stay)
+            check::run(&mut open()?, &check::Checker { game, disc, folder }, stay)
         }
         ["remove", id] => found(open()?.remove(id, None)),
         ["block", name] => found(open()?.block(name, true)),

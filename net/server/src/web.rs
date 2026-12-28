@@ -1,6 +1,6 @@
 //! What the game asks for. Answers are lines of plain text, as in its own files.
 use crate::limit::Limits;
-use crate::store::{Kept, Refused, Store, checked_name};
+use crate::store::{Checked, Kept, Refused, Store, checked_name};
 use axum::{
     Router,
     body::Bytes,
@@ -41,6 +41,7 @@ pub fn router(shared: Arc<Shared>) -> Router {
         .route("/v1/runs", post(send))
         .route("/v1/runs/{id}", get(fetch).delete(remove))
         .route("/v1/board/{level}/{stage}/{rules}", get(board))
+        .route("/v1/ranked/{rules}", get(ranked))
         .layer(RequestBodyLimitLayer::new(run::MOST_BYTES))
         .layer(RequestBodyTimeoutLayer::new(Duration::from_secs(20)))
         .layer(middleware::from_fn_with_state(shared.clone(), guard))
@@ -171,7 +172,8 @@ async fn remove(State(shared): State<Arc<Shared>>, Path(id): Path<String>, heade
     if gone { Ok(refuse(StatusCode::OK, "removed")) } else { Err(refuse(StatusCode::NOT_FOUND, "no such run of yours")) }
 }
 
-/// A line for each: place, steps, whether it was checked, when it was sent, its number, and to the end the name.
+/// A line for each: place, steps, whether it was checked, when it was sent, its number, and to the end the name. Only true
+/// ones have a place; the others come after them, with 0.
 async fn board(State(shared): State<Arc<Shared>>, Path((level, stage, rules)): Path<(u8, u8, String)>) -> Result<Answer, Answer> {
     if !run::place_ok(level, stage) || !run::rules_ok(&rules) {
         return Err(refuse(StatusCode::NOT_FOUND, "no such board"));
@@ -179,7 +181,25 @@ async fn board(State(shared): State<Arc<Shared>>, Path((level, stage, rules)): P
     let rows = with_store(shared, move |store| store.board(level, stage, &rules)).await?.map_err(broken)?;
     let mut out = format!("board {}\n", rows.len());
     for (place, row) in rows.iter().enumerate() {
-        out += &format!("run {} {} {} {} {} {}\n", place + 1, row.steps, checked_name(row.checked), row.sent, row.id, row.name);
+        let place = if row.checked == Checked::True as i64 { place + 1 } else { 0 };
+        out += &format!("run {place} {} {} {} {} {}\n", row.steps, checked_name(row.checked), row.sent, row.id, row.name);
+    }
+    Ok((StatusCode::OK, out))
+}
+
+/// All stages together, a line for each player: place, points, stages, and to the end the name. Equal points are an equal place.
+async fn ranked(State(shared): State<Arc<Shared>>, Path(rules): Path<String>) -> Result<Answer, Answer> {
+    if !run::rules_ok(&rules) {
+        return Err(refuse(StatusCode::NOT_FOUND, "no such table"));
+    }
+    let rows = with_store(shared, move |store| store.ranked(&rules)).await?.map_err(broken)?;
+    let mut out = format!("ranked {}\n", rows.len());
+    let mut before = (0, 0);
+    for (at, row) in rows.iter().enumerate() {
+        if row.points != before.1 {
+            before = (at + 1, row.points);
+        }
+        out += &format!("player {} {} {} {}\n", before.0, row.points, row.stages, row.name);
     }
     Ok((StatusCode::OK, out))
 }

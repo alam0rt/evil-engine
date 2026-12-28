@@ -251,8 +251,8 @@ const EvilMod evil_title_menu = {
 
 enum Page { MAIN, NEW, LOAD, LEVELS, CUSTOM, HALL, SETTINGS_PAGE, FILES_PAGE, RELEASE_PAGE, CHECK_PAGE, EXTRA_PAGE, PAGES };
 enum ReleaseRow { RELEASE_ID, RELEASE_KNOWN, SOURCE_HASH, BLB_HASH, USE_BASE, VERIFY_FILES, OPEN_RECEIPT, RELEASE_BACK };
-enum MainRow { RESUME, EXTRA, CONTINUE, NEW_GAME, LOAD_GAME, CUSTOM_GAME, MAP_MAKER, NETWORK, HALL_OF_RECORDS, OPTIONS, MAIN_MENU, QUIT, MAIN_ROWS };
-static const char *const k_main[MAIN_ROWS] = { "RESUME", "", "CONTINUE", "NEW GAME", "LOAD GAME", "CUSTOM GAME", "MAP MAKER", "", "HALL OF RECORDS", "OPTIONS", "MAIN MENU", "QUIT GAME" };
+enum MainRow { RESUME, EXTRA, CONTINUE, NEW_GAME, LOAD_GAME, CUSTOM_GAME, MAP_MAKER, NETWORK, RANKED, HALL_OF_RECORDS, OPTIONS, MAIN_MENU, QUIT, MAIN_ROWS };
+static const char *const k_main[MAIN_ROWS] = { "RESUME", "", "CONTINUE", "NEW GAME", "LOAD GAME", "CUSTOM GAME", "MAP MAKER", "", "", "HALL OF RECORDS", "OPTIONS", "MAIN MENU", "QUIT GAME" };
 
 static int s_playing, s_level, s_stage;     /* paused in a level: which             */
 static int s_sure;                          /* leaving it was chosen once           */
@@ -411,7 +411,7 @@ static int rows(int page) {
     }
 }
 static int in_playthrough(void) { return s_playing && evil_play_kind() != EVIL_PLAY_CUSTOM && evil_play_kind() != EVIL_PLAY_OWN; }
-static int extra_of(int row) { return row == EXTRA ? TITLE_IN_LEVEL : row == NETWORK ? TITLE_NETWORK : -1; }     /* of the first page */
+static int extra_of(int row) { return row == EXTRA ? TITLE_IN_LEVEL : row == NETWORK ? TITLE_NETWORK : row == RANKED ? TITLE_RANKED : -1; }     /* of the first page */
 static int can_choose(int page, int row) {
     if (page == MAIN && row == CUSTOM_GAME && in_playthrough()) return 0;     /* its settings are not the player's now */
     if (page == MAIN && row == MAP_MAKER) return g_titleMaps && !s_playing;
@@ -785,6 +785,7 @@ static void choose(void) {
         case RESUME: s_ask = TITLE_RESUME; break;
         case EXTRA:
         case NETWORK:
+        case RANKED:
             s_extra = extra_of(row);
             go(EXTRA_PAGE);
             break;

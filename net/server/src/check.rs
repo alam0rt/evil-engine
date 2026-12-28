@@ -43,7 +43,7 @@ impl Checker {
         Ok(answer.unwrap_or(Checked::Other))
     }
     /// One run, if there is one that waits.
-    pub fn next(&self, store: &Store, version: &str) -> Result<bool, String> {
+    pub fn next(&self, store: &mut Store, version: &str) -> Result<bool, String> {
         let Some(run) = store.waiting().map_err(|e| format!("{e:?}"))? else { return Ok(false) };
         let checked = self.check(version, &run.made, &run.text).map_err(|e| format!("{}: {e}", self.game.display()))?;
         println!("{} {checked:?}", run.id);
@@ -82,7 +82,7 @@ fn wait(mut game: Child) -> std::io::Result<Option<i32>> {
     }
 }
 
-pub fn run(store: &Store, checker: &Checker, again: bool) -> Result<(), String> {
+pub fn run(store: &mut Store, checker: &Checker, again: bool) -> Result<(), String> {
     std::fs::create_dir_all(&checker.folder).map_err(|e| format!("{}: {e}", Path::new(&checker.folder).display()))?;
     let version = checker.version().map_err(|e| format!("{}: {e}", checker.game.display()))?;
     println!("checking with {version}");
