@@ -6,7 +6,12 @@
 #include "play.h"
 
 enum { ENEMIES = 512 };
-static struct { Enemy *who; s16 type; } s_enemies[ENEMIES];
+static struct { Enemy *who; s16 type, own; } s_enemies[ENEMIES];     /* own: which of the stage's, or -1 */
+static struct { s16 x, y; u16 type; u8 beaten; } s_own[ENEMIES];
+static s32 s_ownCount;
+enum { TREASURES = 32 };
+static struct { s16 x, y; u8 present, taken; } s_treasures[TREASURES];
+static s32 s_treasureCount;
 static s32 s_enemyCount, s_steps;
 static u8 s_playing;                    /* a stage has begun, and not ended */
 static u8 s_died;                       /* ... and it begins again */
@@ -20,6 +25,67 @@ static u8 Quiet() { return !g_pGameState || g_pGameState->demo; }
 static void Tell(EvilWhat what, s32 kind, s32 count, s32 again, Point at, void *who) {
     EvilEvent e = { what, kind, count, again, at.x, at.y, who, evil_watching() };
     evil_pass_on(&e);
+}
+
+/* SpawnDef::type of what can be shot or jumped on: skullmonkeys and ynts that walk, fly, jump, eat and poke, Sno-Blos, shooting
+ * heads. Hover robots only fall while the world is frozen, so nobody is asked for them. */
+static u8 IsEnemy(s32 type) {
+    static const u8 k[] = { 0, 3, 4, 10, 24, 26, 27, 41, 42, 43, 44, 47, 48, 53, 54, 55, 60, 84, 86, 87, 88, 96, 99, 106, 107, 108,
+                            112, 113, 114, 115, 116, 117, 118 };
+    for (u32 i = 0; i < sizeof(k); i++) if (k[i] == type) return 1;
+    return 0;
+}
+static s16 FindOwn(const SpawnDef *d) {
+    for (s32 i = 0; i < s_ownCount; i++) if (s_own[i].x == d->x && s_own[i].y == d->y && s_own[i].type == d->type) return i;
+    return -1;
+}
+/* SpawnDef::type of an icon, a Q, and a present, which has them as 23 and 24. */
+enum { ICON_1970 = 69, SWIRLY_Q = 70, PRESENT = 81 };
+static void CountTreasures(GameState *g) {
+    s_treasureCount = 0;
+    for (DefNode *n = g->defs; n && s_treasureCount < TREASURES; n = n->next) {
+        const SpawnDef *d = n->item;
+        u8 present = d->type == PRESENT && (d->group == 23 || d->group == 24);
+        if (!present && d->type != ICON_1970 && d->type != SWIRLY_Q) continue;
+        s_treasures[s_treasureCount].x = d->x;
+        s_treasures[s_treasureCount].y = d->y;
+        s_treasures[s_treasureCount].present = present;
+        s_treasures[s_treasureCount++].taken = 0;
+    }
+}
+extern "C" void evil_treasure_taken(const void *spawn) {
+    const SpawnDef *d = (const SpawnDef *)spawn;
+    s32 i, best = -1, nearest = 0;
+    for (i = 0; i < s_treasureCount; i++) if (!s_treasures[i].present && s_treasures[i].x == d->x && s_treasures[i].y == d->y) {
+        s_treasures[i].taken = 1;
+        return;
+    }
+    /* What was in a present is new, and lies where that was opened. */
+    for (i = 0; i < s_treasureCount; i++) if (s_treasures[i].present && !s_treasures[i].taken) {
+        s32 dx = s_treasures[i].x - d->x, dy = s_treasures[i].y - d->y, away = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+        if (best < 0 || away < nearest) best = i, nearest = away;
+    }
+    if (best >= 0) s_treasures[best].taken = 1;
+}
+extern "C" int evil_treasures(int *taken) {
+    if (taken) for (s32 i = *taken = 0; i < s_treasureCount; i++) *taken += s_treasures[i].taken;
+    return s_treasureCount;
+}
+static void CountOwn(GameState *g) {
+    CountTreasures(g);
+    s_ownCount = 0;
+    for (DefNode *n = g->defs; n && s_ownCount < ENEMIES; n = n->next) {
+        const SpawnDef *d = n->item;
+        if (!IsEnemy(d->type) || FindOwn(d) >= 0) continue;
+        s_own[s_ownCount].x = d->x;
+        s_own[s_ownCount].y = d->y;
+        s_own[s_ownCount].type = d->type;
+        s_own[s_ownCount++].beaten = 0;
+    }
+}
+extern "C" int evil_enemies(int *beaten) {
+    if (beaten) for (s32 i = *beaten = 0; i < s_ownCount; i++) *beaten += s_own[i].beaten;
+    return s_ownCount;
 }
 
 static void LookWhere() {
@@ -80,16 +146,34 @@ extern "C" void evil_stage(int left) {
     s_level = g->level.Level();
     s_stage = g->level.Stage();
     s_died = 0;
-    if (!again) s_steps = 0;
+    if (!again) {
+        s_steps = 0;
+        CountOwn(g);
+    }
     if (Quiet()) return;
     LookWhere();
     Tell(EVIL_STAGE_START, s_level, s_stage, again, s_at, g->player);
 }
 
-extern "C" void evil_enemy_made(void *enemy, int type) {
+extern "C" void evil_enemy_made(void *enemy, const void *spawn) {
+    const SpawnDef *d = (const SpawnDef *)spawn;
     if (s_enemyCount == ENEMIES) return;
     s_enemies[s_enemyCount].who = (Enemy *)enemy;
-    s_enemies[s_enemyCount++].type = type;
+    s_enemies[s_enemyCount].own = d ? FindOwn(d) : -1;
+    s_enemies[s_enemyCount++].type = d ? d->type : -1;
+}
+
+enum { HOLE_MONKEY = 41, REGROWING = 27 };
+static void Beaten(Enemy *e, s16 type, s16 own) {
+    if (own >= 0) s_own[own].beaten = 1;
+    if (Quiet() || !s_playing) return;
+    Point at;
+    at.x = e->WorldX();
+    at.y = e->WorldY();
+    Tell(EVIL_ENEMY_BEATEN, type, 0, 0, at, e);
+}
+extern "C" void evil_enemy_burst(void *enemy) {
+    for (s32 i = 0; i < s_enemyCount; i++) if (s_enemies[i].who == enemy) Beaten(s_enemies[i].who, s_enemies[i].type, s_enemies[i].own);
 }
 
 /* It is about to be deleted: beaten, or only too far away? */
@@ -97,14 +181,11 @@ extern "C" void evil_gone(void *entity) {
     for (s32 i = 0; i < s_enemyCount; i++) {
         if (s_enemies[i].who != entity) continue;
         Enemy *e = s_enemies[i].who;
-        s16 type = s_enemies[i].type;
+        s16 type = s_enemies[i].type, own = s_enemies[i].own;
         s_enemies[i] = s_enemies[--s_enemyCount];
-        if (e->hit && !Quiet() && s_playing) {
-            Point at;
-            at.x = e->WorldX();
-            at.y = e->WorldY();
-            Tell(EVIL_ENEMY_BEATEN, type, 0, 0, at, e);
-        }
+        /* One that jumps out of a hole is also gone in that way when it was only left behind; the other has been told. */
+        if (!e->hit || type == REGROWING || (type == HOLE_MONKEY && ((HoleMonkey *)e)->fell)) return;
+        Beaten(e, type, own);
         return;
     }
 }

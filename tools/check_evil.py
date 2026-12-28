@@ -45,6 +45,8 @@ def stage(port, out, level, part, evil):
             was_dead = 1
         elif what == 'stage start':
             now = (int(kind), int(count))
+            if here[0] == 5 and now == (2, 1) and not was_dead:
+                bad.append('being lost with Finn counts as a death')
             if was_dead and evil and now != (2, 1):
                 bad.append(f'a death in {here} leads to {now}')
             if was_dead and not evil and now != here:

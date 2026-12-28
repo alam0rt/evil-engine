@@ -30,6 +30,9 @@ WHOLE = ['map canal 3 ffffffffffff', 'map canal 99999 0', 'map canal -1 ffffffff
          'add zone : 5 -1 -9999 -9999 9999 9999', 'start -5 -5', 'start 9999 9999', 'A' * 20000, '\0\1\2']
 
 
+PARTS = 6                       # no level has more
+
+
 def settings(blb, home, **more):
     env = {k: v for k, v in os.environ.items() if not k.startswith('PORT_')}
     env.update(HOME=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home, PORT_CONFIG=f'{home}/config', SKULLMONKEYS_BLB=blb,
@@ -88,9 +91,11 @@ def main():
     os.makedirs(f'{out}/made', exist_ok=True)
     bad = []
 
-    def make(level):
-        os.makedirs(f'{out}/home-{level}', exist_ok=True)
-        return level, *start(program, settings(blb, f'{out}/home-{level}', PORT_TEST_MAPS=f'{out}/made', PORT_TEST_ONLY=level), 300)
+    def make(job):
+        level, part = job
+        home = f'{out}/home-{level}-{part}'
+        os.makedirs(home, exist_ok=True)
+        return level, *start(program, settings(blb, home, PORT_TEST_MAPS=f'{out}/made', PORT_TEST_ONLY=level, PORT_TEST_PART=str(part)), 300)
 
     def play(name, path):
         home = f'{out}/{name}'
@@ -106,13 +111,20 @@ def main():
         return name, opened, why
 
     with ThreadPoolExecutor(a.jobs) as pool:
-        for level, code, said in pool.map(make, a.levels.split()):
+        levels = dict.fromkeys(a.levels.split(), 0)
+        for level, code, said in pool.map(make, [(level, part) for level in levels for part in range(1, PARTS + 1)]):
             made = re.search(r'maps: (\d+) made, (\d+) bad', said)
             # An exit that looks out of reach is for the player to know, and no mistake of the file.
             other = [l for l in re.findall(r'maps: (.*\.smm: .*)', said) if 'OUT OF REACH' not in l]
-            print(f'{level}: {made[1] if made else 0} maps made{"; " + "; ".join(other[:3]) if other else ""}', flush=True)
+            levels[level] += int(made[1]) if made else 0
+            if other:
+                print(f'{level}: {"; ".join(other[:3])}', flush=True)
             if code or not made or other:
                 bad.append(f'{level} (ends with {code})')
+        for level, made in levels.items():
+            print(f'{level}: {made} maps made', flush=True)
+            if not made:
+                bad.append(f'{level} has none')
         good = sorted(glob.glob(f'{glob.escape(out)}/made/*.smm'))
         if not good:
             sys.exit('no maps were made')
