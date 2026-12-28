@@ -92,7 +92,8 @@ const unsigned char *stage_sprite(const Stage *s, unsigned id);
 
 const char *stage_path(const char *id, int stage);      /* where its file is or would be */
 const char *stage_file(const char *id, int stage);      /* the one that counts: that, or one of a mod; NULL = none */
-int    stage_load(Stage *s, const char *path);          /* applies a file; the number of lines not understood, -1 = no file */
+int    stage_load(Stage *s, const char *path);          /* applies a file; the number of lines not understood, -1 = no file, or a newer one */
+int    stage_newer(const char *path);                   /* 1 = made with a newer version of this program */
 int    stage_save(const Stage *s, const Stage *disc, const char *path);
 
 /* What the game gets instead of its own. It stays until the next one is made. */

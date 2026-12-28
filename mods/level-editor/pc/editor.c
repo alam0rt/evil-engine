@@ -823,6 +823,7 @@ static int open_stage(int level, int stage) {
     open_as(disc, now);
     s_path[0] = 0;
     if (disc->map.on) snprintf(s_path, sizeof(s_path), "%s", map_used_path());
+    if (!disc->map.on && stage_newer(stage_file(disc->id, stage))) note("The stage file is from a newer version of this program");
     if (bad > 0) note("%d lines of the stage file were not understood", bad);
     if (!disc->map.on && s_tool >= TOOL_MAP) s_tool = TOOL_TILES;
     return 1;
@@ -927,6 +928,7 @@ void save(void) {
     }
     path = stage_path(s_now->id, s_now->stage);
     if (!path) { note("There is nowhere to save (set PORT_STAGES)"); return; }
+    if (stage_newer(path)) { note("Not saved: the file there is from a newer version of this program"); return; }
     if (!stage_save(s_now, s_disc, path)) { note("Could not write %s", path); return; }
     s_saved = s_rev;
     note("Saved %s", path);

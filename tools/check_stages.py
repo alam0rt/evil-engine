@@ -116,6 +116,14 @@ def main():
                 'not understood' in log and 'lines are not understood',
                 same_but_signs(f'{out}/new{level}-0', f'{out}/new{level}-{i}', f'{out}/plain{level}-0', f'{out}/plain{level}-{i}'))
 
+    # A file of a later version: the stage as it is on the disc, and the file is let alone.
+    write(f'{out}/later', 'SCIE-1', 'format 2', *rows)
+    os.makedirs(f'{out}/later-saved')
+    code, log = run(program, f'{out}/later-run', discs[0], f'{out}/later')
+    run(program, f'{out}/save3', discs[0], f'{out}/later', PORT_RESAVE=f'{out}/later-saved')
+    say('a file of a later version', code and f'ended with {code}', 'newer version' not in log and 'it does not say so', not text.count('\nformat 1\n') and 'saved files have no format',
+        os.listdir(f'{out}/later-saved') and 'it is saved as an older one', same(f'{out}/later-run', f'{out}/plain2-0'))
+
     # A thing that this level does not have: the list of what it needs is written by itself.
     thing = 'add : 26 2  300 300  0  292 291 308 315  0 0 0 0'
     write(f'{out}/thing', 'SCIE-1', thing)

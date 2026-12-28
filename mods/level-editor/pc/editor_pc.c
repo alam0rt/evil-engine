@@ -50,8 +50,7 @@ static void resave(const char *folder) {
         Stage *disc = from ? stage_open(i, k) : 0, *now = disc ? stage_copy(disc) : 0;
         if (!now) continue;
         snprintf(path, sizeof(path), "%s/%s-%d.txt", folder, levels[i].id, k);
-        stage_load(now, from);
-        if (stage_save(now, disc, path)) port_log("stage: wrote %s", path);
+        if (!stage_newer(from) && stage_load(now, from) >= 0 && stage_save(now, disc, path)) port_log("stage: wrote %s", path);
         stage_free_copy(now);
         stage_close(disc);
     }
