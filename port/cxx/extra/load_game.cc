@@ -115,6 +115,11 @@ extern "C" void port_saves_start(int slot) {
     g_pGameState->level.SeekLevel(game->level, 1, 1);
 }
 
+extern "C" void port_saves_forget() {
+    if (slotPlayed >= 0) port_saves_erase(slotPlayed);
+    slotPlayed = -1;
+}
+
 LoadButton::LoadButton(s16 px, s16 py) : MenuButton(SPR_MENU_BUTTON_NAV, px, py) {
     slot = port_saves_newest();
     asking = 0;

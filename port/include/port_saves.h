@@ -46,6 +46,7 @@ int  port_passwords(void);
 /* ---- cxx/extra/load_game.cc ----------------------------------------------- */
 int  port_saved_instead(void);                  /* the results need no password */
 void port_saves_start(int slot);                /* goes on with it; -1 = a new game */
+void port_saves_forget(void);                   /* erases the one that is played */
 
 /* ---- spec/native_art.c ---------------------------------------------------- */
 /* The menu level has six stages. The page is a seventh: the sound page, with

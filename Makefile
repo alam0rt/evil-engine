@@ -37,6 +37,7 @@ check-game: all
 	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_phantoms.py $(BUILD)/skullmonkeys
 	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_files.py $(BUILD)/skullmonkeys
 	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_custom.py $(BUILD)/skullmonkeys
+	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_evil.py $(BUILD)/skullmonkeys
 	python3 tools/check_stages.py $(BUILD)/skullmonkeys "$(abspath $(GAME))"
 	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_vapour.py $(BUILD)/skullmonkeys
 
