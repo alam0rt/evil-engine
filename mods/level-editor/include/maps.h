@@ -154,6 +154,7 @@ int  map_check(const struct Stage *map, MapIssue *out, int most);   /* the worst
 typedef struct MapLoad { int things, thingsMost, tiles, tilesMost, area, areaMost, near, nearMost; } MapLoad;
 void map_load_of(const struct Stage *map, MapLoad *out);    /* and the most that a stage of the disc has */
 void map_test(const char *folder);          /* for tests: makes, saves, reads and checks many */
+void map_ground(const char *path);          /* for tools/make_par.py */
 
 const char *map_folder(void);               /* where they are, with a separator at its end; 0 in tests without PORT_MAPS */
 

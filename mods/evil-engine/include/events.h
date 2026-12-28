@@ -59,7 +59,14 @@ void evil_gave_up(void);        /* what starts now is not what comes after this 
 int  evil_finished(void);       /* 1 = the stage that is played is at its end, and the next one is about to come */
 int  evil_holds(void);          /* 1 = the next stage has to wait */
 int  evil_hold(unsigned pressed);           /* pc/evil_pc.c */
-void evil_enemy_made(void *enemy, int type);
+void evil_enemy_made(void *enemy, const void *spawn);       /* its SpawnDef, or 0 */
+void evil_enemy_burst(void *enemy);          /* beaten, but it stays, and grows again */
+/* Of the enemies that the stage has: how many there are, and how many of them were beaten since it was begun, also before
+ * a death. Each counts once, though most come back. Mines, hover robots, bosses and what a nest throws out are not among them. */
+int evil_enemies(int *beaten);
+/* The same for its Swirly Qs and 1970s icons, those in presents too. */
+void evil_treasure_taken(const void *spawn);
+int evil_treasures(int *taken);
 void evil_gone(void *entity);
 void evil_pass_on(const EvilEvent *e);      /* pc/evil_pc.c */
 /* The demos of the original look as they did, but with PORT_DEMO=2: to film them. 1 = nothing of ours is to be seen now. */

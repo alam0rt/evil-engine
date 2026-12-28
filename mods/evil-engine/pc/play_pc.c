@@ -133,6 +133,7 @@ unsigned evil_settings_sum(void) {
 
 void evil_play_menu(void) { set(EVIL_PLAY_MENU, 0); }
 void evil_play_next(EvilPlay kind, unsigned boxes) { s_next = kind; s_nextBoxes = boxes; }
+void evil_play_again(void) { evil_play_next(s_kind, s_boxes); }
 
 int play_kept(const PortSetting *s, int *value) {
     int i;

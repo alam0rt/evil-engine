@@ -63,7 +63,13 @@ PATCHES = [
     ('player.cc', '                g_pPlayerState->secretSeen[secret] = 1;\n',
      '                g_pPlayerState->secretSeen[secret] = 1;\n                evil_happened(EVIL_SECRET, secret, 0);\n', 1),
     ('enemies.cc', 'void Enemy::Setup(SpawnDef *s) {\n',
-     'void Enemy::Setup(SpawnDef *s) {\n    evil_enemy_made(this, s ? s->type : -1);\n', 1),
+     'void Enemy::Setup(SpawnDef *s) {\n    evil_enemy_made(this, s);\n', 1),
+    ('pickups.cc', '        spawn->type = 7;\n        g_pPlayerState->Add1970Icons(1);\n',
+     '        evil_treasure_taken(spawn);\n        spawn->type = 7;\n        g_pPlayerState->Add1970Icons(1);\n', 1),
+    ('pickups.cc', '        spawn->type = 7;\n        g_pPlayerState->AddSwirlyQs(1);\n',
+     '        evil_treasure_taken(spawn);\n        spawn->type = 7;\n        g_pPlayerState->AddSwirlyQs(1);\n', 1),
+    # One that grows again only hides.
+    ('enemies.cc', '            stunned = 300;\n', '            stunned = 300;\n            evil_enemy_burst(this);\n', 1),
     ('world.cc', 'void World::ProcessRemoval() {\n    if (!removing) return;\n',
      'void World::ProcessRemoval() {\n    if (!removing) return;\n    if (!removingShape) evil_gone(removing);\n', 1),
     # A voice is free or not by the clock of the sound; the numbers that decide the game must not go by that.

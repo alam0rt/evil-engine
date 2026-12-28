@@ -78,6 +78,11 @@ static void loop(void) {
         port_pad_request_quit();
         return;
     }
+    if (getenv("PORT_TEST_GROUND") && port_bios_vblank_count() >= 60) {
+        map_ground(getenv("PORT_TEST_GROUND"));
+        port_pad_request_quit();
+        return;
+    }
     /* PORT_LOOK="SCIE 1 CSTL 1 file": that stage in the look of the other, as a map. */
     if (getenv("PORT_LOOK") && port_bios_vblank_count() >= 60) {
         char id[8], look[8], to[1000];

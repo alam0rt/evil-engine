@@ -277,6 +277,19 @@ extern "C" void port_title_custom_death() {
     g->Respawn();
 }
 
+enum { FIRST_LEVEL = 2 };                   /* where New Game leads, here and in the original */
+extern "C" void port_title_from_start() {
+    GameState *g = g_pGameState;
+    int level = evil_play_kind() == EVIL_PLAY_CUSTOM ? g->level.Level() : FIRST_LEVEL;
+    evil_play_again();
+    g_pPlayerState->Reset();
+    port_saves_start(-1);
+    movingOn = shortPicture = 0;
+    g->nextLevel = 99;
+    if (g->level.Level() == level) g->nextLevel = 1;        /* it is loaded */
+    else SeekPart(level, 1, 0);             /* without the films once more */
+}
+
 /* A stage of a custom game is finished: not on in the running order, but as was chosen. */
 extern "C" void port_title_after(int level, int part, int how) {
     GameState *g = g_pGameState;

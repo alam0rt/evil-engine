@@ -198,10 +198,12 @@ int map_check(const Stage *s, MapIssue *out, int most) {
 
 /* Two maps of every stage that can be a base: saved, read again, the same, and legal? */
 void map_test(const char *folder) {
-    const char *only = getenv("PORT_TEST_ONLY");       /* these levels */
+    const char *only = getenv("PORT_TEST_ONLY");       /* these levels, */
+    const char *part = getenv("PORT_TEST_PART");       /* and of them this part */
     StageLevel levels[32];
     int i, k, c, n = stage_levels(levels, 32), made = 0, bad = 0, most;
     for (i = 0; i < n; i++) for (k = 1; map_base_can(levels[i].id) && (!only || strstr(only, levels[i].id)) && k <= levels[i].stages; k++) {
+        if (part && k != atoi(part)) continue;
         Stage *base = stage_open(i, k);
         Joiner *j = base ? joiner_new(base) : NULL;
         most = map_play_of(levels[i].id) == MAP_WATER ? 12 : 3;       /* the third: as it is, in the look of another level */
@@ -265,4 +267,25 @@ void map_test(const char *folder) {
         stage_close(base);
     }
     port_log("maps: %d made, %d bad", made, bad);
+}
+
+/* For tools/make_par.py: what each stage of the disc is to walk on, and what is where, as text. */
+void map_ground(const char *path) {
+    StageLevel levels[32];
+    int i, k, q, n = stage_levels(levels, 32);
+    FILE *f = fopen(path, "w");
+    if (!f) return;
+    for (i = 0; i < n; i++) for (k = 1; k <= levels[i].stages; k++) {
+        Stage *s = stage_open(i, k);
+        if (!s) continue;
+        fprintf(f, "stage %d %d %s %d %d %d %d %d\n", levels[i].number, k, levels[i].id, s->header.width, s->header.height, s->header.startX, s->header.startY, s->header.flags);
+        for (q = 0; q < s->zoneCount; q++) if (!s->zones[q].kind) fprintf(f, "zone %d %d %d %d\n", s->zones[q].l, s->zones[q].t, s->zones[q].r, s->zones[q].b);
+        for (q = 0; q < s->objectCount; q++) fprintf(f, "thing %d %d %d %d %d\n", s->objects[q].type, s->objects[q].layer & 15, s->objects[q].x, s->objects[q].y, s->objects[q].group);
+        for (q = 0; q < s->header.width * s->header.height; q++) {
+            if (q % s->header.width == 0) fputs("row ", f);
+            fprintf(f, "%02x%s", stage_kind_at(s, q % s->header.width, q / s->header.width) & 255, (q + 1) % s->header.width ? "" : "\n");
+        }
+        stage_close(s);
+    }
+    fclose(f);
 }
