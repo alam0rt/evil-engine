@@ -149,7 +149,7 @@ void text_part(int x, int y, U32 c, const char *text, int most) {
         int ch, col, row;
         for (ch = 33; ch < 96; ch++) {
             const unsigned char *ink = port_art_debug_letter(ch);
-            for (row = 0; ink && row < 8; row++) for (col = 0; col < 5; col++) if (ink[row * 8 + col + 1]) memset(px[row][(ch - 32) * 6 + col], 255, 4);
+            for (row = 0; ink && row < 8; row++) for (col = 0; col < 5; col++) if (ink[row * 8 + col + 2]) memset(px[row][(ch - 32) * 6 + col], 255, 4);
         }
         s_font_tex = new_texture(64 * 6, 8, px);
     }
