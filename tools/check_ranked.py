@@ -104,6 +104,8 @@ def main():
         expect('the checker', (done.returncode, sorted(re.findall(r'^\w{64} (\w+)$', done.stdout, re.M))), (0, ['False', 'True']))
         expect('only the true one has a place', board(), [(1, steps, 'true', 'ANNS')])
         expect('all stages', ask(f'/v1/ranked/{rules}'), 'ranked 1\nplayer 1 100 1 ANNS\n')
+        page = ask(f'/stage/{level}/{stage}/{rules}')
+        expect('the web page', ('/player/ANNS' in page, 'JOE' in page, 'script' in page), (True, False, False))
         serve.send_signal(signal.SIGTERM)
         serve.wait(10)
         time.sleep(0.2)

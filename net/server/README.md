@@ -9,6 +9,12 @@ watch it. A run gets a place once the game itself has played it again to the sam
 
 It has one file with data (SQLite) and listens at `127.0.0.1:8026`. Without arguments it says what else it can do.
 
+## The pages
+
+`http://127.0.0.1:8026/` in a browser shows the same tables: the players, the newest runs, the best of each stage beside the time of a
+filmed speedrun, and a page for each stage and player. They renew themselves every half minute. There is no script in them, they load nothing
+from elsewhere and hold none of the game's art, and the browser is told to refuse all of that (`Content-Security-Policy`).
+
 ## On the internet
 
 It speaks plain HTTP and is meant to stand behind a server that does TLS, such as Caddy, which gets
@@ -33,7 +39,8 @@ of the computer, and nothing of the disc. Addresses are only in memory, for how 
 - A run is read line by line, and refused if anything is not as the game writes it (`src/run.rs`). At most 1 MB.
 - One address can send 30 at once and then two a minute, and ask 120 times and then twice a second.
 - At most 500 runs of a player, 2 GB in all (`--most-mb`), 64 requests at a time, 20 seconds for sending.
-- There is no page or password to look after it. That is done on the computer itself: `remove RUN`, `block NAME`.
+- There is no page or password to look after it. That is done on the computer itself: `remove RUN`, `block NAME`, and `forget NAME`
+  for a player who asks to be taken away, with all their runs.
 
 **Is a run true?** `check` plays those that wait with the game itself, which needs a disc:
 
@@ -68,7 +75,7 @@ line feed after each line:
 ## Later
 
 Messages and deaths of others, and a second player, are to come in as further routes: `src/web.rs` has only what is asked
-and answered, `src/store.rs` what is kept.
+and answered, `src/pages.rs` how the pages look, `src/store.rs` what is kept.
 
 Watching somebody play live, and playing together, are to go from player to player and not through this: it helps them to find each
 other, and passes things on only where a router lets nothing through. For that iroh (QUIC between public keys, with
