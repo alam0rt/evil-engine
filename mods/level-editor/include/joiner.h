@@ -22,6 +22,7 @@ typedef struct Platform {
     int count, before;                      /* strips; so many of them are left of it */
     int strip[JOIN_WIDE + 2 * JOIN_BESIDE];
     int worst, joins;                       /* 0 = all as on the disc, JOIN_SEEN = one begins to see it */
+    int torn;                               /* so many of its strips go on above or below what a strip holds */
     int cut;                                /* 1 = an end where it went on: this stage has none that fits */
 } Platform;
 
@@ -29,6 +30,10 @@ Joiner *joiner_new(const struct Stage *disc);       /* 0 = it has no floor */
 void joiner_free(Joiner *j);
 /* The width that comes nearest to `width`. `look`: another one each time. */
 int  joiner_make(Joiner *j, int width, int look, Platform *out);
+/* How many rows of it are solid, and how many have a picture, from its floor down. */
+void joiner_depth(const Joiner *j, const Platform *p, int *solid, int *seen);
+/* So many of its tiles would meet something that is there already: one of both would be cut off. */
+int  joiner_clash(const Joiner *j, const Platform *p, const struct Stage *to, int x, int y);
 /* Its floor begins at that tile. Into a stage made of the same tiles. */
 void joiner_put(const Joiner *j, const Platform *p, struct Stage *to, int x, int y);
 /* Takes away what it has put there and what is still as it was. gone: a byte for each tile of the stage, 1 = it was. */

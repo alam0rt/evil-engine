@@ -30,6 +30,8 @@ struct Joiner {
     int count, layers, layer[LAYERS];
     int inside[INSIDE], insideCount;
     short *cost;                            /* insideCount squared */
+    struct Next { int to, more; } *next;    /* the few pairs that can stand side by side, and what that costs */
+    int nextOf[INSIDE + 1];
     JoinWall wall;
 };
 
@@ -96,6 +98,24 @@ static void only_joined(Strip *run, int n, int from, int to) {
         memset(run[x].px[y * 16], 0, 16 * 16 * 4);
         for (i = 0; i < LAYERS; i++) run[x].cell[i][y] = 0;
         run[x].kind[y] = 0;
+    }
+}
+/* One or two solid tiles by themselves were a corner of something else: an unseen step in the air. */
+static void no_crumbs(Strip *run, int n) {
+    int x, y, i, k;
+    for (x = 0; x < n; x++) for (y = 0; y < JOIN_ROWS; y++) {
+        static const signed char k_way[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        int at[3][2] = { { x, y } }, count = 1;
+        if (!run[x].kind[y] || (run[x].inside && y == JOIN_UP)) continue;
+        for (i = 0; i < count && count < 3; i++) for (k = 0; k < 4 && count < 3; k++) {
+            int nx = at[i][0] + k_way[k][0], ny = at[i][1] + k_way[k][1];
+            if (nx < 0 || nx >= n || ny < 0 || ny >= JOIN_ROWS || !run[nx].kind[ny] || (nx == x && ny == y)) continue;
+            if (count == 2 && at[1][0] == nx && at[1][1] == ny) continue;
+            if (run[nx].inside && ny == JOIN_UP) { count = 3; break; }
+            at[count][0] = nx;
+            at[count++][1] = ny;
+        }
+        if (count < 3) for (i = 0; i < count; i++) run[at[i][0]].kind[at[i][1]] = 0;
     }
 }
 static int can_stand(const Strip *s) {
@@ -284,9 +304,11 @@ Joiner *joiner_new(const Stage *s) {
             int c = i - JOIN_BESIDE - 1, kind = c >= 0 && c < n - 2 * JOIN_BESIDE - 2 ? floor_at(s, from + c, y) : 0;
             for (k = 0; k < 16; k++) run[i].bad += (run[i].px[0][k][3] != 0) * 400 + (run[i].px[H - 1][k][3] != 0) * 60;
             run[i].inside = kind && can_stand(&run[i]);
+            if (!run[i].inside) for (r = 0; r < JOIN_UP; r++) run[i].kind[r] = 0;      /* a step up to what stood beside it, which does not now */
             if (run[i].inside) { run[i].left = (U8)height(kind, 0); run[i].right = (U8)height(kind, 15); }
             good += run[i].inside;
         }
+        no_crumbs(run, n);
         for (i = 0; i < j->count; i += 1) if (j->strips[i].first && !memcmp(j->strips[i].cell, run->cell, sizeof(run->cell)) && i + n <= j->count) {
             for (k = 0; k < n && !memcmp(j->strips[i + k].cell, run[k].cell, sizeof(run->cell)); k++) { }
             if (k == n) break;              /* the same piece again */
@@ -306,6 +328,15 @@ Joiner *joiner_new(const Stage *s) {
         int c = j->inside[k] == j->inside[i] + 1 ? 0 : join_cost(&j->strips[j->inside[i]], &j->strips[j->inside[k]]);
         j->cost[i * j->insideCount + k] = (short)(c > JOIN_SEEN ? NEVER : c);
     }
+    for (i = r = 0; i < j->insideCount * j->insideCount; i++) r += j->cost[i] != NEVER;
+    j->next = malloc(sizeof(*j->next) * (size_t)(r + 1));
+    for (i = r = 0; i < j->insideCount; i++) for (j->nextOf[i] = r, k = 0; k < j->insideCount; k++) {
+        int c = j->cost[i * j->insideCount + k];
+        if (c == NEVER) continue;
+        j->next[r].to = k;
+        j->next[r++].more = (j->inside[k] == j->inside[i] + 1 ? 0 : (int)weight(c) + 200) + (i == k ? 500 : 0);
+    }
+    j->nextOf[i] = r;
     find_wall(j, s);
     return j;
 }
@@ -313,6 +344,7 @@ void joiner_free(Joiner *j) {
     if (!j) return;
     free(j->strips);
     free(j->cost);
+    free(j->next);
     free(j);
 }
 
@@ -344,12 +376,10 @@ int joiner_make(Joiner *j, int width, int look, Platform *out) {
         now = all + (x - 1) * n;
         next = all + x * n;
         for (k = 0; k < n; k++) next[k] = NONE;
-        for (i = 0; i < n; i++) for (k = 0; k < n; k++) {
-            int c = j->cost[i * n + k];
-            S64 sum;
-            if (c == NEVER) continue;
-            sum = now[i] + (j->inside[k] == j->inside[i] + 1 ? 0 : weight(c) + 200) + (i == k ? 500 : 0);
-            if (sum < next[k]) { next[k] = sum; back[x * n + k] = i; }
+        for (i = 0; i < n; i++) for (k = j->nextOf[i]; k < j->nextOf[i + 1]; k++) {
+            const struct Next *to = &j->next[k];
+            S64 sum = now[i] + to->more;
+            if (sum < next[to->to]) { next[to->to] = sum; back[x * n + to->to] = i; }
         }
         for (k = 0; k < n; k++) if (next[k] < NONE) next[k] += j->strips[j->inside[k]].bad + roll(1500);
     }
@@ -372,6 +402,7 @@ int joiner_make(Joiner *j, int width, int look, Platform *out) {
     memmove(out->strip + lend[i], out->strip + JOIN_BESIDE, sizeof(int) * (size_t)bestW);
     for (k = 0; k < rend[bestI]; k++) out->strip[lend[i] + bestW + k] = j->inside[bestI] + 1 + k;
     out->cut = cut(&j->strips[out->strip[0]], 0) > 2 || cut(&j->strips[out->strip[out->count - 1]], 1) > 2;
+    for (k = 0; k < out->count; k++) out->torn += j->strips[out->strip[k]].bad > 0;
     for (k = lend[i] + 1; k < lend[i] + bestW; k++) {
         int a = out->strip[k - 1], b = out->strip[k], c = j->cost[j->strips[a].number * n + j->strips[b].number];
         if (b != a + 1) out->joins++;
@@ -452,6 +483,32 @@ static U16 *cell_in(Stage *s, int layer, int x, int y) {
     return &s->cells[n][(y - l->t) * l->r + x - l->l];
 }
 static int in_stage(const Stage *s, int x, int y) { return x >= 0 && y >= 0 && x < s->header.width && y < s->header.height; }
+
+void joiner_depth(const Joiner *j, const Platform *p, int *solid, int *seen) {
+    int i, k, r;
+    *solid = *seen = 1;
+    for (i = 0; i < p->count; i++) for (r = JOIN_UP; r < JOIN_ROWS; r++) {
+        const Strip *s = &j->strips[p->strip[i]];
+        if (s->kind[r] && r - JOIN_UP + 1 > *solid) *solid = r - JOIN_UP + 1;
+        for (k = 0; k < j->layers; k++) if (s->cell[k][r] && r - JOIN_UP + 1 > *seen) *seen = r - JOIN_UP + 1;
+    }
+}
+int joiner_clash(const Joiner *j, const Platform *p, const Stage *to, int x, int y) {
+    int i, k, r, n = 0;
+    for (i = 0; i < p->count; i++) for (r = 0; r < JOIN_ROWS; r++) {
+        const Strip *s = &j->strips[p->strip[i]];
+        int cx = x - p->before + i, cy = y - JOIN_UP + r, mine = s->kind[r] != 0, there;
+        if (!in_stage(to, cx, cy)) continue;
+        there = stage_kind_at(to, cx, cy) != 0;
+        for (k = 0; k < j->layers; k++) {
+            const U16 *cell = cell_in((Stage *)to, j->layer[k], cx, cy);
+            mine |= s->cell[k][r] != 0;
+            there |= cell && *cell;
+        }
+        n += mine && there;
+    }
+    return n;
+}
 
 void joiner_take(const Joiner *j, const Platform *p, Stage *from, int x, int y, U8 *gone) {
     int i, k, r;

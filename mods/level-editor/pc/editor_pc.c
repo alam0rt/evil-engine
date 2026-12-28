@@ -107,6 +107,11 @@ static void loop(void) {
         Stage *map = map_load(getenv("PORT_MAP"), why, sizeof(why));
         port_log("map: %s", map ? "read" : why);
         if (!map) { port_pad_request_quit(); return; }
+        {
+            MapIssue issues[20];
+            int i, n = map_check(map, issues, 20);
+            for (i = 0; i < n; i++) port_log("map: at %d,%d: %s", issues[i].x, issues[i].y, issues[i].text);
+        }
         map_use(map, getenv("PORT_MAP"));
         stage_close(map);
         port_map_start();

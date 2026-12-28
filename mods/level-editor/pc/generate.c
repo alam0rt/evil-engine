@@ -44,7 +44,7 @@ static const struct { int type, wide; } k_walkers[] = {
 };
 enum { WALKERS = sizeof(k_walkers) / sizeof(k_walkers[0]) };
 
-typedef struct Maker { Stage *s; Joiner *j; const MapRecipe *r; int walkers[WALKERS], walkerCount, flyers[8], flyerCount, look, sinceFlag; } Maker;
+typedef struct Maker { Stage *s; Joiner *j; const MapRecipe *r; int walkers[WALKERS], walkerCount, flyers[8], flyerCount, look, sinceFlag, plain; } Maker;     /* plain: nothing above, and small gaps */
 
 /* Those that the base has: their sprites are there, and they belong. */
 static void find_walkers(Maker *m, const Stage *base) {
@@ -99,16 +99,30 @@ static int floor_near(const Stage *s, int x0, int x1, int y0, int y1) {
     for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) if (stage_kind_at(s, x, y)) return 1;
     return 0;
 }
-static int platform(Maker *m, int width, int x, int row, Platform *p) {        /* x -1 = only how wide it gets */
-    int tries, most = width + 6, look = 0;
-    for (tries = 0; tries < 6; tries++) {
-        look = (m->r->seed * 31 + m->look++) & 0xFFFFFF;
-        joiner_make(m->j, width, look, p);
-        if (p->width <= most || width < 5) break;
-        width--;
+/* One that fits: not cut off, not into what is there, and at most so deep. Some levels have only thick slabs, some only wide
+ * pieces, so it is the best of a few. */
+enum { TRIES = 10, FINE = 40, ANY = 99, HEAD = 4 };        /* HEAD: rows that he needs above a floor, with one to spare */
+typedef struct Pick { int width, look, clash, solid, seen, got; } Pick;
+static Pick pick(Maker *m, int width, int x, int row, int solid, int seen) {     /* x -1 = never mind what is there */
+    Pick best = { 0 };
+    int tries, least = 1 << 30, want = width;
+    for (tries = 0; tries < TRIES && least > FINE; tries++) {
+        Pick n = { want, (m->r->seed * 31 + m->look++) & 0xFFFFFF, 0, 0, 0, 0 };
+        Platform p;
+        int bad;
+        joiner_make(m->j, want, n.look, &p);
+        joiner_depth(m->j, &p, &n.solid, &n.seen);
+        n.got = p.width;
+        if (x >= 0) n.clash = joiner_clash(m->j, &p, m->s, x, row);
+        bad = (n.solid > solid) * 100000 + (n.seen > seen) * 2000 + n.clash * 50 + p.cut * 400 + p.torn * 20 + p.worst * 2 + (n.got > width + 6 ? (n.got - width - 6) * 30 : 0);
+        if (bad < least) { least = bad; best = n; }
+        if (n.got > width + 6 && want > 4) want--;
     }
-    if (x >= 0) platform_add(m->s, m->j, x, row, width, look);
-    return p->width;
+    return best;
+}
+static int put(Maker *m, const Pick *p, int x, int row) {
+    platform_add(m->s, m->j, x, row, p->width, p->look);
+    return p->got;
 }
 
 /* Over a floor, as near to x as there is one. */
@@ -121,15 +135,21 @@ static void on_floor(Maker *m, int layer, int type, int x, int row, int above) {
 static void make_open(Maker *m) {
     Stage *s = m->s;
     const MapRecipe *r = m->r;
-    int low = r->height - 7, high = 11, row = r->height * 3 / 5, x = 3, first = 1, i, width;
-    Platform p;
+    int low = r->height - 7, high = 11, row = r->height * 3 / 5, x = 3, first = 1, i, width, up = 0, gap = 2;
     if (low <= high) low = high + 1;
     if (row > low) row = low;
     if (row < high) row = high;
     while (x < r->width - 14) {
-        int left = r->width - 4 - x, last, want = first ? 10 : 5 + roll(r->rough == 0 ? 18 : r->rough == 1 ? 15 : r->rough == 2 ? 11 : 7), gap, up;
+        int left = r->width - 4 - x, last, want = first ? 10 : 5 + roll(r->rough == 0 ? 18 : r->rough == 1 ? 15 : r->rough == 2 ? 11 : 7);
+        Pick p;
         if (want > left) want = left;
-        width = platform(m, want, x, row, &p);
+        p = pick(m, want, x, row, ANY, ANY);
+        while (p.clash && !first && gap < (up > 2 ? 4 : 6)) {        /* what hangs at the sides needs more room */
+            x++;
+            gap++;
+            p = pick(m, want, x, row, ANY, ANY);
+        }
+        width = put(m, &p, x, row);
         last = x + width >= r->width - 16;
         if (first) { s->header.startX = (short)(x + 3); s->header.startY = (short)(row > 8 ? row - 6 : 2); }
         m->sinceFlag += width;
@@ -139,18 +159,20 @@ static void make_open(Maker *m) {
         else if (!first && roll(4) < r->enemies) enemy(m, x, row, width);
         if (!first && roll(4) < r->treats) clay(m, x + 1, row, width > 12 ? 10 : width - 2, roll(2) * 24);
         /* Above it, within one jump. */
-        if (!first && width >= 9 && roll(4) < 1 + r->rough && row - 5 > high - 4) {
-            Platform q;
+        if (!first && !m->plain && width >= 9 && roll(4) < 1 + r->rough && row - 5 > high - 4) {
             int at = x + 1 + roll(width - 7), over = row - 5;
             if (!floor_near(s, at - 2, at + 9, over - 6, over + 2)) {
-                int w = platform(m, 4 + roll(4), at, over, &q);
-                if (roll(4) < r->treats + 1) treat(m, at + w / 2, over);
-                if (roll(4) < r->treats) clay(m, at, over, w, 0);
+                Pick q = pick(m, 4 + roll(4), at, over, 5 - HEAD + 1, 5);
+                if (q.solid <= 5 - HEAD + 1 && !q.clash) {
+                    int w = put(m, &q, at, over);
+                    if (roll(4) < r->treats + 1) treat(m, at + w / 2, over);
+                    if (roll(4) < r->treats) clay(m, at, over, w, 0);
+                }
             }
         }
         if (last) break;
-        gap = 2 + roll(1 + r->rough);
-        up = roll(2 * r->rough + 3) - r->rough - 1;                 /* up to 4, up or down */
+        gap = 2 + roll(m->plain ? 1 : 1 + r->rough);
+        up = m->plain ? roll(3) - 1 : roll(2 * r->rough + 3) - r->rough - 1;   /* up to 4, up or down */
         if (gap >= 5 && up > 2) up = 2;
         if (row - up < high || row - up > low) up = -up;
         if (roll(4) < r->treats) clay(m, x + width - 1, up > 0 ? row - up : row, gap + 2, 40);
@@ -169,7 +191,11 @@ static void make_open(Maker *m) {
 static void make_closed(Maker *m) {
     Stage *s = m->s;
     const MapRecipe *r = m->r;
-    int each = 10 + r->rough, floors = (r->height - 6) / each, n, x, i;
+    int each = 10 + r->rough, floors, n, x, i;
+    Pick thin = pick(m, 40, -1, 0, each - HEAD, each - 1);
+    if (each < thin.solid + HEAD) each = thin.solid + HEAD;             /* this level has nothing thinner */
+    if (each < thin.seen + 1) each = thin.seen + 1;
+    floors = (r->height - 6) / each;
     if (floors < 1) floors = 1;
     if (floors > 24) floors = 24;
     for (n = 0; n < floors; n++) {
@@ -183,7 +209,10 @@ static void make_closed(Maker *m) {
             m->look = look;
             s_seed = seed;
             for (x = from; x < to; ) {
-                int room = to - x, want = room > 60 ? 40 + roll(20) : room, w = platform(m, want, pass ? x + aside : -1, row, &p);
+                int room = to - x, want = room > 60 ? 40 + roll(20) : room, w;
+                Pick q = pick(m, want, -1, row, each - HEAD, each - 1);
+                joiner_make(m->j, q.width, q.look, &p);
+                w = pass ? put(m, &q, x + aside, row) : q.got;
                 if (pass && x > from && w >= 6 && pieces < 64) { at[pieces] = x + aside; wide[pieces++] = w; }
                 end = x + w;
                 x = end + (p.cut ? 0 : 1);  /* pieces that end stand a step apart */
@@ -207,7 +236,7 @@ static void make_closed(Maker *m) {
     for (i = 0; i < r->height - 2; i++) { stage_set_kind(s, 0, i, WALL); stage_set_kind(s, r->width - 1, i, WALL); }
 }
 
-static Stage *make_one(const MapRecipe *r, Joiner *j) {
+static Stage *make_one(const MapRecipe *r, Joiner *j, int plain) {
     StageLevel levels[32];
     Stage *base = NULL;
     Maker m;
@@ -217,6 +246,7 @@ static Stage *make_one(const MapRecipe *r, Joiner *j) {
     if (!m.s) return NULL;
     m.j = j;
     m.r = r;
+    m.plain = plain;
     s_seed = (U32)r->seed * 2654435761u + 7;
     for (i = 0; i < n; i++) if (!strcmp(levels[i].id, r->base)) base = stage_open(i, r->part);
     if (base) find_walkers(&m, base);
@@ -227,17 +257,17 @@ static Stage *make_one(const MapRecipe *r, Joiner *j) {
     return m.s;
 }
 
-/* The one with the fewest things wrong, of a few. */
+/* The one with the fewest things wrong, of a few; the last ones are plain. */
 Stage *map_generate(const MapRecipe *want, Joiner *j) {
     MapRecipe r = *want;
     Stage *best = NULL;
     int tries, k, worst = 1000, water = map_play_of(want->base) == MAP_WATER;
-    for (tries = 0; tries < 8 && worst; tries++, r.seed += 7919) {
+    for (tries = 0; tries < 12 && worst; tries++, r.seed += 7919) {
         MapIssue issues[20];
-        Stage *map = water ? canal_generate(&r) : make_one(&r, j);
+        Stage *map = water ? canal_generate(&r) : make_one(&r, j, tries > 7);
         int count = map ? map_check(map, issues, 20) : 0, bad = 0;
         if (!map) return NULL;
-        for (k = 0; k < count; k++) bad += issues[k].how == MAP_WRONG ? 10 : issues[k].how;
+        for (k = 0; k < count; k++) bad += issues[k].how == MAP_WRONG ? 100 : strstr(issues[k].text, MAP_LOST) || strstr(issues[k].text, MAP_HARD) ? 50 : issues[k].how;
         if (bad < worst) { stage_close(best); best = map; worst = bad; }
         else stage_close(map);
     }
