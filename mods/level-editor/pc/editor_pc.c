@@ -18,7 +18,13 @@
 static int s_wanted;                        /* 1 = the editor, 2 = its maps */
 static char s_dropped[1200];
 static void maps_wanted(void) { s_wanted = 2; }
-__attribute__((constructor)) static void known(void) { g_titleMaps = maps_wanted; g_titleMapLevel = MAP_LEVEL; evil_air_of = map_air; }
+/* The stage that the editor started last, or one of its maps. */
+static int edit_again(int level, int stage, int go) {
+    if (evil_classic() || (level != MAP_LEVEL && !port_editor_started(level, stage))) return 0;
+    if (go) s_wanted = 1;
+    return 1;
+}
+__attribute__((constructor)) static void known(void) { g_titleMaps = maps_wanted; g_titleEdit = edit_again; g_titleMapLevel = MAP_LEVEL; evil_air_of = map_air; }
 static int drop(const char *path) {
     size_t n = strlen(path);
     if (n < 5 || n >= sizeof(s_dropped) || strcmp(path + n - 4, ".smm")) return 0;
@@ -101,6 +107,11 @@ static void loop(void) {
         Stage *map = map_load(getenv("PORT_MAP"), why, sizeof(why));
         port_log("map: %s", map ? "read" : why);
         if (!map) { port_pad_request_quit(); return; }
+        {
+            MapIssue issues[20];
+            int i, n = map_check(map, issues, 20);
+            for (i = 0; i < n; i++) port_log("map: at %d,%d: %s", issues[i].x, issues[i].y, issues[i].text);
+        }
         map_use(map, getenv("PORT_MAP"));
         stage_close(map);
         port_map_start();

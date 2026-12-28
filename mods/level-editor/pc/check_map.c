@@ -2,8 +2,8 @@
  * check_map.c  --  can a map be played, and could a PlayStation play it?
  * =============================================================================
  * Where he can get to is found from the start: along floors, with jumps of at most 6 tiles
- * up and 11 across, and falls. Walls in the way, lifts and platforms that move are not looked
- * at, so an exit that is out of reach is only worth a look, not wrong.
+ * up and 11 across, and falls, where no wall is in the way. Lifts and platforms that move are not
+ * looked at, so an exit that is out of reach is only worth a look, not wrong.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,28 +31,41 @@ static int floor_under(const Stage *s, int x, int y) {      /* -1 = a pit, or no
     }
     return -1;
 }
-static U8 *reach(const Stage *s, int x, int y) {
-    int w = s->header.width, h = s->header.height, left = 0, dx, up;
-    U8 *been = calloc((size_t)w * (size_t)h, 1);
-    int *todo = malloc(sizeof(int) * (size_t)w * (size_t)h);
+/* Room for him with his feet in that tile: he is three high. */
+static int fits(const Stage *s, int x, int y) {
+    int i;
+    for (i = 0; i < 3; i++) if (y - i >= 0 && stage_kind_at(s, x, y - i) == WALL) return 0;
+    return 1;
+}
+/* From each floor he gets to, all ways through the air: first up and aside, then down and aside, and never back again.
+ * easy: only jumps that nobody has to try twice. */
+static U8 *reach(const Stage *s, int x, int y, int easy) {
+    enum { WIDE = 2 * ACROSS + 1 };
+    int w = s->header.width, h = s->header.height, left = 0, i;
+    U8 *been = calloc((size_t)w * (size_t)h, 1), *air = malloc((size_t)(WIDE * (h + 1) * 2));
+    int *todo = malloc(sizeof(int) * (size_t)w * (size_t)h), *fly = malloc(sizeof(int) * (size_t)(WIDE * (h + 1) * 2));
     y = floor_under(s, x, y);
     if (y >= 0) { been[y * w + x] = 1; todo[left++] = y * w + x; }
     while (left) {
-        int at = todo[--left];
-        x = at % w;
-        y = at / w;
-        for (dx = -ACROSS; dx <= ACROSS; dx++) {
-            int nx = x + dx, last = -2;
-            if (nx < 0 || nx >= w) continue;
-            for (up = abs(dx) > 8 ? 2 : abs(dx) > 5 ? 4 : UP; up >= 0; up--) {
-                int ny = y - up < 1 ? -1 : floor_under(s, nx, y - up);
-                if (ny == last || ny < 0) { last = ny; continue; }
-                last = ny;
-                if (!been[ny * w + nx]) { been[ny * w + nx] = 1; todo[left++] = ny * w + nx; }
+        int at = todo[--left], x0 = at % w, y0 = at / w - 1, n = 0;     /* y0: where his feet are */
+        memset(air, 0, (size_t)(WIDE * (h + 1) * 2));
+        fly[n++] = (y0 * WIDE + ACROSS) * 2;
+        air[fly[0]] = 1;
+        while (n) {
+            static const signed char k_way[4][3] = { { 0, -1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 1 } };
+            int now = fly[--n], falls = now & 1, dx = now / 2 % WIDE - ACROSS, fy = now / 2 / WIDE;
+            if (stands(s, x0 + dx, fy + 1) && !been[(fy + 1) * w + x0 + dx]) { been[(fy + 1) * w + x0 + dx] = 1; todo[left++] = (fy + 1) * w + x0 + dx; }
+            for (i = falls; i < 4; i++) {
+                int to = dx + k_way[i][0], ty = fy + k_way[i][1], next, side = abs(to);
+                if (side < abs(dx) || side > (easy ? 8 : ACROSS) || x0 + to < 0 || x0 + to >= w || ty < 1 || ty >= h - 1) continue;
+                if (y0 - ty > (side > 8 ? 2 : side > 5 ? 4 : UP) - easy) continue;
+                if (stage_kind_at(s, x0 + to, ty) == PIT || !fits(s, x0 + to, ty)) continue;
+                next = (ty * WIDE + to + ACROSS) * 2 + (falls || k_way[i][2]);
+                if (!air[next]) { air[next] = 1; fly[n++] = next; }
             }
         }
     }
-    free(todo);
+    free(todo); free(fly); free(air);
     return been;
 }
 
@@ -138,14 +151,15 @@ static void check_canal(const Stage *s, int x, int y) {
 }
 
 static void check_foot(const Stage *s, int x, int y) {
-    int i, k, exits = 0, near = 0, lost = 0, away = 0, awayX = 0, awayY = 0;
+    int i, k, exits = 0, near = 0, easy = 0, lost = 0, away = 0, awayX = 0, awayY = 0;
     static short way[300][2];
     char text[100];
-    U8 *been;
+    U8 *been, *soft;
     if (stage_kind_at(s, x, y) == WALL || stage_kind_at(s, x, y - 1) == WALL) say(MAP_WRONG, x, y, "THE START IS INSIDE A WALL");
     if (floor_under(s, x, y) < 0) say(MAP_WRONG, x, y, "THERE IS NO FLOOR BELOW THE START");
     else if (floor_under(s, x, y) - y < 4) say(MAP_ODD, x, y, "THE START IS TOO LOW: HE DROPS IN, 6 TILES ABOVE THE FLOOR ARE BEST");
-    been = reach(s, x, y);
+    been = reach(s, x, y, 0);
+    soft = reach(s, x, y, 1);
     for (i = 0; i < s->objectCount; i++) {
         const StageObject *o = &s->objects[i];
         const ObjectKind *kind = object_kind(o);
@@ -160,7 +174,10 @@ static void check_foot(const Stage *s, int x, int y) {
             int dx, dy;
             exits += o->type == EXIT;
             for (dx = -3; dx <= 3; dx++) for (dy = 0; dy <= 9; dy++) {
-                if (ox + dx >= 0 && ox + dx < s->header.width && oy + dy < s->header.height) near |= been[(oy + dy) * s->header.width + ox + dx];
+                if (ox + dx >= 0 && ox + dx < s->header.width && oy + dy < s->header.height) {
+                near |= been[(oy + dy) * s->header.width + ox + dx];
+                easy |= soft[(oy + dy) * s->header.width + ox + dx];
+            }
             }
         }
         if (path_kind(o) && o->group) {
@@ -172,10 +189,12 @@ static void check_foot(const Stage *s, int x, int y) {
         if ((o->layer & 15) == 1 && strstr(kind->name, "monkey") && !strstr(kind->name, "Flying") && !strstr(kind->name, "Poke") && floor_under(s, ox, oy) < 0) lost++, x = ox, y = oy;
     }
     if (!exits) say(MAP_WRONG, -1, -1, "THERE IS NO EXIT: ADD A TELEPORTER");
-    else if (!near) say(MAP_ODD, -1, -1, "THE EXIT LOOKS OUT OF REACH FROM THE START");
+    else if (!near) say(MAP_ODD, -1, -1, MAP_LOST " FROM THE START");
+    else if (!easy) say(MAP_ODD, -1, -1, MAP_HARD);
     if (lost) { snprintf(text, sizeof(text), "%d OF THE MONKEYS HAVE NO FLOOR BELOW THEM", lost); say(MAP_ODD, x, y, text); }
     if (away) { snprintf(text, sizeof(text), "%d OF THE THINGS LEAVE THE MAP ON THEIR WAY", away); say(MAP_ODD, awayX, awayY, text); }
     free(been);
+    free(soft);
 }
 
 int map_check(const Stage *s, MapIssue *out, int most) {
@@ -216,6 +235,7 @@ void map_test(const char *folder) {
             strcpy(r.base, levels[i].id);
             r.part = k; r.closed = c; r.height = c ? 60 : 40; r.width = c ? 80 : 180; r.seed = i * 100 + k; r.rough = k % 4; r.enemies = 2; r.treats = 2;
             if (most > 3) { r.closed = c & 1; r.rough = c % 4; r.width = 60 + c * 37; r.height = 16 + c * c % 7 * 13; r.enemies = c / 3; r.seed = c * 991 + 1; }
+            if (getenv("PORT_TEST_SEED")) { r.seed += atoi(getenv("PORT_TEST_SEED")); r.rough = r.seed % 4; }
             if (look) {
                 for (q = 1; map_play_of(levels[(i + k + q) % n].id) != MAP_FOOT || !map_base_can(levels[(i + k + q) % n].id); q++) { }
                 map = map_from_stage(r.base, k, levels[(i + k + q) % n].id, 1);

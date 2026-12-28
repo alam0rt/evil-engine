@@ -149,7 +149,7 @@ void text_part(int x, int y, U32 c, const char *text, int most) {
         int ch, col, row;
         for (ch = 33; ch < 96; ch++) {
             const unsigned char *ink = port_art_debug_letter(ch);
-            for (row = 0; ink && row < 8; row++) for (col = 0; col < 5; col++) if (ink[row * 8 + col + 1]) memset(px[row][(ch - 32) * 6 + col], 255, 4);
+            for (row = 0; ink && row < 8; row++) for (col = 0; col < 5; col++) if (ink[row * 8 + col + 2]) memset(px[row][(ch - 32) * 6 + col], 255, 4);
         }
         s_font_tex = new_texture(64 * 6, 8, px);
     }
@@ -2007,6 +2007,13 @@ void port_editor_maps(const char *path) {
     s_from_menu = 0;
 }
 
+static int s_startedLevel, s_startedStage;
+int port_editor_started(int level, int stage) { return s_startedLevel && level == s_startedLevel && stage == s_startedStage; }
+static void say_way_back(void) {
+    static int said;
+    if (!said++) evil_tell("BACK TO THE MAP MAKER: F8, OR IN THE PAUSE MENU");
+}
+
 void port_editor_run(void) {
     char id[8];
     int stage, x, y, i, level = -1, cursor = SDL_ShowCursor(SDL_QUERY);
@@ -2082,6 +2089,9 @@ void port_editor_run(void) {
         y = (int)limit((s_y + (here ? in.y - s_map_t : (s_map_b - s_map_t) / 2) / s_zoom) / TILE, 0, s_now->header.height - 1);
     }
     s_played = s_rev;
+    say_way_back();
+    s_startedLevel = s_now->map.on ? 0 : s_levels[s_disc->level].number;
+    s_startedStage = s_disc->stage;
     if (s_now->map.on) {
         map_exits(s_now);                       /* stage_set_live gives the game this one */
         map_use(s_now, s_path);

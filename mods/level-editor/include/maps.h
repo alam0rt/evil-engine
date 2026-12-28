@@ -149,6 +149,8 @@ int  map_zone_ok(const struct Stage *map, struct StageZone *z);
 
 /* ---- check_map.c: can it be played? ------------------------------------------ */
 enum { MAP_WRONG = 2, MAP_ODD = 1, MAP_PC_ONLY = 0 };   /* not legal; worth a look; too much for a PlayStation */
+#define MAP_LOST "THE EXIT LOOKS OUT OF REACH"
+#define MAP_HARD "ONLY THE HARDEST JUMPS LEAD TO THE EXIT"
 typedef struct MapIssue { int how, x, y; char text[100]; } MapIssue;       /* x, y: tiles, or -1 */
 int  map_check(const struct Stage *map, MapIssue *out, int most);   /* the worst first; how many */
 typedef struct MapLoad { int things, thingsMost, tiles, tilesMost, area, areaMost, near, nearMost; } MapLoad;

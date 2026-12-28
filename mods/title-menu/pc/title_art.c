@@ -210,7 +210,8 @@ const unsigned char *port_art_debug_letter(int c) {
     if (c <= ' ' || c >= 96) return NULL;
     if (!has_debug_font(pixels)) {
         const unsigned char *plain = port_plain_letter(c);
-        for (y = 0; y < 64; y++) ink[y] = plain[y / 8] >> (7 - y % 8) & 1 ? 255 : 0;
+        /* One dot further right than they are drawn, where the game's have theirs: columns 2 to 6. */
+        for (y = 0; y < 64; y++) ink[y] = plain[y / 8] >> (8 - y % 8) & 1 ? 255 : 0;
         return ink;
     }
     c -= ' ';

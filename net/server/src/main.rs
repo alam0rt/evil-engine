@@ -1,6 +1,7 @@
 //! Shares runs between the players of Evil Engine. README.md says how to run it.
 mod check;
 mod limit;
+mod pages;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -17,6 +18,7 @@ const HELP: &str = "evil-server [--data FILE] COMMAND
   check GAME [--disc FILE] [--folder FOLDER] [--stay]
                                  plays the runs that wait with the game and says if they are true
   remove RUN                     takes a run away
+  forget NAME                    takes a player away, with all their runs
   block NAME, unblock NAME       a player's runs are not shown, and no more are taken
 FILE is evil-server.db if nothing else is said.";
 
@@ -62,6 +64,7 @@ fn command(mut args: Vec<String>) -> Result<(), String> {
             check::run(&mut open()?, &check::Checker { game, disc, folder }, stay)
         }
         ["remove", id] => found(open()?.remove(id, None)),
+        ["forget", name] => found(open()?.forget(name)),
         ["block", name] => found(open()?.block(name, true)),
         ["unblock", name] => found(open()?.block(name, false)),
         _ => Err(HELP.into()),

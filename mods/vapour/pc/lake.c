@@ -558,20 +558,24 @@ static const char k_falls[] =
     "  vec3 here = scene(at);\n"
     "  float yellow = smoothstep(0.10, 0.26, here.r - here.b), t = uFrom.z;\n"
     "  float x = at.x + uFrom.x + 2000.0, y = at.y + uFrom.y;\n"
-    "  float lane = 1.0 + 0.35 * cloud(vec2(x * 0.045, 2.0));\n"           /* not all of it equally fast */
-    "  float fine = cloud(vec2(x * 0.30, y * 0.034 - t * 1.0 * lane)), wide = cloud(vec2(x * 0.075 + 7.0, y * 0.018 - t * 0.55 * lane));\n"
+    /* Some of it is ahead, by so much and no more: lanes of different speeds would soon be too far apart for streaks. */
+    "  float ahead = 3.0 * cloud(vec2(x * 0.045, 2.0 + t * 0.05));\n"
+    "  float fine = cloud(vec2(x * 0.30, y * 0.034 - t * 1.18 - ahead)), wide = cloud(vec2(x * 0.075 + 7.0, y * 0.018 - t * 0.65 - 0.5 * ahead));\n"
     "  vec3 seen = scene(at + vec2(1.2 * (wide - 0.5), 5.0 * (fine - 0.5)) * yellow);\n"
     "  float bright = 0.26 * smoothstep(0.50, 0.95, fine) + 0.75 * smoothstep(0.50, 0.90, wide), dark = 0.42 * smoothstep(0.50, 0.12, wide);\n"
     "  gl_FragColor = vec4(mix(here, seen * (1.0 - dark) + light.rgb * bright * 0.55, yellow), 1.0);\n"
     "}\n";
 
-void vapour_falls(const VapourFalls *f, int x, int down, unsigned time, void *ot, int buffer) {
+void vapour_falls(const VapourFalls *f, float x, int down, float slowX, float slowY, unsigned time, void *ot, int buffer) {
     BUDGET(BUDGET_EFFECTS);
     static LightProgram shader = { .fragment = k_falls, .name = "falls" };
     static HazePacket packets[2];
     static AirEven light;
     HazePacket *p = &packets[buffer];
     air_glass(p, &shader, air_even(&light, f->r / 255.0f, f->g / 255.0f, f->b / 255.0f), f->top + down, f->top + down - 4, x, -down, time);
+    p->slowX = slowX;
+    p->slowY = slowY;
+    p->pace = air_pace(time, buffer);
     AddPrim(ot, p);
 }
 

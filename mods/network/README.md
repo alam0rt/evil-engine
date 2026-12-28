@@ -12,10 +12,10 @@ which is in the package; `make net` builds it for one's own. The game starts it 
 
 ## Ranked
 
-RANKED in the main menu: who was the quickest in each stage, and all stages together. It needs the address of a server, which anybody can
+RANKED on the page NETWORK: who was the quickest in each stage, and all stages together. It needs the address of a server, which anybody can
 run ([net/server](https://github.com/alam0rt/evil-engine/blob/main/net/server/README.md)); none is set at first.
 
-- With SEND MY RUNS (`ranked = 1`, off at first) the quickest run of each stage goes there as soon as the stage is finished, and those from
+- The name in the tables is that of the page NETWORK. With SEND MY RUNS (`ranked = 1`, off at first) the quickest run of each stage goes there as soon as the stage is finished, and those from
   before too: the buttons, the settings of the mods, the version, and your name. One that could not be sent is sent later.
 - **Only what is true gets a place.** The server plays each run again with the game itself. Until then it has none, and an earlier one stays.
 - Only what was played under the same rules is compared. All together: 100 points for the quickest run of a stage, 50 for twice the time.
@@ -23,7 +23,7 @@ run ([net/server](https://github.com/alam0rt/evil-engine/blob/main/net/server/RE
 - Choose a run to watch it.
 - What has been sent stays there when this is turned off again. Whoever runs the server can take it away.
 
-It is another evil-net than that of the lobbies (`--ranks`): nobody in the network is told anything.
+It is another evil-net than that of the lobbies (`--ranks`), and runs are sent without the page NETWORK being open.
 `ranked.txt` beside the settings says what the server has.
 
 ## How

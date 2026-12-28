@@ -209,7 +209,8 @@ void lake_draw(void *grid);                 /* it would be drawn now */
 int  vapour_lake_wanted(void);
 int  vapour_also_wanted(void);
 int  vapour_gusts_wanted(void);              /* in Worm Graveyard; Ynt Eggs always has them */
-void vapour_falls(const VapourFalls *f, int x, int down, unsigned time, void *ot, int buffer);
+/* x, down: where its layer is; slowX, slowY: how much slower than the level that goes, 0 = with it, 1 = it stands still. */
+void vapour_falls(const VapourFalls *f, float x, int down, float slowX, float slowY, unsigned time, void *ot, int buffer);
 void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, int buffer);
 void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int side, int camX, unsigned time, void *ot, int buffer);
 

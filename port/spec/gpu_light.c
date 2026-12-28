@@ -227,7 +227,7 @@ static void haze_draw(const OwnPacket *own) {
     pglUniform1i(s->places[SCENE], 0);
     pglUniform1i(s->places[FUMES], 1);
     pglUniform4f(s->places[SHOWN], (float)at.marginX, (float)at.marginY, (float)fullW, (float)fullH);
-    pglUniform4f(s->places[FROM], p->x - at.moveX, p->y - at.moveY, p->time, 0);
+    pglUniform4f(s->places[FROM], p->x - at.moveX * (1 - p->slowX), p->y - at.moveY * (1 - p->slowY), p->time - gpu_back() * p->pace, 0);
     pglUniform4f(s->places[TINT], (float)p->fumes->w, (float)p->fumes->h, p->cell, 0);
     blend_for_abe(0, 0);
     glColor4f(1, 1, 1, 1);

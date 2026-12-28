@@ -377,7 +377,7 @@ extern "C" int lake_back(int level, int colour) {
 static void Falls() {
     GameState *g = g_pGameState;
     LayerDef *d = LayerIn(0);
-    vapour_falls(falls, (g->camX * d->scrollX) >> 16, -((g->camY * d->scrollY) >> 16), g->frame, SCREEN->frame->ot, SCREEN->buffer);
+    vapour_falls(falls, g->camX * (d->scrollX / 65536.0f), -((g->camY * d->scrollY) >> 16), 1 - d->scrollX / 65536.0f, 1 - d->scrollY / 65536.0f, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
 static VapourBody bodies[BODIES];
 static int bodyCount;

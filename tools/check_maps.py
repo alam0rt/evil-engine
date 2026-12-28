@@ -48,6 +48,17 @@ def start(program, env, seconds):
         return 'hangs', (late.stdout or b'').decode(errors='replace')
 
 
+def crumbs(path):
+    """Solid tiles all by themselves: a corner of a piece that was cut out of its level, an unseen step in the air."""
+    ground = {}
+    with open(path, encoding='latin-1') as f:
+        for line in f:
+            m = re.match(r'kinds (\d+) (\d+) :((?: [0-9a-f]+)+)$', line)
+            if m:
+                ground.update(((int(m[1]) + i, int(m[2])), kind) for i, kind in enumerate(m[3].split()) if int(kind, 16))
+    return sum(kind == '65' and not any(at in ground for at in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1))) for (x, y), kind in ground.items())
+
+
 def damage(lines, dice):
     """One to five mistakes."""
     lines = list(lines)
@@ -114,8 +125,8 @@ def main():
         levels = dict.fromkeys(a.levels.split(), 0)
         for level, code, said in pool.map(make, [(level, part) for level in levels for part in range(1, PARTS + 1)]):
             made = re.search(r'maps: (\d+) made, (\d+) bad', said)
-            # An exit that looks out of reach is for the player to know, and no mistake of the file.
-            other = [l for l in re.findall(r'maps: (.*\.smm: .*)', said) if 'OUT OF REACH' not in l]
+            # In a stage of the disc a lift can lead to the exit; in a map made by chance there is none.
+            other = [l for l in re.findall(r'maps: (.*\.smm: .*)', said) if 'OUT OF REACH' not in l or 'look' not in l.split(':')[0]]
             levels[level] += int(made[1]) if made else 0
             if other:
                 print(f'{level}: {"; ".join(other[:3])}', flush=True)
@@ -128,6 +139,10 @@ def main():
         good = sorted(glob.glob(f'{glob.escape(out)}/made/*.smm'))
         if not good:
             sys.exit('no maps were made')
+        # Two pieces that overlap can still leave one.
+        loose = {os.path.basename(p): n for p in good if '-look' not in p and (n := crumbs(p))}
+        if sum(loose.values()) > len(good) // 50:
+            bad.append(f'solid tiles by themselves: {loose}')
         dice = random.Random(a.first)
         for name, opened, why in pool.map(lambda p: play('play-' + os.path.basename(p)[:-4], p), dice.sample(good, min(8, len(good)))):
             if why or not opened:

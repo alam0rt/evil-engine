@@ -112,7 +112,19 @@ async fn what_is_too_much_is_refused() {
     let one = player(1, "Klaymen");
     assert_eq!(send(&app, &one, "rubbish").await.0, 422);
     assert_eq!(send(&app, &one, &"k".repeat((1 << 20) + 1)).await.0, 413);
-    for path in ["/v1/runs/x", "/v1/runs/..%2f..%2fetc", "/v1/board/2/1/..%2fx", "/v1/board/99/1/klassic", "/"] {
+    for path in [
+        "/v1/runs/x",
+        "/v1/runs/..%2f..%2fetc",
+        "/v1/board/2/1/..%2fx",
+        "/v1/board/99/1/klassic",
+        "/x",
+        "/rules/..%2fx",
+        "/stage/99/1/klassic",
+        "/stage/x/1/klassic",
+        "/stage/2/1/%3Cb%3E",
+        "/player/%3Cb%3E",
+        "/player/Nobody",
+    ] {
         assert_eq!(ask(&app, "GET", path, &[], String::new()).await.0, 404, "{path}");
     }
     let mut last = 0;
@@ -172,4 +184,53 @@ async fn only_what_is_true_is_ranked() {
     shared.store.lock().unwrap().block("klaymen", true).unwrap();
     assert_eq!(table().await, "ranked 1\nplayer 1 200 2 Joe Head\n");
     assert_eq!(ask(&app, "GET", "/v1/ranked/..%2fx", &[], String::new()).await.0, 404);
+}
+
+#[tokio::test]
+async fn pages_show_what_is_true() {
+    let (app, shared) = server(1 << 30);
+    let (one, two) = (player(1, "Klaymen"), player(2, "Joe Head"));
+    let set = |text: &str, how| shared.store.lock().unwrap().set_checked(&id_of(text), how).unwrap();
+    let page = async |path: &str| ask(&app, "GET", path, &[], String::new()).await;
+    assert!(page("/").await.1.contains("Nobody has a place"));
+    let (slow, quick) = (sample(3075, "klassic"), sample(2500, "klassic"));
+    assert_eq!(send(&app, &one, &slow).await.0, 201);
+    assert_eq!(send(&app, &two, &quick).await.0, 201);
+    set(&slow, Checked::True);
+    let home = page("/").await.1;
+    assert!(home.contains("1:01.50") && !home.contains("/player/Joe"), "{home}");
+    let stage = page("/stage/2/1/klassic").await.1;
+    assert!(stage.contains("<td>not checked yet</td><td><a href=\"/player/Joe%20Head\">Joe Head</a></td><td>0:50.00</td>"), "{stage}");
+    assert!(stage.contains("<b>0:48.88</b>") && stage.contains("<h1>Science Center 1</h1>"), "{stage}");
+    assert!(page("/player/Joe%20Head").await.1.contains("<td>not checked yet</td><td>0:50.00</td>"));
+    set(&quick, Checked::True);
+    assert!(page("/player/klaymen").await.1.contains("<td>2</td><td>1:01.50</td>"));
+    assert!(page("/player/Joe%20Head").await.1.contains("<td>1</td><td>0:50.00</td>"));
+    assert!(
+        page("/rules/klassic").await.1.contains("<td>0:50.00</td><td><a href=\"/player/Joe%20Head\">Joe Head</a></td><td>0:48.88</td><td>2</td>")
+    );
+    assert!(!page("/rules/reskullpted").await.1.contains("0:48.88")); // played under other rules
+    for path in ["/", "/stage/2/1/klassic", "/player/Klaymen", "/x"] {
+        assert!(!page(path).await.1.contains("<script"));
+    }
+
+    // Who is blocked is on no page, and who is forgotten can come again.
+    shared.store.lock().unwrap().block("Joe Head", true).unwrap();
+    assert_eq!(page("/player/Joe%20Head").await.0, 404);
+    assert!(!page("/").await.1.contains("/player/Joe"));
+    assert!(page("/player/Klaymen").await.1.contains("<td>1</td><td>1:01.50</td>"));
+    assert!(shared.store.lock().unwrap().forget("klaymen").unwrap());
+    assert!(!shared.store.lock().unwrap().forget("klaymen").unwrap());
+    assert_eq!(page("/player/Klaymen").await.0, 404);
+    assert_eq!(send(&app, &one, &slow).await.0, 201);
+    assert!(shared.store.lock().unwrap().forget("joe head").unwrap());
+    assert_eq!(send(&app, &two, &quick).await.0, 403); // still blocked
+}
+
+#[test]
+fn how_things_are_written() {
+    use crate::pages::{day, plain, time};
+    assert_eq!(plain("<b a='\"'>&"), "&lt;b a=&#39;&quot;&#39;&gt;&amp;");
+    assert_eq!([time(0), time(49), time(2999), time(3000), time(180_001)], ["0:00.00", "0:00.98", "0:59.98", "1:00.00", "60:00.02"]);
+    assert_eq!([day(0), day(951_782_399), day(951_782_400), day(1_798_416_000)], ["1970-01-01", "2000-02-28", "2000-02-29", "2026-12-28"]);
 }

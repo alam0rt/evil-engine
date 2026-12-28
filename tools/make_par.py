@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes mods/records/pc/par.h: for each stage the time to beat, the time of a good run, and how many Swirly Qs and 1970s icons it has.
+"""Writes mods/records/pc/par.h, and the times to beat for the server's pages: for each stage the time to beat, the time of a good run, and how many Swirly Qs and 1970s icons it has.
 
     tools/make_par.py PORT GAME.BLB [--list]
 
@@ -166,6 +166,8 @@ def main():
             if (record or seconds or s['treasures']) and s['id'] not in ('ARNA', 'FALL'):
                 f.write(f'    {{ {s["level"]}, {s["part"]}, {record}, {seconds}, {s["treasures"]} }},       /* {s["id"]} */\n')
         f.write('};\n')
+    with open(f'{ROOT}/net/server/src/records.txt', 'w') as f:       # the server's pages show them too
+        f.writelines(f'{s["level"]} {s["part"]} {RECORDS[s["id"]][s["part"]]}\n' for s in stages if s['part'] in RECORDS.get(s['id'], {}))
 
 
 if __name__ == '__main__':
