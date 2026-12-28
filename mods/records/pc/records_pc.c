@@ -9,6 +9,7 @@
 #include "port_saves.h"
 #include "records.h"
 #include "title.h"
+#include "par.h"
 
 #define VERSION 2
 #define FAR     40                      /* pixels in a step: he was put there */
@@ -26,6 +27,9 @@ static StageRecord *s_stage;            /* the one that is played */
 static int s_level, s_number;
 static int s_x, s_y, s_placed;
 static unsigned s_chain;
+static unsigned s_marks, s_canMark;     /* RECORDS_... of the finished stage, and what there is to get */
+static int s_enemies, s_beaten;         /* of those that the stage has */
+static int s_treasures, s_taken;        /* the same: Swirly Qs and 1970s icons */
 static char s_path[1100];
 
 static StageRecord *find(int level, int stage) {
@@ -35,6 +39,33 @@ static StageRecord *find(int level, int stage) {
 const StageRecord *records_of(int level, int stage) { return find(level, stage); }
 void (*g_recordsBest)(int level, int stage, const char *rules);
 const Counts *records_now(void) { return &s_now; }
+unsigned records_par(int level, int stage) {
+    size_t i;
+    for (i = 0; i < sizeof(k_par) / sizeof(k_par[0]); i++) if (k_par[i].level == level && k_par[i].part == stage) return k_par[i].seconds * 50u;
+    return 0;
+}
+/* Start goes past level 1, Skullmonkey Gate, also in the original: its three Qs are in no game. */
+int records_left(const GameRecord *g) {
+    size_t i;
+    int n = 0;
+    for (i = 0; i < sizeof(k_par) / sizeof(k_par[0]); i++) n += k_par[i].level > 1 && k_par[i].treasures && !(g->full[k_par[i].level] >> k_par[i].part & 1);
+    return n;
+}
+static void find_marks(void) {
+    unsigned par = records_par(s_level, s_number);
+    s_enemies = evil_enemies(&s_beaten);
+    s_treasures = evil_treasures(&s_taken);
+    s_canMark = (s_enemies ? RECORDS_NO_SHOTS | RECORDS_EVERY_ENEMY : 0) | (par ? RECORDS_UNDER_PAR : 0);
+    s_marks = s_canMark & ((!s_now.shots && !s_now.specials ? RECORDS_NO_SHOTS : 0) | (s_beaten == s_enemies ? RECORDS_EVERY_ENEMY : 0)
+                           | (s_now.steps <= par ? RECORDS_UNDER_PAR : 0));
+}
+static const struct { unsigned mark; const char *words; } k_marks[] = {
+    { RECORDS_NO_SHOTS, "NO SHOTS" }, { RECORDS_EVERY_ENEMY, "EVERY ENEMY" }, { RECORDS_UNDER_PAR, "UNDER PAR" } };
+enum { MARKS = sizeof(k_marks) / sizeof(k_marks[0]) };
+static void marks_text(char *out, size_t size, unsigned marks) {
+    int i;
+    for (i = 0; i < MARKS; i++) if (marks & k_marks[i].mark) snprintf(out + strlen(out), size - strlen(out), "%s%s", out[0] ? ", " : "", k_marks[i].words);
+}
 
 /* ---- whole games ---------------------------------------------------------- */
 static GameRecord s_game;               /* the present one                     */
@@ -66,12 +97,12 @@ static void keep_game(void) {
     if (g) *g = s_game;
 }
 static int compared(const GameRecord *g) { return g->whole && !g->mixed && !g->code; }
-/* The best of each among the finished ones; 0 = there is none under these rules. */
-static int best_game(const char *rules, unsigned *steps, unsigned *deaths, unsigned *score) {
+/* The best of each among the finished ones; 0 = there is none under these rules. All of them are Any%, some also 100%. */
+static int best_game(const char *rules, int all, unsigned *steps, unsigned *deaths, unsigned *score) {
     int i, n = 0;
     for (i = 0; i < s_finishedCount; i++) {
         const GameRecord *g = &s_finished[i];
-        if (!compared(g) || strcmp(g->rules, rules)) continue;
+        if (!compared(g) || strcmp(g->rules, rules) || (all && records_left(g))) continue;
         if (!n || g->all.steps < *steps) *steps = g->all.steps;
         if (!n || g->all.deaths < *deaths) *deaths = g->all.deaths;
         if (!n || g->score > *score) *score = g->score;
@@ -121,11 +152,14 @@ static void read_game(GameRecord *g, const char *rules) {
         if (!strcmp(word, "whole")) g->whole = value;
         else if (!strcmp(word, "mixed")) g->mixed = value;
         else if (!strcmp(word, "code")) g->code = value;
+        else if (!strncmp(word, "full", 4) && (unsigned)atoi(word + 4) < RECORDS_LEVELS) g->full[atoi(word + 4)] = (unsigned char)value;
         else read_counts(&g->all, word, value);
     }
 }
 static void write_game(FILE *f, const char *what, unsigned number, const GameRecord *g) {
+    int i;
     fprintf(f, "%s %u %s whole %u mixed %u code %u", what, number, g->rules[0] ? g->rules : "original", g->whole, g->mixed, g->code);
+    for (i = 0; i < RECORDS_LEVELS; i++) if (g->full[i]) fprintf(f, " full%d %d", i, g->full[i]);
     write_counts(f, &g->all);
     fputc('\n', f);
 }
@@ -163,6 +197,7 @@ static void read_line(char *line) {
         if (b) {
             if (!strcmp(word, "finished")) b->finished = value;
             else if (!strcmp(word, "least_deaths")) b->leastDeaths = value;
+            else if (!strcmp(word, "marks")) b->marks = value;
             else read_counts(&b->quickest, word, value);
         } else if (!strcmp(word, "started")) r->started = value;
         else if (!strcmp(word, "finished")) r->finished = value;
@@ -205,6 +240,7 @@ static void save(void) {
         const BestRecord *b = &s_best[i];
         if (!b->finished) continue;
         fprintf(f, "best %d %d %s finished %u least_deaths %u", b->level, b->stage, b->rules, b->finished, b->leastDeaths);
+        if (b->marks) fprintf(f, " marks %u", b->marks);
         write_counts(f, &b->quickest);
         fputc('\n', f);
     }
@@ -262,6 +298,8 @@ static void leave(int finished) {
         if (s_mixed || strcmp(s_game.rules, key())) s_game.mixed = 1;
     }
     keep_game();
+    find_marks();
+    if (finished && s_treasures && s_taken == s_treasures && s_number < 8) s_game.full[s_level] |= 1 << s_number;
     if (finished) {
         BestRecord *b = s_mixed || s_code ? 0 : find_best(s_level, s_number, key(), 1);
         s_before = b ? *b : (BestRecord){ 0 };
@@ -274,11 +312,12 @@ static void leave(int finished) {
                 if (g_recordsBest) g_recordsBest(s_level, s_number, key());
             }
             b->finished++;
+            b->marks |= s_marks;
         }
     }
-    port_log("records: level %d stage %d %s%s%s: %u.%02u s, %u deaths, %u jumps, %u clayballs, %u enemies", s_level, s_number,
+    port_log("records: level %d stage %d %s%s%s: %u.%02u s, %u deaths, %u jumps, %u clayballs, %u enemies, %d of the %d here, marks %u", s_level, s_number,
              finished ? "finished" : "left", !finished ? "" : s_why[0] ? ", not official: " : ", official", finished ? s_why : "", s_now.steps / 50, s_now.steps % 50 * 2, s_now.deaths, s_now.jumps,
-             s_now.clayballs, s_now.enemies);
+             s_now.clayballs, s_now.enemies, s_beaten, s_enemies, finished ? s_marks : 0);
     s_stage = 0;
     save();
 }
@@ -340,7 +379,7 @@ static void game_event(const EvilEvent *e) {
         if (!s_game.all.steps) return;
         s_done = s_game;
         s_done.score = (unsigned)e->kind;
-        s_hasBest = compared(&s_done) && best_game(s_done.rules, &s_was[0], &s_was[1], &s_was[2]);
+        s_hasBest = compared(&s_done) && best_game(s_done.rules, !records_left(&s_done), &s_was[0], &s_was[1], &s_was[2]);
         if (s_done.whole) {
             if (s_finishedCount == MOST_FINISHED) memmove(s_finished, s_finished + 1, sizeof(s_finished[0]) * --s_finishedCount);
             s_finished[s_finishedCount++] = s_done;
@@ -377,7 +416,7 @@ static void event(const EvilEvent *e) {
     case EVIL_SECRET: s_now.secrets++; break;
     case EVIL_ENEMY_BEATEN: s_now.enemies++; break;
     case EVIL_PICKUP: if (e->kind == EVIL_CLAYBALL) s_now.clayballs += e->count; break;
-    case EVIL_USED: if (e->kind == EVIL_BULLET) s_now.shots++; break;
+    case EVIL_USED: if (e->kind == EVIL_BULLET) s_now.shots++; else s_now.specials++; break;
     case EVIL_LAND: s_chain = 0; break;
     case EVIL_CODE: s_code = 1; break;
     case EVIL_BOUNCE:
@@ -403,7 +442,10 @@ static int hold(unsigned pressed) {
     }
     s_page++;
     /* A step later, or the game would take the same button. */
-    if (s_goOn) return 0;
+    if (s_goOn) {
+        if (s_whole) s_page = s_whole = 0;  /* the menu comes, not a stage, and nothing else would end the page */
+        return 0;
+    }
     if (s_page > SOON && pressed & BUTTONS) s_goOn = 1;
     return 1;
 }
@@ -427,7 +469,7 @@ static void name_text(char *out, unsigned size, int level, int stage) {
 
 /* One line: what, how much, and the best before it or 0. */
 static void row(const TitlePage *p, int *line, const char *name, const char *value, const char *best, int beaten) {
-    int at = p->x + port_title_page_width("CLAYBALLS") + 16;
+    int at = p->x + port_title_page_width("Q OR 1970S") + 16;
     char text[64];
     port_title_page_text(p->x, *line, name, 0.7f);
     port_title_page_text(at, *line, value, 1);
@@ -450,8 +492,25 @@ static void time_row(const TitlePage *p, int *line, unsigned steps, const unsign
     row(p, line, "TIME", text, best ? was : 0, best && steps < *best);
 }
 
+/* What it was marked with, in one line; what was missed is there too, but dark. */
+static void marks_row(const TitlePage *p, int *line) {
+    int i, x = p->x;
+    char text[48], par[16];
+    for (i = 0; i < MARKS; i++) {
+        if (!(s_canMark & k_marks[i].mark)) continue;
+        snprintf(text, sizeof(text), "%s", k_marks[i].words);
+        if (k_marks[i].mark == RECORDS_UNDER_PAR) {
+            records_time(par, sizeof(par), records_par(s_level, s_number));
+            snprintf(text, sizeof(text), "UNDER PAR %.*s", (int)strcspn(par, "."), par);
+        }
+        port_title_page_text(x, *line, text, s_marks & k_marks[i].mark ? 1 : 0.35f);
+        x += port_title_page_width(text) + 16;
+    }
+    if (s_canMark) *line += p->row;
+}
+
 static void draw_results(const TitlePage *page) {
-    enum { ROWS = 8 };
+    enum { ROWS = 10 };
     TitlePage p = *page;
     char title[96];
     const char *note = 0;
@@ -460,7 +519,7 @@ static void draw_results(const TitlePage *page) {
     int code = s_whole ? s_done.code : s_code, mixed = s_whole ? s_done.mixed : s_mixed;
     unsigned steps = s_whole ? s_was[0] : s_before.quickest.steps, deaths = s_whole ? s_was[1] : s_before.leastDeaths;
     line = (p.h - ROWS * p.row) / 3;
-    if (s_whole) snprintf(title, sizeof(title), "THE WHOLE GAME");
+    if (s_whole) snprintf(title, sizeof(title), "THE WHOLE GAME, %s", records_left(&s_done) ? "ANY%" : "100%");
     else name_text(title, sizeof(title), s_level, s_number);
     port_title_page_text(p.x, line, title, 1);
     line += p.row * 2;
@@ -469,9 +528,21 @@ static void draw_results(const TitlePage *page) {
     number_row(&p, &line, "DEATHS", c->deaths, best ? &deaths : 0, c->deaths < deaths);
     if (s_whole) number_row(&p, &line, "SCORE", s_done.score, best ? &s_was[2] : 0, s_done.score > s_was[2]);
     number_row(&p, &line, "CLAYBALLS", c->clayballs, 0, 0);
-    number_row(&p, &line, "ENEMIES", c->enemies, 0, 0);
+    if (!s_whole && s_enemies) {
+        snprintf(title, sizeof(title), "%d OF %d", s_beaten, s_enemies);
+        row(&p, &line, "ENEMIES", title, 0, 0);
+    } else number_row(&p, &line, "ENEMIES", c->enemies, 0, 0);
     if (!s_whole && c->secrets) number_row(&p, &line, "SECRETS", c->secrets, 0, 0);
 
+    if (!s_whole && s_treasures) {
+        snprintf(title, sizeof(title), "%d OF %d", s_taken, s_treasures);
+        row(&p, &line, "Q OR 1970S", title, 0, 0);
+    }
+    if (s_whole && records_left(&s_done)) {
+        snprintf(title, sizeof(title), "FOR 100%%: SWIRLY QS OR 1970S ICONS WERE LEFT IN %d PARTS", records_left(&s_done));
+        port_title_page_text(p.x, line, title, 0.7f);
+        line += p.row;
+    }
     if (s_whole && !s_done.whole) note = "NOT PLAYED FROM THE START, SO THIS IS NOT COMPARED";
     else if (code) note = "A CODE WAS USED, SO THIS IS NOT COMPARED";
     else if (mixed) note = "OPTIONS WERE CHANGED, SO THIS IS NOT COMPARED";
@@ -483,6 +554,7 @@ static void draw_results(const TitlePage *page) {
         port_title_page_text(p.x, line, title, s_why[0] ? 0.7f : 1);
         line += p.row;
     }
+    if (!s_whole) marks_row(&p, &line);
     if (note) port_title_page_note(p.x, line + p.row / 2, note, p.w - 2 * p.x);
 }
 /* While he plays: the time so far, between the two counters at the top. */
@@ -533,6 +605,11 @@ static void hall_row(TitleHall *row, const char *rules, const Counts *c) {
     row->deaths = c->deaths;
     snprintf(row->detail + n, sizeof(row->detail) - n, "CLAY %u, ENEMIES %u%s%s", c->clayballs, c->enemies, words[0] ? ". " : "", words);
 }
+/* 100% is a table of its own, above Any%. */
+static int later(const GameRecord *a, const GameRecord *b) {
+    int all = !records_left(a), other = !records_left(b);
+    return all != other ? other : a->all.steps > b->all.steps;
+}
 /* Whole games first, then the levels in the order of the game, each quickest first. */
 static int hall(int i, TitleHall *row) {
     static const GameRecord *games[MOST_FINISHED];
@@ -544,7 +621,7 @@ static int hall(int i, TitleHall *row) {
         gameCount = bestCount = 0;
         for (j = 0; j < s_finishedCount; j++) {
             if (!compared(&s_finished[j])) continue;
-            for (k = gameCount++; k && games[k - 1]->all.steps > s_finished[j].all.steps; k--) games[k] = games[k - 1];
+            for (k = gameCount++; k && later(games[k - 1], &s_finished[j]); k--) games[k] = games[k - 1];
             games[k] = &s_finished[j];
         }
         for (level = 0; level < g_titleLevelCount; level++) for (part = 1; part <= g_titleLevels[level].parts; part++) {
@@ -560,6 +637,7 @@ static int hall(int i, TitleHall *row) {
     memset(row, 0, sizeof(*row));
     if (i < gameCount) {
         snprintf(row->name, sizeof(row->name), "THE WHOLE GAME");
+        snprintf(row->part, sizeof(row->part), "%s", records_left(games[i]) ? "ANY%" : "100%");
         snprintf(row->detail, sizeof(row->detail), "SCORE %u, ", games[i]->score);
         hall_row(row, games[i]->rules, &games[i]->all);
         return 1;
@@ -576,6 +654,8 @@ static int hall(int i, TitleHall *row) {
     row->level = best[i]->level;
     row->stage = best[i]->stage;
     snprintf(row->rules, sizeof(row->rules), "%s", best[i]->rules);
+    marks_text(row->detail, sizeof(row->detail) - 8, best[i]->marks);
+    if (best[i]->marks) strcat(row->detail, ". ");
     hall_row(row, best[i]->rules, &best[i]->quickest);
     return 1;
 }
@@ -602,7 +682,18 @@ static void level_note(int level, int part, char *out, unsigned size) {
         records_time(time, sizeof(time), b->quickest.steps);
         snprintf(out, size, "BEST %s, DEATHS %u", time, b->leastDeaths);
     }
-    if (level_mark(level, part)) snprintf(out + strlen(out), size - strlen(out), "%sOFFICIAL RUN", out[0] ? "\n" : "");
+    if (level_mark(level, part)) snprintf(out + strlen(out), size - strlen(out), "%sOFFICIAL RUN", out[0] ? ", " : "");
+    {
+        char words[64] = "";
+        unsigned marks = 0, par = records_par(level, part);
+        for (i = 0; i < s_bestCount; i++) if (s_best[i].level == level && s_best[i].stage == part) marks |= s_best[i].marks;
+        if (par && !(marks & RECORDS_UNDER_PAR)) {
+            records_time(time, sizeof(time), par);
+            snprintf(out + strlen(out), size - strlen(out), "%sPAR %.*s", out[0] ? ", " : "", (int)strcspn(time, "."), time);
+        }
+        marks_text(words, sizeof(words), marks);
+        if (marks) snprintf(out + strlen(out), size - strlen(out), "%s%s", out[0] ? "\n" : "", words);
+    }
 }
 static void init(void) {
     g_titleNote = level_note;

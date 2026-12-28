@@ -23,6 +23,7 @@ keys and a say in each frame (`evil-engine/include/evil.h`).
 | `modern-feel` | Klaymen moves like in a modern platformer | F9 |
 | [`weapons`](weapons/README.md) | choose a special weapon and use it with one button; the chosen one is shown in the corner | F, 1 to 4, wheel |
 | `better-enemies` | fixes in how the enemies behave | |
+| [`evil-mode`](evil-mode/README.md) | no checkpoints, and a death takes you to the first level; a box at New Game | |
 | `camera` | a smoother camera that stays calm while Klaymen jumps and turns | |
 | `better-water` | reflections with waves, which answer to what lands in the water; the lava lamp and the slime falls bend without kinks; water in the canals where Klaymen swims with Finn (off by default) | |
 | [`vapour`](vapour/README.md) | interactive smog in Soar Head Part 1, with PC and PSX styles, and smoke and shimmering air over what burns; its engine is there for other places | F3 |

@@ -20,10 +20,23 @@ clayballs, enemies beaten, shots, secrets and distance. `records = 0` turns it o
   Klassic. Custom Game has a clayball beside a level
   with all parts finished in official runs, a pale one if only some are. Runs from before this
   existed do not count.
+- A finished stage can get three marks, which are kept with the best results of the same kind and
+  shown on the page, in Custom Game and in the Hall of Records:
+  - **No shots**: no bullet and no other weapon was used, deaths included. Only where there are enemies.
+  - **Every enemy**: each enemy that the stage has was beaten at least once. Most of them come back, and those
+    beaten before a death count too. Mines, hover robots, bosses and what a nest throws out are not asked for.
+  - **Under par**: finished within a time that a good run needs, deaths included. The times are in `pc/par.h`,
+    made by `tools/make_par.py` from the length of the way; it says how, and what they were compared
+    with. Bosses and own maps have none.
 - Clayballs have no best: after a death they can be picked up again, and are counted again.
 - After the results that follow the last level, a page shows the same for the whole game, with the
-  score. The counts go along with the saved game, and what was played after saving and then lost
-  counts too. Only a game played from its first level is kept and compared.
+  score. It is an **Any%** game, or **100%** when all 60 Swirly Qs and all 4 of the 1970s icons were
+  picked up (a new game goes past Skullmonkey Gate and its three), each in a stage that was then
+  finished; the page says in how many parts something was left. The best 100% games are compared
+  with each other, and stand above the others in the Hall of Records. (The original asks for 48
+  Swirly Qs for its better ending.) The counts go along with the saved game, and what was played
+  after saving and then lost counts too. Only a game played from its first level is kept and
+  compared.
 - It is in `skullmonkeys.records`, beside the settings, as text. It is written when a stage
   ends and when the game is closed, so a crash loses the present visit at most. A file of a
   later version is left alone.

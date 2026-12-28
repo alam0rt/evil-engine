@@ -1061,6 +1061,7 @@ static void make_glyphs(void) {
         { '?', 6, 0, ".####." "##..##" "....##" "....##" "...##." "..##.." "..##.." "......" "..##.." "..##.." },
         { '-', 5, 4, "#####" "#####" },
         { '\'', 2, 7, "##" "##" ".#" },
+        { '%', 9, 0, ".##....#." "#..#..##." "#..#..#.." ".##..##.." "....##..." "....#...." "...##.##." "...#.#..#" "..##.#..#" "..#...##." },
     };
     /* A full stop, a comma and a colon. */
     for (i = TITLE_LINE - 2; i < TITLE_LINE; i++) dot[i * 2] = dot[i * 2 + 1] = 230;
@@ -1084,7 +1085,7 @@ static void make_glyphs(void) {
         free(px);
     }
     for (i = 0; i < (int)(sizeof(k_signs) / sizeof(k_signs[0])); i++) {
-        unsigned char px[TITLE_LETTER_H * 6 * 4];
+        unsigned char px[TITLE_LETTER_H * 9 * 4];
         int n = (int)strlen(k_signs[i].rows), at = (TITLE_LINE - k_signs[i].up) * k_signs[i].w - n, k;
         memset(px, 255, sizeof(px));
         for (k = 0; k < TITLE_LETTER_H * k_signs[i].w; k++) px[k * 4 + 3] = k >= at && k < at + n && k_signs[i].rows[k - at] == '#' ? 230 : 0;

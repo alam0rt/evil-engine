@@ -36,6 +36,7 @@ enum {
 
 EvilPlay evil_play_kind(void);
 void evil_play_next(EvilPlay kind, unsigned boxes);     /* for the game that begins now */
+void evil_play_again(void);                              /* ... as the present one */
 void evil_play_menu(void);
 const char *evil_play_name(EvilPlay kind);              /* in capitals */
 /* For PortSetting::locked: 1 = off, as in Klassic; 2 = stays as it is in this game. */

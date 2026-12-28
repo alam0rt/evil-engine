@@ -135,6 +135,8 @@ typedef struct TitleCheck { char name[64], result[24], detail[160]; } TitleCheck
 extern int (*g_titleCheck)(int i, TitleCheck *row);
 extern int (*g_titleHall)(int i, TitleHall *row);
 void port_title_custom_death(void);
+/* The same kind of game from its start, with nothing: the first level; in a custom game the first part of that level. */
+void port_title_from_start(void);
 /* At the end of a custom game: what was done, above the menu's own choices. */
 extern void (*g_titleResults)(const TitlePage *p);
 int  port_title_ends(void);                 /* 1 = the menu asks what comes after this stage */
