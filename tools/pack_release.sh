@@ -1,6 +1,6 @@
 #!/bin/sh
 # tools/pack_release.sh PROGRAM FOLDER -- what is published, from the program of `make release`:
-#   evil-engine-linux.tar.gz   for players: the program without its symbols, and what README.md points to
+#   evil-engine-linux.tar.gz   for players: the program without its symbols, evil-net from beside it, and what README.md points to
 #   skullmonkeys.debug         the symbols of exactly that program, for tools/crash_names.py
 #   SHA256SUMS                 of both
 # FOLDER/evil-engine stays, as it is in the package.
@@ -8,12 +8,14 @@ set -e
 [ -n "$2" ] || { sed -n 2,6p "$0"; exit 2; }
 root=$(cd "$(dirname "$0")/.." && pwd)
 to=$2/evil-engine
+[ -x "$(dirname "$1")/evil-net" ] || { echo "there is no evil-net beside $1: make net NET_TO=..."; exit 1; }
 [ ! -e "$to" ] || { echo "$to is there already"; exit 1; }
 mkdir -p "$to"
 to=$(cd "$to" && pwd)
 objcopy --only-keep-debug --compress-debug-sections "$1" "$2/skullmonkeys.debug"
 chmod 644 "$2/skullmonkeys.debug"
 objcopy --strip-all --add-gnu-debuglink="$2/skullmonkeys.debug" "$1" "$to/skullmonkeys"
+install -m 755 "$(dirname "$1")/evil-net" "$to/evil-net"
 (cd "$root" && cp --parents README.md port/README.md mods/README.md mods/*/README.md "$to")
 # Links to files that are not in the package would lead nowhere.
 (cd "$to" && find . -name '*.md' | while read -r page; do

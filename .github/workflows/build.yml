@@ -39,8 +39,30 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
 
+  # With musl, and all in one file, so that it runs anywhere.
+  evil-net:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --target x86_64-unknown-linux-musl && rustup default stable
+      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends musl-tools
+      - uses: actions/cache@v6
+        with:
+          path: net/target
+          key: evil-net-${{ hashFiles('net/Cargo.lock') }}-${{ hashFiles('net/**/*.rs', 'net/**/Cargo.toml') }}
+          restore-keys: evil-net-${{ hashFiles('net/Cargo.lock') }}-
+      - run: make net NET_TARGET=x86_64-unknown-linux-musl NET_TO=evil-net
+      - name: It needs nothing else
+        run: file evil-net | grep -E 'static(ally|-pie) linked' && ls -l evil-net
+      - uses: actions/upload-artifact@v7
+        with:
+          name: evil-net
+          path: evil-net
+          retention-days: 7
+
   # Debian 12, so that the program also runs on systems that are some years old.
   linux:
+    needs: evil-net
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
@@ -58,13 +80,18 @@ jobs:
           key: sdl-debian12-${{ hashFiles('tools/build_sdl.sh', 'tools/debian_packages.sh') }}
       - name: Build
         run: make release VERSION="$VERSION"
+      - uses: actions/download-artifact@v8
+        with:
+          name: evil-net
+          path: build-release
       - name: Pack
-        run: tools/pack_release.sh build-release/skullmonkeys dist
+        run: chmod +x build-release/evil-net && tools/pack_release.sh build-release/skullmonkeys dist
       # What is in the package, and not what it was made from.
       - name: Check
         run: |
           python3 tools/check_build.py dist/evil-engine/skullmonkeys --release --symbols dist/skullmonkeys.debug
           [ "$(dist/evil-engine/skullmonkeys --version)" = "$VERSION" ]
+          (sleep 5) | dist/evil-engine/evil-net --key key --no-lan | grep -E "^ready "
       - uses: actions/upload-artifact@v7
         with:
           name: evil-engine-linux
