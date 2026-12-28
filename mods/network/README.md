@@ -2,7 +2,7 @@
 
 NETWORK in the main menu: a lobby in the same network, as in the LAN games of old, or over the internet; chat; and watching
 each other play. It needs `evil-net` beside the game ([net/peer](https://github.com/alam0rt/evil-engine/blob/main/net/peer/README.md)),
-which is in the package; `make net` builds it for one's own. The game starts it when the page is opened, not before. GO OFFLINE ends it, and so does closing the game.
+which is in the package, with the notices of the libraries in it (`evil-net-notices.txt`); `make net` builds it for one's own. The game starts it when the page is opened, not before. GO OFFLINE ends it, and so does closing the game.
 
 - **In one network** a hosted lobby is found by the others. Nothing else is needed.
 - **Elsewhere**: the host copies the invitation and sends it; the others copy it and choose JOIN BY INVITATION. It has the
