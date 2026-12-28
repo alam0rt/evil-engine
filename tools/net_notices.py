@@ -35,17 +35,15 @@ def allowed(licence):
 
 
 def libraries(target):
-    told = subprocess.run(['cargo', 'metadata', '--format-version', '1', '--locked', '--filter-platform', target], cwd=NET, check=True, stdout=subprocess.PIPE)
-    told = json.loads(told.stdout)
-    packages = {p['id']: p for p in told['packages']}
-    needs = {n['id']: [d['pkg'] for d in n['deps'] if any(k['kind'] is None for k in d['dep_kinds'])] for n in told['resolve']['nodes']}
-    todo, seen = [i for i, p in packages.items() if p['name'] == 'evil-net'], set()
-    while todo:
-        at = todo.pop()
-        if at not in seen:
-            seen.add(at)
-            todo += needs[at]
-    return sorted((packages[i] for i in seen if packages[i]['source']), key=lambda p: (p['name'], p['version']))
+    def cargo(*words):
+        return subprocess.run(['cargo', *words, '--locked'], cwd=NET, check=True, stdout=subprocess.PIPE, text=True).stdout
+    # metadata alone would add what only the other programs in net/ ask of the same libraries.
+    used = set(re.findall(r'^(\S+) v(\S+)', cargo('tree', '-p', 'evil-net', '-e', 'normal', '--target', target, '--prefix', 'none', '--format', '{p}'), re.M))
+    told = json.loads(cargo('metadata', '--format-version', '1', '--filter-platform', target))
+    found = [p for p in told['packages'] if (p['name'], p['version']) in used]
+    if len(found) < len(used):
+        sys.exit('not all of the libraries are known')
+    return sorted((p for p in found if p['source']), key=lambda p: (p['name'], p['version']))
 
 
 def main():
