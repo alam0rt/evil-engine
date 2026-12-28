@@ -13,7 +13,7 @@
 #include "replay.h"
 #include "title.h"
 
-enum { MAPS = 200, RUNS = 300, OFFERS = 16, TITLE = 40 };
+enum { MAPS = 200, RUNS = 300, OFFERS = 16, TITLE = 40, NAME = 24 };
 typedef struct Own { char path[1200], title[TITLE + 1]; int map; } Own;
 typedef struct Offer { int number, map; char title[TITLE + 1]; } Offer;
 static Own *s_own;                          /* what could be offered: maps, then runs */
@@ -22,7 +22,8 @@ static int s_asked;                         /* that is to be offered; it is when
 static char s_offeredPath[1200];
 static Offer s_offers[OFFERS];
 static int s_offerCount;
-static int s_fetching, s_runReady;          /* s_fetching: 1 = a run, 2 = a map */
+static int s_fetching, s_runReady;          /* s_fetching: 1 = a run, 2 = a map, 3 = a run to race */
+static char s_rivalName[NAME + 1];
 
 static const char *fetched_file(void) { return network_file("shared.part"); }
 
@@ -134,12 +135,13 @@ int share_can_take(int number) {
 }
 void share_note(int number, char *out, unsigned size) {
     const Offer *o = offer_of(number);
-    snprintf(out, size, "%s: %s", o ? o->title : "", !o ? "" : o->map ? "PUT IT AMONG YOUR MAPS" : g_titlePaused ? "WATCH IT FROM THE MAIN MENU" : "WATCH IT");
+    snprintf(out, size, "%s: %s", o ? o->title : "", !o ? "" : o->map ? "PUT IT AMONG YOUR MAPS" : g_titlePaused ? "WATCH IT FROM THE MAIN MENU" : "WATCH IT. LEFT, RIGHT: RACE IT");
 }
-int share_take(int number) {
+int share_take(int number, int race, const char *who) {
     const Offer *o = offer_of(number);
-    if (!o || s_fetching || !fetched_file()) return 0;
-    s_fetching = o->map ? 2 : 1;
+    if (!o || (race && o->map) || s_fetching || !fetched_file()) return 0;
+    s_fetching = o->map ? 2 : race ? 3 : 1;
+    snprintf(s_rivalName, sizeof(s_rivalName), "%s", who);
     link_say(g_linkLobbies, "fetch %d %s", number, fetched_file());
     return 1;
 }
@@ -179,6 +181,11 @@ const char *share_fetched(void) {           /* what to say then */
     const char *said = "";
     s_fetching = 0;
     if (what == 1) s_runReady = 1;
+    if (what == 3) {
+        static char race[120];
+        network_race(fetched_file(), s_rivalName, race, sizeof(race));
+        said = race;
+    }
     if (what == 2) {
         said = take_map();
         file_delete(fetched_file());

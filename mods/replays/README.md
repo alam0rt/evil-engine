@@ -28,7 +28,8 @@ is kept, next to its time in `skullmonkeys.records`: choose it in the Hall of Re
 far he is ahead of it or behind, by when it was at the same place. How Klaymen looked in each step is in
 the file, and is drawn over the finished picture. So the ghost touches nothing and nothing is
 different with it. It is in front of everything, and only Klaymen: no shots, no Phart Head.
-A test takes `PORT_GHOST=<file>`.
+A test takes `PORT_GHOST=<file>`. Another player's run can be the ghost instead (`replay_rival`; from a lobby or the ranked tables,
+see [network](../network/README.md)): whenever its stage is played, whatever `ghost` says, until the game ends.
 
 ## Do mods change the game?
 

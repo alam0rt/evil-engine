@@ -195,6 +195,9 @@ def give(port, net, out, what):
     with ThreadPoolExecutor(1) as pool:
         host = pool.submit(play, port, environment(own, PORT_NET=helper, PORT_NET_TEST=f'{what}:{invite}', PORT_MAPS=f'{out}/maps' if what == 'map' else own,
                            PORT_REPLAYS=f'{own}/replays', PORT_MENU='1', PORT_MAX_FRAMES='2200'), f'{own}.log')
+        if what == 'run':       # raced first, while the same stage is played, and then shown
+            _, race = play(port, environment(f'{taken}-race', PORT_NET=helper, PORT_NET_TEST=f'race:{invite}', PORT_LEVEL='2', PORT_REPLAYS=f'{taken}-race',
+                                             PORT_AUTOINPUT=buttons(21, 600, False), PORT_MAX_FRAMES='600'), f'{taken}-race.log')
         for turn in range(2 if what == 'map' else 1):
             code, log = play(port, environment(f'{taken}-{turn}', PORT_NET=helper, PORT_NET_TEST=f'take:{invite}', PORT_MAPS=taken, PORT_MENU='1',
                                                PORT_MAX_FRAMES='500' if what == 'map' else '1500'), f'{taken}-{turn}.log')
@@ -203,6 +206,8 @@ def give(port, net, out, what):
         return f'a {what}', [f'exit {code}']
     if what == 'run':
         told = re.findall(r'replay: level 2 stage 1: the same in all (\d+) of (\d+) steps', log)
+        if 'is to be raced in level 2 stage 1, from now on' not in race:
+            return 'a run', ['it was not raced']
         return 'a run', [] if told and told[0][0] == told[0][1] else [f'it was not shown: {told}']
     got = [open(f'{taken}/{n}').read().split('\n')[1:] for n in os.listdir(taken) if n.endswith('.smm')]
     with open(f'{out}/maps/pit.smm') as f:

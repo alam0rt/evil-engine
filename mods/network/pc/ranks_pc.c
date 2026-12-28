@@ -36,8 +36,11 @@ static int s_ruleCount, s_rule;
 static Spot s_spots[200];
 static int s_spotCount, s_spot;
 static char s_status[160];
+enum { TO_WATCH = 1, TO_RACE };
 static int s_fetching, s_fetched;
+static char s_rivalName[NAME + 1];          /* whose run is raced */
 
+static const char *fetched_file(void) { return network_file("ranked.replay"); }
 static void say_status(const char *t) { network_capitals(s_status, sizeof(s_status), t); }
 
 /* ---- which runs there are, and which the server has ---- */
@@ -234,8 +237,12 @@ static void heard(const char *line) {
         if (s_reading) table_line(line);
     } else if (!strcmp(what, "done")) s_reading = s_asked = 0;
     else if (!strcmp(what, "fetched")) {
+        if (s_fetching == TO_RACE) {
+            char said[120];
+            network_race(fetched_file(), s_rivalName, said, sizeof(said));
+            say_status(said);
+        } else s_fetched = 1;
         s_fetching = 0;
-        s_fetched = 1;
     } else if (!strcmp(what, "no")) {
         s_asked = s_reading = s_fetching = 0;
         say_status(rest);
@@ -259,7 +266,6 @@ void ranks_named(void) {
     s_status[0] = 0;
     link_say(g_linkRanks, "name %s", network_own()->name);
 }
-static const char *fetched_file(void) { return network_file("ranked.replay"); }
 int ranks_watch(int go) {
     if (!s_fetched) return 0;
     if (!go) return 1;
@@ -348,8 +354,8 @@ static void row_note(int row, char *out, unsigned size) {
     }
     e = &s_table[row - R_FIRST];
     if (s_all) snprintf(out, size, e->stages == 1 ? "%u STAGE" : "%u STAGES", e->stages);
-    else snprintf(out, size, e->checked == 't' ? "WATCH IT" : e->checked == 'o' ? "WATCH IT. NO PLACE: MADE WITH ANOTHER VERSION OF THE GAME"
-                                                                           : "WATCH IT. NO PLACE YET: THE SERVER HAS NOT PLAYED IT AGAIN");
+    else snprintf(out, size, "WATCH IT. LEFT, RIGHT: RACE IT%s", e->checked == 't' ? "" : e->checked == 'o' ? ". NO PLACE: ANOTHER VERSION OF THE GAME"
+                                                                                                             : ". NO PLACE YET: IT IS NOT CHECKED");
 }
 static void toggle(void) {
     const PortSetting *s;
@@ -357,7 +363,20 @@ static void toggle(void) {
     for (i = 0; (s = host_setting(i)); i++) if (s->value == &g_ranksSend) host_setting_move(s, g_ranksSend ? -1 : 1);
     s_stopped = s_pause = 0;
 }
+static void fetch(int row, int why) {
+    if (s_all || s_fetching || !online()) return;
+    s_fetching = why;
+    link_say(g_linkRanks, "fetch %s %s", s_table[row - R_FIRST].id, fetched_file());
+    say_status("ASKING");
+}
 static int row_move(int row, int by) {
+    if (row >= R_FIRST && row < rows() - 1 && !s_all) {
+        const Entry *e = &s_table[row - R_FIRST];
+        if (s_fetching) return 0;
+        snprintf(s_rivalName, sizeof(s_rivalName), "%s", e->name);
+        fetch(row, TO_RACE);
+        return 1;
+    }
     if (row == R_SEND) {
         toggle();
         return 1;
@@ -392,10 +411,7 @@ static const char *row_choose(int row) {
     case R_SPOT:
     case R_RULES: again(1); break;
     default:
-        if (s_all || s_fetching || !online()) break;
-        s_fetching = 1;
-        link_say(g_linkRanks, "fetch %s %s", s_table[row - R_FIRST].id, fetched_file());
-        say_status("ASKING");
+        fetch(row, TO_WATCH);
     }
     return 0;
 }

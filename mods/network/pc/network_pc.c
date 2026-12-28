@@ -242,7 +242,8 @@ static void go_offline(void) {
     s_foundCount = 0;
 }
 /* For tests: PORT_NET_TEST=host:FILE opens a lobby and writes the invitation there, watch:FILE goes to it and watches the host.
- * map:FILE and run:FILE are hosts that offer one, and take:FILE takes what the host offers. */
+ * map:FILE and run:FILE are hosts that offer one, take:FILE takes what the host offers, and
+ * race:FILE races it. */
 static void watch_member(const Member *m);
 static void test(void) {
     static const char *does;
@@ -254,14 +255,14 @@ static void test(void) {
     if (!(file = strchr(does, ':'))) return;
     file++;
     if (state == 0 && go_online()) {
-        if (does[0] != 'w' && does[0] != 't') link_say(g_linkLobbies, "host THE PIT");
+        if (does[0] != 'w' && does[0] != 't' && strncmp(does, "race", 4)) link_say(g_linkLobbies, "host THE PIT");
         state = 1;
-    } else if (state == 1 && does[0] != 'w' && does[0] != 't' && s_invite[0] && (f = fopen(file, "w"))) {
+    } else if (state == 1 && does[0] != 'w' && does[0] != 't' && strncmp(does, "race", 4) && s_invite[0] && (f = fopen(file, "w"))) {
         fprintf(f, "%s\n", s_invite);
         fclose(f);
         if (does[0] != 'h' && !share_test(does[0] == 'r')) port_log("network: there is nothing to offer");
         state = 2;
-    } else if (state == 1 && (does[0] == 'w' || does[0] == 't') && (f = fopen(file, "r"))) {
+    } else if (state == 1 && (does[0] == 'w' || does[0] == 't' || !strncmp(does, "race", 4)) && (f = fopen(file, "r"))) {
         if (fgets(line, sizeof(line), f) && strchr(line, '\n')) {
             link_say(g_linkLobbies, "join %.*s", (int)strcspn(line, "\n"), line);
             state = 2;
@@ -270,7 +271,7 @@ static void test(void) {
     } else if (state == 2 && does[0] == 'w' && member_of(0) && member_of(0)->allows) {
         watch_member(member_of(0));
         state = 3;
-    } else if (state == 2 && does[0] == 't' && share_has(0)) state = share_take(0) ? 3 : 2;
+    } else if (state == 2 && (does[0] == 't' || !strncmp(does, "race", 4)) && share_has(0)) state = share_take(0, does[0] == 'r', "ANN") ? 3 : 2;
 }
 /* In each step, outside of the game. The own run only leaves the game while somebody could watch it. */
 static void loop(void) {
@@ -363,6 +364,13 @@ void network_place(int level, int stage, char *out, unsigned size) {
     }
     snprintf(out, size, "-");
 }
+void network_race(const char *run, const char *who, char *said, size_t size) {
+    char where[40];
+    int level, stage;
+    if (!replay_rival(run, who, &level, &stage)) { snprintf(said, size, "THAT RUN CANNOT BE RACED"); return; }
+    network_place(level, stage, where, sizeof(where));
+    snprintf(said, size, "PLAY %s: %s RUNS BESIDE YOU", where, who);
+}
 static void row_text(int row, char *left, char *right, unsigned size) {
     static const char *const k[] = { "NAME", "OTHERS MAY WATCH ME", "RANKED", "HOST A LOBBY", "", "JOIN BY INVITATION", "RELAY", "SAY", "", "", "SHARE", "CHAT", "COPY THE INVITATION", "LEAVE THE LOBBY", "GO OFFLINE", "BACK" };
     PageRow r = row_at(row);
@@ -422,6 +430,12 @@ static int row_move(int row, int by) {
     if (row_at(row).what == R_SHARE) {
         s_status[0] = 0;
         return share_move(by);
+    }
+    if (row_at(row).what == R_GET) {
+        const Member *m = &s_members[row_at(row).i];
+        if (!share_take(m->number, 1, m->name)) return 0;
+        say_status("ASKING");
+        return 1;
     }
     if (row_at(row).what == R_MEMBER) {
         const Member *m = &s_members[row_at(row).i];
@@ -507,7 +521,7 @@ static const char *row_choose(int row) {
     case R_MEMBER:
         if (s_members[r.i].allows && !g_titlePaused) watch_member(&s_members[r.i]);
         break;
-    case R_GET: say_status(share_take(s_members[r.i].number) ? "ASKING" : "one after the other"); break;
+    case R_GET: say_status(share_take(s_members[r.i].number, 0, "") ? "ASKING" : "one after the other"); break;
     case R_SHARE: share_offer(); break;
     case R_COPY: say_status(SDL_SetClipboardText(s_invite) ? "it cannot be copied" : "copied. send it to them"); break;
     case R_LEAVE: link_say(g_linkLobbies, "leave"); break;
