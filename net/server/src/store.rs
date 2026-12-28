@@ -7,6 +7,8 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 pub const BOARD: usize = 100;
+const NEWEST: usize = 10;
+const MOST_RULES: usize = 12;
 const MOST_OF_ONE: i64 = 500; // runs of one player
 
 /// What the checker found out: `check.rs`.
@@ -39,6 +41,25 @@ pub struct Ranked {
     pub name: String,
     pub points: i64,
     pub stages: i64,
+}
+/// The quickest true run of a stage, or one of the newest.
+pub struct Best {
+    pub level: u8,
+    pub stage: u8,
+    pub name: String,
+    pub steps: u32,
+    pub sent: i64,
+    pub runs: i64,
+}
+/// A run of the player whose page it is. Only a true one has a place.
+pub struct Mine {
+    pub level: u8,
+    pub stage: u8,
+    pub rules: String,
+    pub steps: u32,
+    pub checked: i64,
+    pub sent: i64,
+    pub place: Option<i64>,
 }
 pub struct Pending {
     pub id: String,
@@ -178,6 +199,61 @@ impl Store {
         ask.query_map(params![rules, BOARD as i64], row)?.collect()
     }
 
+    /// The rules under which somebody has a place, those with the most runs first.
+    pub fn rules(&self) -> rusqlite::Result<Vec<String>> {
+        let mut ask = self.db.prepare_cached(
+            "SELECT rules FROM runs JOIN players ON key = player WHERE checked = 1 AND NOT blocked GROUP BY rules ORDER BY count(*) DESC, rules LIMIT ?1",
+        )?;
+        ask.query_map([MOST_RULES as i64], |r| r.get(0))?.collect()
+    }
+
+    pub fn best(&self, rules: &str) -> rusqlite::Result<Vec<Best>> {
+        let mut ask = self.db.prepare_cached(
+            "SELECT level, stage, name, steps, sent, runs FROM (
+                 SELECT level, stage, name, steps, sent, count(*) OVER (PARTITION BY level, stage) AS runs,
+                        row_number() OVER (PARTITION BY level, stage ORDER BY steps, sent) AS place
+                 FROM runs JOIN players ON key = player WHERE rules = ?1 AND checked = 1 AND NOT blocked)
+             WHERE place = 1",
+        )?;
+        ask.query_map([rules], best)?.collect()
+    }
+
+    pub fn newest(&self, rules: &str) -> rusqlite::Result<Vec<Best>> {
+        let mut ask = self.db.prepare_cached(
+            "SELECT level, stage, name, steps, sent, 1 FROM runs JOIN players ON key = player
+             WHERE rules = ?1 AND checked = 1 AND NOT blocked ORDER BY sent DESC, id LIMIT ?2",
+        )?;
+        ask.query_map(params![rules, NEWEST as i64], best)?.collect()
+    }
+
+    /// The name as they write it, and their runs. None = there is nobody, or they are blocked.
+    pub fn player(&self, name: &str) -> rusqlite::Result<Option<(String, Vec<Mine>)>> {
+        let there: Option<(String, String)> =
+            self.db.query_row("SELECT key, name FROM players WHERE name = ?1 AND NOT blocked", [name], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        let Some((key, name)) = there else { return Ok(None) };
+        let mut ask = self.db.prepare_cached(
+            "SELECT level, stage, rules, steps, checked, sent, CASE checked WHEN 1 THEN 1 + (
+                 SELECT count(*) FROM runs AS other JOIN players ON key = other.player
+                 WHERE other.level = mine.level AND other.stage = mine.stage AND other.rules = mine.rules AND other.checked = 1
+                       AND NOT blocked AND (other.steps, other.sent) < (mine.steps, mine.sent)) END
+             FROM runs AS mine WHERE player = ?1 AND checked <> 2 ORDER BY rules, level, stage, checked <> 1",
+        )?;
+        let row = |r: &rusqlite::Row| {
+            Ok(Mine { level: r.get(0)?, stage: r.get(1)?, rules: r.get(2)?, steps: r.get(3)?, checked: r.get(4)?, sent: r.get(5)?, place: r.get(6)? })
+        };
+        let runs = ask.query_map([key], row)?.collect::<rusqlite::Result<_>>()?;
+        Ok(Some((name, runs)))
+    }
+
+    /// All that is known of a player goes. One who is blocked stays so, without the runs.
+    pub fn forget(&mut self, name: &str) -> rusqlite::Result<bool> {
+        let db = self.db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let runs = db.execute("DELETE FROM runs WHERE player = (SELECT key FROM players WHERE name = ?1)", [name])?;
+        let gone = db.execute("DELETE FROM players WHERE name = ?1 AND NOT blocked", [name])?;
+        db.commit()?;
+        Ok(runs + gone > 0)
+    }
+
     pub fn text(&self, id: &str) -> Result<Option<Vec<u8>>, Refused> {
         let packed: Option<Vec<u8>> = self
             .db
@@ -221,6 +297,10 @@ impl Store {
     pub fn check_others_again(&self) -> rusqlite::Result<usize> {
         self.db.execute("UPDATE runs SET checked = 0 WHERE checked = 3", [])
     }
+}
+
+fn best(r: &rusqlite::Row) -> rusqlite::Result<Best> {
+    Ok(Best { level: r.get(0)?, stage: r.get(1)?, name: r.get(2)?, steps: r.get(3)?, sent: r.get(4)?, runs: r.get(5)? })
 }
 
 fn player(db: &Transaction, key: &str, name: &str) -> Result<(), Refused> {

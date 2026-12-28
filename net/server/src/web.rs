@@ -1,13 +1,14 @@
-//! What the game asks for. Answers are lines of plain text, as in its own files.
+//! What the game asks for, in lines of plain text as in its own files, and the pages for people (`pages.rs`).
 use crate::limit::Limits;
-use crate::store::{Checked, Kept, Refused, Store, checked_name};
+use crate::pages;
+use crate::store::{Checked, Kept, Ranked, Refused, Store, checked_name};
 use axum::{
     Router,
     body::Bytes,
     extract::{ConnectInfo, Path, Request, State},
     http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
     middleware::{self, Next},
-    response::{IntoResponse, Response},
+    response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -21,6 +22,8 @@ use tower_http::{limit::RequestBodyLimitLayer, timeout::RequestBodyTimeoutLayer}
 
 type Answer = (StatusCode, String);
 const AT_ONCE: usize = 64;
+/// No script, no picture, nothing of others: only our own style.
+const CONTENT: &str = "default-src 'none'; style-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 pub struct Shared {
     pub store: Mutex<Store>,
@@ -42,6 +45,11 @@ pub fn router(shared: Arc<Shared>) -> Router {
         .route("/v1/runs/{id}", get(fetch).delete(remove))
         .route("/v1/board/{level}/{stage}/{rules}", get(board))
         .route("/v1/ranked/{rules}", get(ranked))
+        .route("/", get(async |shared| home_page(shared, Path("klassic".into())).await))
+        .route("/rules/{rules}", get(home_page))
+        .route("/stage/{level}/{stage}/{rules}", get(stage_page))
+        .route("/player/{name}", get(player_page))
+        .route("/style.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], pages::STYLE) }))
         .layer(RequestBodyLimitLayer::new(run::MOST_BYTES))
         .layer(RequestBodyTimeoutLayer::new(Duration::from_secs(20)))
         .layer(middleware::from_fn_with_state(shared.clone(), guard))
@@ -71,7 +79,8 @@ async fn guard(State(shared): State<Arc<Shared>>, request: Request, next: Next) 
     let mut answer = next.run(request).await;
     let headers = answer.headers_mut();
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"));
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CONTENT));
+    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     headers.insert(HeaderName::from_static("cross-origin-resource-policy"), HeaderValue::from_static("same-origin"));
     answer
 }
@@ -187,19 +196,68 @@ async fn board(State(shared): State<Arc<Shared>>, Path((level, stage, rules)): P
     Ok((StatusCode::OK, out))
 }
 
-/// All stages together, a line for each player: place, points, stages, and to the end the name. Equal points are an equal place.
+/// Equal points are an equal place.
+pub fn places(rows: &[Ranked]) -> impl Iterator<Item = (usize, &Ranked)> {
+    let mut before = (0, 0);
+    rows.iter().enumerate().map(move |(at, row)| {
+        if row.points != before.1 {
+            before = (at + 1, row.points);
+        }
+        (before.0, row)
+    })
+}
+
+/// All stages together, a line for each player: place, points, stages, and to the end the name.
 async fn ranked(State(shared): State<Arc<Shared>>, Path(rules): Path<String>) -> Result<Answer, Answer> {
     if !run::rules_ok(&rules) {
         return Err(refuse(StatusCode::NOT_FOUND, "no such table"));
     }
     let rows = with_store(shared, move |store| store.ranked(&rules)).await?.map_err(broken)?;
     let mut out = format!("ranked {}\n", rows.len());
-    let mut before = (0, 0);
-    for (at, row) in rows.iter().enumerate() {
-        if row.points != before.1 {
-            before = (at + 1, row.points);
-        }
-        out += &format!("player {} {} {} {}\n", before.0, row.points, row.stages, row.name);
+    for (place, row) in places(&rows) {
+        out += &format!("player {place} {} {} {}\n", row.points, row.stages, row.name);
     }
     Ok((StatusCode::OK, out))
+}
+
+type Page = Result<Html<String>, Response>;
+fn no_page() -> Response {
+    (StatusCode::NOT_FOUND, Html(pages::nothing())).into_response()
+}
+async fn ask_store<T: Send + 'static>(
+    shared: Arc<Shared>,
+    work: impl FnOnce(&mut Store) -> rusqlite::Result<T> + Send + 'static,
+) -> Result<T, Response> {
+    with_store(shared, work).await.and_then(|r| r.map_err(broken)).map_err(IntoResponse::into_response)
+}
+/// Those to choose from: the two that the game begins with, the ones that are played, and what was asked for.
+fn choices(store: &Store, rules: &str) -> rusqlite::Result<Vec<String>> {
+    let mut all = vec!["klassic".to_string(), "reskullpted".to_string()];
+    for one in store.rules()?.into_iter().chain([rules.to_string()]) {
+        if !all.contains(&one) {
+            all.push(one);
+        }
+    }
+    Ok(all)
+}
+
+async fn home_page(State(shared): State<Arc<Shared>>, Path(rules): Path<String>) -> Page {
+    if !run::rules_ok(&rules) {
+        return Err(no_page());
+    }
+    ask_store(shared, move |s| Ok(Html(pages::home(&rules, &choices(s, &rules)?, &s.ranked(&rules)?, &s.best(&rules)?, &s.newest(&rules)?)))).await
+}
+async fn stage_page(State(shared): State<Arc<Shared>>, Path((level, stage, rules)): Path<(String, String, String)>) -> Page {
+    let (Ok(level), Ok(stage)) = (level.parse(), stage.parse()) else { return Err(no_page()) };
+    if !run::place_ok(level, stage) || !run::rules_ok(&rules) {
+        return Err(no_page());
+    }
+    ask_store(shared, move |s| Ok(Html(pages::stage(level, stage, &rules, &choices(s, &rules)?, &s.board(level, stage, &rules)?)))).await
+}
+async fn player_page(State(shared): State<Arc<Shared>>, Path(name): Path<String>) -> Page {
+    if !name_ok(&name) {
+        return Err(no_page());
+    }
+    let found = ask_store(shared, move |s| s.player(&name)).await?;
+    found.map(|(name, runs)| Html(pages::player(&name, &runs))).ok_or_else(no_page)
 }
