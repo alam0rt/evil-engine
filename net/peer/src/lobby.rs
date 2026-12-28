@@ -82,6 +82,7 @@ enum Event {
     Joined(u64, Result<(Connection, Out, Lines), String>),
     FromGuest(u32, String),
     GuestLeft(u32),
+    WatcherLeft,
     FromHost(u64, String),
     HostLeft(u64),
     Watched(u64, String),
@@ -100,8 +101,10 @@ pub struct Lobby {
     fetching: Option<AbortHandle>,
     show: Show,
     watchers: Vec<(Connection, AbortHandle)>,
+    watched: usize, // so many, as the game was told
     watching: Option<AbortHandle>,
-    times: u64, // so that what comes late from an earlier lobby is not taken for this one's
+    muted: BTreeSet<EndpointId>, // by key: they stay so with another name, and in the next lobby
+    times: u64,                  // so that what comes late from an earlier lobby is not taken for this one's
     events: mpsc::Sender<Event>,
     out: mpsc::Sender<String>,
 }
@@ -152,7 +155,9 @@ pub async fn run(net: Endpoint, lan: Option<MdnsAddressLookup>, online: bool, mu
         fetching: None,
         show: Show::new(),
         watchers: Vec::new(),
+        watched: 0,
         watching: None,
+        muted: BTreeSet::new(),
         times: 0,
         events,
         out,
@@ -166,6 +171,7 @@ pub async fn run(net: Endpoint, lan: Option<MdnsAddressLookup>, online: bool, mu
             },
             Some(event) = happened.recv() => lobby.event(event).await,
         }
+        lobby.count_watchers().await;
     }
     answers.abort();
     lobby.leave();
@@ -270,6 +276,7 @@ impl Lobby {
             }
             "watch" => self.watch(rest).await,
             "unwatch" => self.unwatch(),
+            "mute" => self.mute(rest).await,
             "offer" => self.offer(rest).await,
             "fetch" => self.fetch(rest).await,
             _ => self.tell(format!("no there is no command {what:.20}")).await,
@@ -345,6 +352,43 @@ impl Lobby {
         }
     }
 
+    async fn count_watchers(&mut self) {
+        self.watchers.retain(|(link, _)| link.close_reason().is_none());
+        if self.watchers.len() != self.watched {
+            self.watched = self.watchers.len();
+            self.tell(format!("watched {}", self.watched)).await;
+        }
+    }
+
+    /// `N 1`: nothing that they say or offer gets to the game any more. Nobody else hears of it, nor do they.
+    async fn mute(&mut self, what: &str) {
+        let Some((number, on)) = what.split_once(' ').and_then(|(n, on)| Some((n.parse::<u32>().ok()?, words::yes(on)?))) else { return };
+        let Some(id) = self.members.get(&number).map(|m| m.at.id).filter(|id| *id != self.net.id()) else { return };
+        if on {
+            self.muted.insert(id);
+        } else {
+            self.muted.remove(&id);
+        }
+        self.tell(format!("muted {number} {}", u8::from(on))).await;
+        if let Some(offer) = self.offers.get(&number).cloned() {
+            self.tell_offer(number, Some(&offer)).await;
+        }
+    }
+    fn is_muted(&self, number: u32) -> bool {
+        self.members.get(&number).is_some_and(|m| self.muted.contains(&m.at.id))
+    }
+    async fn tell_offer(&self, number: u32, offer: Option<&Offer>) {
+        let offer = offer.filter(|_| !self.is_muted(number));
+        self.tell(format!("offer {number} {}", offer.map_or("-".into(), Offer::told))).await;
+    }
+    async fn tell_member(&self, number: u32) {
+        let Some(member) = self.members.get(&number) else { return };
+        self.tell(format!("member {number} {}", member.told())).await;
+        if self.is_muted(number) {
+            self.tell(format!("muted {number} 1")).await;
+        }
+    }
+
     /// `KIND PATH<tab>TITLE`, or nothing: not any more.
     async fn offer(&mut self, what: &str) {
         let me = match &self.place {
@@ -378,7 +422,7 @@ impl Lobby {
         self.keep_offer(number, offer).await;
     }
     async fn keep_offer(&mut self, number: u32, offer: Option<Offer>) {
-        self.tell(format!("offer {number} {}", offer.as_ref().map_or("-".into(), Offer::told))).await;
+        self.tell_offer(number, offer.as_ref()).await;
         match offer {
             Some(offer) => self.offers.insert(number, offer),
             None => self.offers.remove(&number),
@@ -551,6 +595,7 @@ impl Lobby {
                 }
             }
             Event::GuestLeft(number) => self.guest_leaves(number).await,
+            Event::WatcherLeft => {} // they are counted after everything that happens
             _ => {}
         }
     }
@@ -684,12 +729,14 @@ impl Lobby {
     }
     async fn said(&mut self, number: u32, text: &str) {
         self.tell_guests(&format!("chat {number} {text}"));
-        self.tell(format!("chat {number} {text}")).await;
+        if !self.is_muted(number) {
+            self.tell(format!("chat {number} {text}")).await;
+        }
     }
     async fn changed(&mut self, number: u32) {
         let Some(member) = self.members.get(&number).cloned() else { return };
         self.tell_guests(&format!("member {number} {}", member.text()));
-        self.tell(format!("member {number} {}", member.told())).await;
+        self.tell_member(number).await;
     }
 
     async fn host_says(&mut self, line: &str) -> Option<()> {
@@ -709,9 +756,8 @@ impl Lobby {
                 let member = Member::read(rest)?;
                 (number != 0 || member.at.id == host).then_some(())?;
                 (self.members.contains_key(&number) || self.members.len() < MOST_MEMBERS).then_some(())?;
-                let told = member.told();
                 self.members.insert(number, member);
-                self.tell(format!("member {number} {told}")).await;
+                self.tell_member(number).await;
                 return Some(());
             }
             "offer" if self.members.contains_key(&number) => {
@@ -724,7 +770,11 @@ impl Lobby {
                     self.send_watcher_away(member.at.id);
                 }
             }
-            "chat" if self.members.contains_key(&number) && words::is_clean(rest, MOST_TEXT) => {}
+            "chat" if self.members.contains_key(&number) && words::is_clean(rest, MOST_TEXT) => {
+                if self.is_muted(number) {
+                    return Some(());
+                }
+            }
             _ => return None,
         }
         self.tell(line.into()).await;
@@ -762,6 +812,7 @@ impl Lobby {
             self.send_watcher_away(id); // the same one once more
             let mut seat = self.show.seat();
             let ends = link.clone();
+            let events = self.events.clone();
             let task = tokio::spawn(async move {
                 let all = async {
                     while let Some(lines) = seat.next().await {
@@ -773,6 +824,9 @@ impl Lobby {
                     }
                 };
                 tokio::select! { () = all => {}, _ = ends.closed() => {} }
+                drop(out); // that ends the connection, when the last words are there
+                ends.closed().await;
+                let _ = events.send(Event::WatcherLeft).await;
             });
             self.watchers.push((link, task.abort_handle()));
             return;

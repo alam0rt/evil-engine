@@ -9,6 +9,9 @@ which is in the package, with the notices of the libraries in it (`evil-net-noti
   host's address in it. If the routers let nothing through, both need the same RELAY, which anybody can run.
 - **Watching**: only who has set OTHERS MAY WATCH ME (`spectate = 1`, off at first) can be watched, and only by members of the
   same lobby. One sees the stage from its start, quickly up to the present, and the stages after it.
+- **Mute**: left or right on a member. What they say and offer is not shown to you any more, also when they come back with another name,
+  until the game ends. They do not hear of it. CHAT NO (`chat = 0`) shows nothing that anybody says.
+- OTHERS MAY WATCH ME says how many do.
 - **Sharing**: SHARE has your maps and your quickest runs, left and right; choose one, and the others see it below your name. It goes
   from your computer to those who take it. A map gets among their own maps, a run is shown. Only one at a time, and only
   while you are in the lobby.
