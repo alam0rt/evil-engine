@@ -270,7 +270,7 @@ int ranks_watch(int go) {
 }
 
 /* ---- the page ---- */
-enum { R_SEND, R_NAME, R_SERVER, R_SPOT, R_RULES, R_FIRST };
+enum { R_SEND, R_NAME, R_SERVER, R_SPOT, R_RULES, R_RECORD, R_FIRST };
 static int can_open(void) { return network_file("ranked.txt") != 0; }
 static void again(int steps) {              /* the table, when nobody moves on for so long */
     s_count = 0;
@@ -290,7 +290,8 @@ static void opened(void) {
 }
 static int served(void) { return network_own()->server[0] != 0; }
 static int rows(void) { return served() ? R_FIRST + s_count + 1 : R_SERVER + 2; }
-static int can_choose(int row) { return row < R_FIRST || row == rows() - 1 || (!s_all && !g_titlePaused); }
+static unsigned to_beat(void) { return s_spot && !strcmp(s_rules[s_rule], "klassic") ? records_to_beat(s_spots[s_spot].level, s_spots[s_spot].part) : 0; }
+static int can_choose(int row) { return row != R_RECORD && (row < R_FIRST || row == rows() - 1 || (!s_all && !g_titlePaused)); }
 static void rules_words(const char *rules, char *out, unsigned size) {
     unsigned n = 0;
     for (; *rules && n + 3 < size; rules++) {
@@ -310,6 +311,11 @@ static void row_text(int row, char *left, char *right, unsigned size) {
     case R_NAME: snprintf(left, size, "NAME"); snprintf(right, size, "%s%s", s_writes ? s_text : network_own()->name, s_writes ? "-" : ""); return;
     case R_SERVER: snprintf(left, size, "SERVER"); snprintf(right, size, served() ? "SET" : "NONE"); return;
     case R_RULES: snprintf(left, size, "RULES"); rules_words(s_rules[s_rule], right, size); return;
+    case R_RECORD:
+        snprintf(left, size, "SPEEDRUN");
+        if (to_beat()) records_time(right, size, to_beat());
+        else snprintf(right, size, "NONE");
+        return;
     case R_SPOT:
         snprintf(left, size, "STAGE");
         if (!s_spot) snprintf(right, size, "ALL TOGETHER");
@@ -341,7 +347,7 @@ static void row_note(int row, char *out, unsigned size) {
         return;
     case R_NAME: snprintf(out, size, s_writes ? "ENTER WHEN IT IS DONE" : "WHAT STANDS IN THE TABLE. 2 TO 16 LETTERS"); return;
     case R_SERVER: snprintf(out, size, served() ? "CHOOSE THIS TO USE NONE ANY MORE" : "COPY ITS ADDRESS, THEN CHOOSE THIS"); return;
-    case R_SPOT: snprintf(out, size, s_spot ? "LEFT AND RIGHT" : "100 POINTS FOR THE QUICKEST RUN OF A STAGE, 50 FOR TWICE THE TIME"); return;
+    case R_SPOT: snprintf(out, size, to_beat() ? "THE TIME TO BEAT IS THAT OF A FILMED SPEEDRUN OF 2018" : s_spot ? "LEFT AND RIGHT" : "100 POINTS FOR THE QUICKEST RUN OF A STAGE, 50 FOR TWICE THE TIME"); return;
     case R_RULES: snprintf(out, size, s_count ? "ONLY WHAT WAS PLAYED UNDER THE SAME RULES IS COMPARED" : "NOBODY IS IN THIS TABLE YET"); return;
     }
     e = &s_table[row - R_FIRST];

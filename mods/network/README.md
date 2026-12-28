@@ -19,6 +19,7 @@ run ([net/server](https://github.com/alam0rt/evil-engine/blob/main/net/server/RE
   before too: the buttons, the settings of the mods, the version, and your name. One that could not be sent is sent later.
 - **Only what is true gets a place.** The server plays each run again with the game itself. Until then it has none, and an earlier one stays.
 - Only what was played under the same rules is compared. All together: 100 points for the quickest run of a stage, 50 for twice the time.
+- SPEEDRUN, in the tables of Klassic, is the time to beat; [records](../records/README.md) says whose that is.
 - Choose a run to watch it.
 - What has been sent stays there when this is turned off again. Whoever runs the server can take it away.
 

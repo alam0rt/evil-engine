@@ -58,6 +58,7 @@ const Counts *records_now(void);                        /* of the present visit 
 
 /* In how many parts of the game a Swirly Q or a 1970s icon was left: 0 = a 100% game. Every finished one is also Any%. */
 int records_left(const GameRecord *g);
+unsigned records_to_beat(int level, int stage);          /* that of a filmed speedrun, in steps; 0 = it has none */
 unsigned records_par(int level, int stage);              /* in steps; 0 = it has none: bosses, own maps */
 void records_time(char *out, unsigned size, unsigned steps);      /* 1:02.34 */
 const char *records_key(void);              /* what the present visit would be kept under; known after its first step */

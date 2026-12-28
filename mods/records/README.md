@@ -25,9 +25,12 @@ clayballs, enemies beaten, shots, secrets and distance. `records = 0` turns it o
   - **No shots**: no bullet and no other weapon was used, deaths included. Only where there are enemies.
   - **Every enemy**: each enemy that the stage has was beaten at least once. Most of them come back, and those
     beaten before a death count too. Mines, hover robots, bosses and what a nest throws out are not asked for.
-  - **Under par**: finished within a time that a good run needs, deaths included. The times are in `pc/par.h`,
-    made by `tools/make_par.py` from the length of the way; it says how, and what they were compared
-    with. Bosses and own maps have none.
+  - **Under par**: finished within a time that a good run needs, deaths included: a quarter more than the
+    speedrun below, or worked out from the length of the way where that has none. Bosses and own maps have none.
+- **Speedrun** is the time to beat, for 60 stages: that of a filmed Any% run of 2018 on the American disc, read
+  off its video to a tenth of a second. That game takes 60 steps a second instead of 50 and does the same in each, so
+  its times are turned into ours by steps: 40.7 seconds there are 48.9 here. Deaths are in it. Parts that it
+  went past with the red warps have none. `tools/make_par.py` has the numbers and says how; it writes `pc/par.h`.
 - Clayballs have no best: after a death they can be picked up again, and are counted again.
 - After the results that follow the last level, a page shows the same for the whole game, with the
   score. It is an **Any%** game, or **100%** when all 60 Swirly Qs and all 4 of the 1970s icons were

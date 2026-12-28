@@ -44,6 +44,11 @@ unsigned records_par(int level, int stage) {
     for (i = 0; i < sizeof(k_par) / sizeof(k_par[0]); i++) if (k_par[i].level == level && k_par[i].part == stage) return k_par[i].seconds * 50u;
     return 0;
 }
+unsigned records_to_beat(int level, int stage) {
+    size_t i;
+    for (i = 0; i < sizeof(k_par) / sizeof(k_par[0]); i++) if (k_par[i].level == level && k_par[i].part == stage) return k_par[i].record;
+    return 0;
+}
 /* Start goes past level 1, Skullmonkey Gate, also in the original: its three Qs are in no game. */
 int records_left(const GameRecord *g) {
     size_t i;
@@ -510,7 +515,7 @@ static void marks_row(const TitlePage *p, int *line) {
 }
 
 static void draw_results(const TitlePage *page) {
-    enum { ROWS = 10 };
+    enum { ROWS = 11 };
     TitlePage p = *page;
     char title[96];
     const char *note = 0;
@@ -525,6 +530,11 @@ static void draw_results(const TitlePage *page) {
     line += p.row * 2;
 
     time_row(&p, &line, c->steps, best ? &steps : 0);
+    if (!s_whole && records_to_beat(s_level, s_number)) {
+        unsigned record = records_to_beat(s_level, s_number);
+        records_time(title, sizeof(title), record);
+        row(&p, &line, "SPEEDRUN", title, 0, 0);
+    }
     number_row(&p, &line, "DEATHS", c->deaths, best ? &deaths : 0, c->deaths < deaths);
     if (s_whole) number_row(&p, &line, "SCORE", s_done.score, best ? &s_was[2] : 0, s_done.score > s_was[2]);
     number_row(&p, &line, "CLAYBALLS", c->clayballs, 0, 0);
@@ -685,7 +695,11 @@ static void level_note(int level, int part, char *out, unsigned size) {
     if (level_mark(level, part)) snprintf(out + strlen(out), size - strlen(out), "%sOFFICIAL RUN", out[0] ? ", " : "");
     {
         char words[64] = "";
-        unsigned marks = 0, par = records_par(level, part);
+        unsigned marks = 0, par = records_par(level, part), record = records_to_beat(level, part);
+        if (record) {
+            records_time(time, sizeof(time), record);
+            snprintf(out + strlen(out), size - strlen(out), "%sSPEEDRUN %s", out[0] ? ", " : "", time);
+        }
         for (i = 0; i < s_bestCount; i++) if (s_best[i].level == level && s_best[i].stage == part) marks |= s_best[i].marks;
         if (par && !(marks & RECORDS_UNDER_PAR)) {
             records_time(time, sizeof(time), par);
