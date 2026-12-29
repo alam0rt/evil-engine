@@ -566,15 +566,17 @@ static const char k_falls[] =
     "  gl_FragColor = vec4(mix(here, seen * (1.0 - dark) + light.rgb * bright * 0.55, yellow), 1.0);\n"
     "}\n";
 
-void vapour_falls(const VapourFalls *f, float x, int down, float slowX, float slowY, unsigned time, void *ot, int buffer) {
+void vapour_falls(const VapourFalls *f, int camX, int camY, int goX, int goY, unsigned time, void *ot, int buffer) {
     BUDGET(BUDGET_EFFECTS);
+    float x = camX * (goX / 65536.0f);
+    int down = -((camY * goY) >> 16);
     static LightProgram shader = { .fragment = k_falls, .name = "falls" };
     static HazePacket packets[2];
     static AirEven light;
     HazePacket *p = &packets[buffer];
     air_glass(p, &shader, air_even(&light, f->r / 255.0f, f->g / 255.0f, f->b / 255.0f), f->top + down, f->top + down - 4, x, -down, time);
-    p->slowX = slowX;
-    p->slowY = slowY;
+    p->slowX = 1 - goX / 65536.0f;
+    p->slowY = 1 - goY / 65536.0f;
     p->pace = air_pace(time, buffer);
     AddPrim(ot, p);
 }

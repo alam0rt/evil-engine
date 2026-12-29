@@ -13,7 +13,7 @@ extern "C" unsigned *vapour_flakes_room(int) { return 0; }
 extern "C" int vapour_has_flakes(int) { return 1; }
 extern "C" void vapour_flakes(int, unsigned *, int, int) { }
 extern "C" void vapour_snow(int, int, int, int, unsigned, void *, int) { }
-extern "C" void vapour_falls(const VapourFalls *, float, int, float, float, unsigned, void *, int) { }
+extern "C" void vapour_falls(const VapourFalls *, int, int, int, int, unsigned, void *, int) { }
 extern "C" void vapour_wisps(const VapourWisps *, int, int, unsigned, void *, int) { }
 extern "C" void vapour_water(const VapourLake *, const VapourWater *, int, int, unsigned, void *, int) { }
 extern "C" int vapour_fog_wanted(int) { return 0; }

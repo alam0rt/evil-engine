@@ -209,7 +209,8 @@ int  vapour_lake_wanted(void);
 int  vapour_also_wanted(void);
 int  vapour_gusts_wanted(void);              /* in Worm Graveyard; Ynt Eggs always has them */
 /* x, down: where its layer is; slowX, slowY: how much slower than the level that goes, 0 = with it, 1 = it stands still. */
-void vapour_falls(const VapourFalls *f, float x, int down, float slowX, float slowY, unsigned time, void *ot, int buffer);
+/* goX, goY: how fast its layer goes with the camera, 0x10000 = as it does. No floats here: the console has none. */
+void vapour_falls(const VapourFalls *f, int camX, int camY, int goX, int goY, unsigned time, void *ot, int buffer);
 void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, int buffer);
 void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int side, int camX, unsigned time, void *ot, int buffer);
 
