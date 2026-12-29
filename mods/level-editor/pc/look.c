@@ -209,7 +209,7 @@ Stage *map_switched(const Stage *from, const char *look, int part, const Stage *
     for (i = 0; i < from->objectCount; i++) {
         StageObject o = from->objects[i];
         if (!from->map.on) o.layer &= 15;
-        if (!from->map.on && (!map_thing_ok(s, &o) || s->objectCount >= MAP_THINGS)) { port_log("tileset: %s %d: a thing cannot be in a map: %d in layer %d", base, basePart, o.type, o.layer); gone++; continue; }
+        if (!from->map.on && (!map_thing_ok(s, &o) || s->objectCount >= MAP_THINGS)) { port_log("tileset: %s %d: a thing cannot be in a map: %d in layer %d at %d %d, box %d %d %d %d, group %d, channel %d", base, basePart, o.type, o.layer, o.x, o.y, o.l, o.t, o.r, o.b, o.group, o.channel); gone++; continue; }
         s->from[s->objectCount] = -1;
         s->objects[s->objectCount++] = o;
     }

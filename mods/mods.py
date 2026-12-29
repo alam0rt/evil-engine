@@ -34,7 +34,7 @@ def load(root=HERE):
             continue
         with open(path, 'rb') as f:
             mod = tomllib.load(f)
-        unknown = set(mod) - {'description', 'builds', 'needs', 'controls'}
+        unknown = set(mod) - {'description', 'builds', 'needs', 'needs_pc', 'controls'}
         if unknown:
             raise ModError(f'{path}: unknown {", ".join(sorted(unknown))}')
         mod.setdefault('needs', [])
@@ -68,7 +68,7 @@ def resolve(build, wanted, mods=None):
         if build not in mods[name]['builds']:
             raise ModError(f'{name} is not for the {build} build{by}')
         path.append(name)
-        for other in sorted(mods[name]['needs']):
+        for other in sorted(mods[name]['needs'] + (mods[name].get('needs_pc', []) if build == 'pc' else [])):
             visit(other)
         path.pop()
         order.append(name)

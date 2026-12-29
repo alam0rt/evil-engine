@@ -2,8 +2,9 @@
  * check_map.c  --  can a map be played, and could a PlayStation play it?
  * =============================================================================
  * Where he can get to is found from the start: along floors, with jumps of at most 6 tiles
- * up and 11 across, and falls, where no wall is in the way. Lifts and platforms that move are not
- * looked at, so an exit that is out of reach is only worth a look, not wrong.
+ * up and 11 across, and falls, where no wall is in the way. A platform that moves counts as a floor
+ * anywhere on its way. Not all is known (switches, what throws him up), so an exit that is out of reach
+ * is only worth a look, not wrong.
  * ========================================================================== */
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,9 +38,27 @@ static int fits(const Stage *s, int x, int y) {
     for (i = 0; i < 3; i++) if (y - i >= 0 && stage_kind_at(s, x, y - i) == WALL) return 0;
     return 1;
 }
+/* What carries him: everywhere in the box of that thing, and along its path, 1. */
+static U8 *carried(const Stage *s) {
+    static short way[300][2];
+    U8 *ride = calloc((size_t)s->header.width * (size_t)s->header.height, 1);
+    int i, k, n, x, y;
+    for (i = 0; i < s->objectCount; i++) {
+        const StageObject *o = &s->objects[i];
+        const ObjectKind *kind = object_kind(o);
+        if (!kind || !strstr(kind->name, "latform") || strstr(kind->name, "Harmful")) continue;
+        for (n = path_seen(s, o, way, 300), k = -1; k < n; k++) {
+            int dx = k < 0 ? 0 : way[k][0], dy = k < 0 ? 0 : way[k][1];
+            int l = k < 0 ? o->l : o->x + dx - 32, r = k < 0 ? o->r : o->x + dx + 32, t = k < 0 ? o->t : o->y + dy - 16, b = k < 0 ? o->b : o->y + dy + 16;
+            for (y = t < 0 ? 0 : t / 16; y <= b / 16 && y < s->header.height; y++)
+                for (x = l < 0 ? 0 : l / 16; x <= r / 16 && x < s->header.width; x++) ride[y * s->header.width + x] = 1;
+        }
+    }
+    return ride;
+}
 /* From each floor he gets to, all ways through the air: first up and aside, then down and aside, and never back again.
  * easy: only jumps that nobody has to try twice. */
-static U8 *reach(const Stage *s, int x, int y, int easy) {
+static U8 *reach(const Stage *s, const U8 *ride, int x, int y, int easy) {
     enum { WIDE = 2 * ACROSS + 1 };
     int w = s->header.width, h = s->header.height, left = 0, i;
     U8 *been = calloc((size_t)w * (size_t)h, 1), *air = malloc((size_t)(WIDE * (h + 1) * 2));
@@ -54,7 +73,7 @@ static U8 *reach(const Stage *s, int x, int y, int easy) {
         while (n) {
             static const signed char k_way[4][3] = { { 0, -1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 1 } };
             int now = fly[--n], falls = now & 1, dx = now / 2 % WIDE - ACROSS, fy = now / 2 / WIDE;
-            if (stands(s, x0 + dx, fy + 1) && !been[(fy + 1) * w + x0 + dx]) { been[(fy + 1) * w + x0 + dx] = 1; todo[left++] = (fy + 1) * w + x0 + dx; }
+            if ((stands(s, x0 + dx, fy + 1) || ride[(fy + 1) * w + x0 + dx]) && !been[(fy + 1) * w + x0 + dx]) { been[(fy + 1) * w + x0 + dx] = 1; todo[left++] = (fy + 1) * w + x0 + dx; }
             for (i = falls; i < 4; i++) {
                 int to = dx + k_way[i][0], ty = fy + k_way[i][1], next, side = abs(to);
                 if (side < abs(dx) || side > (easy ? 8 : ACROSS) || x0 + to < 0 || x0 + to >= w || ty < 1 || ty >= h - 1) continue;
@@ -154,12 +173,13 @@ static void check_foot(const Stage *s, int x, int y) {
     int i, k, exits = 0, near = 0, easy = 0, lost = 0, away = 0, awayX = 0, awayY = 0;
     static short way[300][2];
     char text[100];
-    U8 *been, *soft;
+    U8 *been, *soft, *ride;
     if (stage_kind_at(s, x, y) == WALL || stage_kind_at(s, x, y - 1) == WALL) say(MAP_WRONG, x, y, "THE START IS INSIDE A WALL");
     if (floor_under(s, x, y) < 0) say(MAP_WRONG, x, y, "THERE IS NO FLOOR BELOW THE START");
     else if (floor_under(s, x, y) - y < 4) say(MAP_ODD, x, y, "THE START IS TOO LOW: HE DROPS IN, 6 TILES ABOVE THE FLOOR ARE BEST");
-    been = reach(s, x, y, 0);
-    soft = reach(s, x, y, 1);
+    ride = carried(s);
+    been = reach(s, ride, x, y, 0);
+    soft = reach(s, ride, x, y, 1);
     for (i = 0; i < s->objectCount; i++) {
         const StageObject *o = &s->objects[i];
         const ObjectKind *kind = object_kind(o);
@@ -195,6 +215,7 @@ static void check_foot(const Stage *s, int x, int y) {
     if (away) { snprintf(text, sizeof(text), "%d OF THE THINGS LEAVE THE MAP ON THEIR WAY", away); say(MAP_ODD, awayX, awayY, text); }
     free(been);
     free(soft);
+    free(ride);
 }
 
 int map_check(const Stage *s, MapIssue *out, int most) {
