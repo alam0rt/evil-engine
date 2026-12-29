@@ -26,13 +26,13 @@ window: `.bin`, `.cue`, `.iso` or `.img`. A raw image (`.bin`) is best, an `.iso
 Arrows or WASD move, Space jumps, Left Shift runs, Left Ctrl shoots, Enter is Start and F11 the full screen. A controller
 works as soon as it is plugged in.
 
-The program is a 32-bit one. SDL is inside, but the system has to have the 32-bit C library and OpenGL driver;
-Steam needs them too. Without the first it says "No such file or directory", without the second that OpenGL,
-EGL or `libGL.so.1` cannot be loaded:
+The program is a 32-bit one. SDL is inside, but the system has to have the 32-bit C library, OpenGL driver
+and PulseAudio library (also with PipeWire); Steam needs them too. Without the first it says "No such file or directory", without the
+second that OpenGL, EGL or `libGL.so.1` cannot be loaded, and without the third there is no sound:
 
-    Debian, Ubuntu    sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install libc6:i386 libgl1:i386 libgl1-mesa-dri:i386
-    Fedora            sudo dnf install glibc.i686 mesa-libGL.i686 mesa-dri-drivers.i686
-    Arch              sudo pacman -S lib32-glibc lib32-mesa        # with [multilib] enabled in /etc/pacman.conf
+    Debian, Ubuntu    sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install libc6:i386 libgl1:i386 libgl1-mesa-dri:i386 libpulse0:i386
+    Fedora            sudo dnf install glibc.i686 mesa-libGL.i686 mesa-dri-drivers.i686 pulseaudio-libs.i686
+    Arch              sudo pacman -S lib32-glibc lib32-mesa lib32-libpulse        # with [multilib] enabled in /etc/pacman.conf
 
 All keys, settings, saves and languages: [port/README.md](port/README.md).
 

@@ -587,7 +587,7 @@ static void help_text(char *out, size_t size) {
         const char *mode = g->mode ? evil_play_name(evil_play_of(g->mode)) : "";
         snprintf(out, size, "%s. LIVES %d%s%s", g_titleLevels[level_index(g->level)].name, g->lives, *mode ? "\n" : "", mode);
     } else if (s_page == MAIN && row == NEW_GAME) {
-        snprintf(out, size, "RESKULLPTED OR KLASSIC");
+        snprintf(out, size, "%s", port_sound_library() ? "RESKULLPTED OR KLASSIC" : "THERE IS NO SOUND: A LIBRARY IS MISSING. README.MD SAYS WHICH");
     } else if (s_page == MAIN && row == CUSTOM_GAME) {
         snprintf(out, size, "ANY LEVEL, WITH THE MODS YOU LIKE");
     } else if (s_page == MAIN && row == MAP_MAKER) {

@@ -24,6 +24,9 @@ HostOptions g_host_options = {
 
 static int  move_fullscreen(int by) { (void)by; port_window_toggle_fullscreen(); return 1; }
 static void set_vsync(void) { port_gpu_set_vsync(g_host_options.vsync); }
+static void about_volume(char *out, unsigned size) {
+    snprintf(out, size, "%s", port_sound_library() ? "EVERYTHING TOGETHER" : "NO SOUND: A LIBRARY IS MISSING. README.MD SAYS WHICH");
+}
 static int  one_gpu(void) { return !gpu_choice_two(); }
 static void about_gpu(char *out, unsigned size) {
     snprintf(out, size, "%s", one_gpu() ? "THIS COMPUTER HAS ONLY ONE" : "QUICKER, BUT IT USES MORE BATTERY. COUNTS FROM THE NEXT START ON");
@@ -45,7 +48,7 @@ static const PortSetting k_settings[] = {
     { "films", &g_host_options.films, 0, 1, "show the films; any button skips one, Start the whole introduction",
       SETTING_GAME, "FILMS", "SHOWS THE FILMS. ANY BUTTON SKIPS ONE" },
     { "volume", &g_host_options.volume, 0, 100, "- and = while playing",
-      SETTING_SOUND, "VOLUME", "EVERYTHING TOGETHER", .step = 5, .changed = set_volume },
+      SETTING_SOUND, "VOLUME", "EVERYTHING TOGETHER", .step = 5, .changed = set_volume, .describe = about_volume },
 };
 enum { OWN_SETTINGS = sizeof(k_settings) / sizeof(k_settings[0]) };
 
