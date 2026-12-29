@@ -64,7 +64,7 @@ Of the others it says what is in the way. It has not been tried on a console, or
 
 ```
 mods/<name>/
-  mod.toml       description, builds ("pc", "psx"), needs (other mods)
+  mod.toml       description, builds ("pc", "psx"), needs (other mods), needs_pc (needed on the PC only)
   patches.py     its changes to the game's code: PATCHES and the HEADERS they use
   include/       headers
   game/*.cc      C++ like the game's own, translated with it (port/cxx/README.md)

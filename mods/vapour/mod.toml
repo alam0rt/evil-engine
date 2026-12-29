@@ -1,3 +1,4 @@
 description = "Caustic light in the mist of Soar Head"
 builds = ["pc", "psx"]
 needs = ["evil-engine"]
+needs_pc = ["title-menu"]                    # the panel is written in its letters

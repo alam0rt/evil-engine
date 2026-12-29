@@ -384,7 +384,7 @@ int map_zone_ok(const Stage *s, StageZone *z) {
 int map_thing_ok(const Stage *s, StageObject *o) {
     const ObjectKind *k = object_kind(o);
     if (!k || o->x < 0 || o->y < 0 || o->x >= s->header.width * 16 || o->y >= s->header.height * 16) return 0;
-    if (o->layer != k->layer || o->channel > 63 || o->group < 0 || o->group > 4095) return 0;
+    if (o->layer != k->layer || o->group < 0 || o->group > 4095) return 0;
     if (canal_map(s) && !canal_thing(o)) return 0;
     if (o->layer == 1 && o->type >= 141 && o->type <= 145) return 0;                /* a boss ends his own level */
     if (path_kind(o) && o->group > path_most(s) && (o->group < PATH_OWN || o->group >= PATH_OWN + s->map.pathCount)) o->group = 0;
