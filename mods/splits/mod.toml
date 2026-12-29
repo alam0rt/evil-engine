@@ -1,0 +1,3 @@
+description = "Tells speedrun timers such as LiveSplit what happens in the game"
+builds = ["pc"]
+needs = ["evil-engine"]
