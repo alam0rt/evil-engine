@@ -20,6 +20,9 @@ struct Stage;
 typedef struct OwnData {
     void *header, *tilemaps, *layers, *kinds, *objects, *zones;
     void *pixels, *tilePalettes, *tileFlags, *palettes, *paletteMotion, *sprites, *paths, *walls;
+    void *pages;                            /* asset 101: where the sprites' palettes are; 0 = as in the host */
+    void *sounds, *soundSettings;           /* 601 and 602; 0 = those of the host's first part */
+    unsigned soundsSize;
 } OwnData;
 
 typedef struct OwnStage {

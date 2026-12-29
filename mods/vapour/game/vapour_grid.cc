@@ -42,7 +42,7 @@ static void Wakes(const VapourField *f, int height, short *grid, int cols, int r
             --d->life;
         }
         step = f->time;
-        for (i = 0; i < f->count; ++i) {
+        for (i = 0; i < (f->place->stir < 0 ? 0 : f->count); ++i) {
             const Puff *p = f->puffs + i;
             if (!p->flap && (step & 7)) continue;
             Draft *d = trail + (next++ & 15);
@@ -95,7 +95,7 @@ extern "C" void vapour_grid(const VapourField *f, void *ot, int buffer) {
         int y = top + j * height;
         for (int i = 0; i <= cols; i++) {
             int x = left + i * WIDTH;
-            now[i] = Light(x + (f->x >> 3), y + (f->y >> 3), f->time & 1023);
+            now[i] = Light(x + (f->x >> 3), y + (f->y >> 3), f->clock >> 8 & 1023);
             now[i] += grid[j * (cols + 1) + i];
             if (now[i] > 255) now[i] = 255;
             if (!i || !j) continue;

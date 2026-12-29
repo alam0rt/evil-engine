@@ -56,6 +56,61 @@ static void resave(const char *folder) {
     }
 }
 
+static void put32(FILE *f, unsigned v) { fputc((int)(v & 255), f); fputc((int)(v >> 8 & 255), f); fputc((int)(v >> 16 & 255), f); fputc((int)(v >> 24), f); }
+/* The file as on the disc, but with these in the place of what it has. */
+static int bake_file(const char *path, const unsigned char *file, const void *const *now) {
+    static const unsigned k_numbers[] = { 100, 200, 201, 500, 501, 502, 503, 0 };
+    const unsigned char *data[64];
+    unsigned number[64], size[64], count, i, k, at, n = 0;
+    FILE *f;
+    memcpy(&count, file, 4);
+    for (i = 0; i < count && i < 63; i++) {
+        memcpy(&number[n], file + 4 + i * 12, 4);
+        data[n] = stage_asset(file, number[n], &size[n]);
+        for (k = 0; k_numbers[k]; k++) if (k_numbers[k] == number[n] && now[k]) {
+            data[n] = now[k];
+            if (number[n] == 501) size[n] = ((const StageHeader *)now[0])->objects * (unsigned)sizeof(StageObject);
+            if (number[n] == 502) size[n] = ((const StageHeader *)now[0])->zones * (unsigned)sizeof(StageZone);
+        }
+        n++;
+    }
+    if (!(f = fopen(path, "wb"))) return 0;
+    put32(f, n);
+    for (at = 4 + n * 12, i = 0; i < n; at += (size[i] + 3) & ~3u, i++) { put32(f, number[i]); put32(f, size[i]); put32(f, at); }
+    for (i = 0; i < n; i++) {
+        fwrite(data[i], 1, size[i], f);
+        for (k = size[i]; k & 3; k++) fputc(0, f);
+    }
+    return !fclose(f);
+}
+/* PORT_BAKE=folder: the maps that are not on the disc, as they would be there, with what the editor changed: for
+ * tools/psx_disc.py. A changed number of things or zones is in the sizes too. */
+static void bake(const char *folder) {
+    StageLevel levels[32];
+    char path[1200];
+    int i, count = stage_levels(levels, 32);
+    for (i = 0; i < count; i++) {
+        const char *from = stage_file(levels[i].id, 1);
+        StageView v;
+        Stage *made, *s;
+        int done;
+        if (levels[i].number < 26 || levels[i].number == MAP_LEVEL || !(made = stage_open(i, 1))) continue;
+        s = stage_copy(made);
+        if (from && !stage_newer(from)) stage_load(s, from);
+        stage_view(s, &v);
+        {
+            const void *const now[] = { v.header, v.tilemaps, v.layers, v.kinds, v.objects, v.zones, v.paths };
+            snprintf(path, sizeof(path), "%s/%s.tiles", folder, levels[i].id);
+            done = bake_file(path, s->tileFile, now);
+            snprintf(path, sizeof(path), "%s/%s.map", folder, levels[i].id);
+            done = done && bake_file(path, s->mapFile, now);
+        }
+        port_log("bake: %s: %s%s", levels[i].id, done ? "written" : "cannot be written", from ? ", with its stage file" : "");
+        stage_free_copy(s);
+        stage_close(made);
+    }
+}
+
 static void loop(void) {
     static int read;
     static unsigned at;                     /* PORT_EDIT=n: at that step, for tests */
@@ -75,6 +130,16 @@ static void loop(void) {
     }
     if (getenv("PORT_RESAVE") && port_bios_vblank_count() >= 5) {
         resave(getenv("PORT_RESAVE"));
+        port_pad_request_quit();
+        return;
+    }
+    if (getenv("PORT_BAKE") && port_bios_vblank_count() >= 5) {
+        bake(getenv("PORT_BAKE"));
+        port_pad_request_quit();
+        return;
+    }
+    if (getenv("PORT_CUTS") && port_bios_vblank_count() >= 5) {
+        map_cuts_all();
         port_pad_request_quit();
         return;
     }

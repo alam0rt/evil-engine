@@ -5,9 +5,11 @@
  * louder and the higher. It comes in gusts, and not the same on both sides.
  * ========================================================================== */
 #include <math.h>
+#include <stdlib.h>
 #include "atmosphere.h"
 #include "evil.h"
 #include "title.h"
+#include "view.h"
 
 static int on(void) { return own_stage_here() == FALL_LEVEL; }
 static volatile float s_wind, s_heat;
@@ -16,8 +18,9 @@ static void frame(void) {
     static int seen;
     int moves = on() && seen != g_fall.steps;       /* not in a menu */
     seen = g_fall.steps;
-    s_wind = moves ? g_fall.wind : 0;
-    s_heat = moves ? g_fall.heat : 0;
+    g_viewTied = on();
+    s_wind = moves ? (float)g_fall.wind / 256 : 0;
+    s_heat = moves ? (float)g_fall.heat / 256 : 0;
 }
 
 static void sound(short *lr, int frames, int music) {
@@ -47,12 +50,36 @@ static void sound(short *lr, int frames, int music) {
     }
 }
 
+/* PORT_FALL_PILOT=1: along the clayballs to the ground, as well as can be. =2: he presses nothing.
+ * To see that the map can be finished, and that it cannot be slept through. */
+int fall_way(int y);
+int fall_pilot(int x, int y, int ground) {
+    enum { LEFT = 0x8000, RIGHT = 0x2000 };
+    static int how = -1;
+    if (how < 0) how = getenv("PORT_FALL_PILOT") ? atoi(getenv("PORT_FALL_PILOT")) : 0;
+    if (!how) return -1;
+    if (how == 2) return 0;
+    {
+        static int way, keep, moon;
+        int to = fall_way(y + (ground ? 260 : y < AIR_BEGINS ? 40 : 130));
+        /* On a moon: off it on the side where it goes on, and clear of its edge. */
+        if (ground && y < AIR_CALM) {
+            if (abs(y - moon) > 90) way = to >= x ? RIGHT : LEFT;
+            moon = y;
+            keep = 30;
+            return way;
+        }
+        if (keep && --keep) return way;
+        return to > x + 6 ? RIGHT : to < x - 6 ? LEFT : 0;
+    }
+}
+
 static void init(void) {
     static const TitleLevel k_level = { FALL_LEVEL, 1, 0, "FREE FALL" };
     title_add_level(&k_level);
 }
 static const char *unofficial(void) { return on() ? "NOT ON THE DISC" : 0; }
 static int more_memory(void) { return on() ? EVIL_MORE_EFFECTS : 0; }
-static float muffle(void) { return on() ? g_fall.space : 0; }
+static float muffle(void) { return on() ? (float)g_fall.space / 256 : 0; }
 const EvilMod evil_atmosphere = { .name = "atmosphere", .more_memory = more_memory, .init = init, .frame = frame, .sound = sound, .muffle = muffle,
                                   .unofficial = unofficial };

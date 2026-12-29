@@ -10,6 +10,9 @@ original clouds.
 
 ## A place
 
+A mod with a map of its own can have `vapour_guest` (`include/vapour.h`) instead of a row, and change its colour and depth while it is played, as
+`atmosphere` does.
+
 Each has a row in `game/vapour_places.cc`: level and stage, tint, how far back the vapour is, which of the
 stage's layers it takes the place of, and what its sprites do to the air besides moving through it (a wingbeat, or
 nothing at all). A stage without a row has no vapour, and only layers that its row names are hidden. They are

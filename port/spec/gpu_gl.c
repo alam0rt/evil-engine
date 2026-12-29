@@ -1049,6 +1049,7 @@ static struct {
     int   kx, ky, firstX, lastX, lastY;
     u_int first;
 } s_repeat;
+static int fitted(void) { return s_repeat.size != 1.0f || s_repeat.moveX != 0.0f || s_repeat.moveY != 0.0f; }
 
 static int floor_div(int a, int b) {
     return a >= 0 ? a / b : -((b - 1 - a) / b);
@@ -1059,7 +1060,7 @@ static void repeat_place(void) {
     int turnX = (s_repeat.mirror & REPEAT_MIRROR_X) && (s_repeat.kx & 1);
     int turnY = (s_repeat.mirror & REPEAT_MIRROR_Y) && (s_repeat.ky & 1);
     glLoadIdentity();
-    if (s_repeat.size != 1.0f) {            /* the corner stays where the draw offset puts it */
+    if (fitted()) {            /* the corner stays where the draw offset puts it */
         float size = s_repeat.size, x = s_draw_off_x + s_move_x, y = s_draw_off_y + s_move_y;
         glTranslatef(x + s_repeat.moveX + size * (moveX - x), y + s_repeat.moveY + size * (moveY - y), 0.0f);
         glScalef(size, size, 1.0f);
@@ -1075,7 +1076,7 @@ static void repeat_begin(u_int first) {
     /* Whole pixels on both sides of where it is. */
     int left = s_draw_off_x + (int)floorf(s_move_x), right = s_draw_off_x + (int)ceilf(s_move_x);
     int top = s_draw_off_y + (int)floorf(s_move_y), bottom = s_draw_off_y + (int)ceilf(s_move_y);
-    if (s_repeat.size != 1.0f) {            /* as seen from the layer */
+    if (fitted()) {            /* as seen from the layer */
         float size = s_repeat.size;
         left = (int)floorf((left + s_repeat.moveX + s_margin) / size) - (int)(s_margin);
         right = left + 1;
@@ -1171,7 +1172,7 @@ static void tile_add(const SPRT_16 *s, int raw, int abe) {
     int rate = (int)(s_cur_tpage >> 5) & 3, i;
     float x = s->x0 + s_draw_off_x + s_move_x, y = s->y0 + s_draw_off_y + s_move_y;
     /* Made bigger, a pixel of the output can lie just on the edge, where the next picture begins. */
-    float in = s_repeat.state == REPEATING && s_repeat.size != 1.0f ? 0.02f : 0.0f;
+    float in = s_repeat.state == REPEATING && fitted() ? 0.02f : 0.0f;
     struct tile_corner *c;
     if (s_tile_count == TILES_MAX || (abe && s_glass_count && rate != s_glass_rate)) tiles_flush();
     c = &s_tiles[s_tile_count++ * 4];

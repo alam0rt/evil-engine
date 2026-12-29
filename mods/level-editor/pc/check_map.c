@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "disc_assets.h"
 #include "editor.h"
@@ -218,6 +219,19 @@ static void check_foot(const Stage *s, int x, int y) {
     free(ride);
 }
 
+/* The longest few; the first says how many there are. */
+static void check_cuts(const Stage *s) {
+    MapCut cuts[4];
+    int n = map_cuts(s, 0, cuts, 4), i, x, y;
+    for (i = 0; i < n && i < 4; i++) {
+        char text[100], all[24] = "";
+        if (!i && n > 4) snprintf(all, sizeof(all), " (AND %d MORE)", n - 1);
+        snprintf(text, sizeof(text), MAP_CUT " %s: %d TILES IN LAYER %d%s", map_cut_side(cuts[i].side), cuts[i].tiles, cuts[i].layer, all);
+        map_cut_place(s, &cuts[i], &x, &y);
+        say(MAP_ODD, x, y, text);
+    }
+}
+
 int map_check(const Stage *s, MapIssue *out, int most) {
     int x = s->header.startX, y = s->header.startY;
     char text[100];
@@ -228,6 +242,7 @@ int map_check(const Stage *s, MapIssue *out, int most) {
     if (x < 0 || y < 0 || x >= s->header.width || y >= s->header.height) { say(MAP_WRONG, -1, -1, "THE START IS OUTSIDE OF THE MAP"); return s_count; }
     if (canal_map(s)) check_canal(s, x, y);
     else check_foot(s, x, y);
+    check_cuts(s);
     map_load_of(s, &load);
     if (load.things > load.thingsMost) { snprintf(text, sizeof(text), "PC ONLY: %d THINGS, THE ORIGINAL HAS %d AT MOST", load.things, load.thingsMost); say(MAP_PC_ONLY, -1, -1, text); }
     if (load.near > load.nearMost) { snprintf(text, sizeof(text), "PC ONLY: %d THINGS NEAR EACH OTHER, THE ORIGINAL HAS %d AT MOST", load.near, load.nearMost); say(MAP_PC_ONLY, -1, -1, text); }
@@ -241,7 +256,8 @@ void map_test(const char *folder) {
     const char *only = getenv("PORT_TEST_ONLY");       /* these levels, */
     const char *part = getenv("PORT_TEST_PART");       /* and of them this part */
     StageLevel levels[32];
-    int i, k, c, n = stage_levels(levels, 32), made = 0, bad = 0, most;
+    clock_t spent = 0;
+    int i, k, c, n = stage_levels(levels, 32), made = 0, bad = 0, sliced = 0, most;
     for (i = 0; i < n; i++) for (k = 1; map_base_can(levels[i].id) && (!only || strstr(only, levels[i].id)) && k <= levels[i].stages; k++) {
         if (part && k != atoi(part)) continue;
         Stage *base = stage_open(i, k);
@@ -252,7 +268,7 @@ void map_test(const char *folder) {
             char path[1200], why[200] = "";
             MapIssue issues[20];
             Stage *map, *again;
-            int count, q, differ = 0, look = c == 2 && most == 3;
+            int count, q, wrong = 0, differ = 0, look = c == 2 && most == 3;
             strcpy(r.base, levels[i].id);
             r.part = k; r.closed = c; r.height = c ? 60 : 40; r.width = c ? 80 : 180; r.seed = i * 100 + k; r.rough = k % 4; r.enemies = 2; r.treats = 2;
             if (most > 3) { r.closed = c & 1; r.rough = c % 4; r.width = 60 + c * 37; r.height = 16 + c * c % 7 * 13; r.enemies = c / 3; r.seed = c * 991 + 1; }
@@ -260,7 +276,11 @@ void map_test(const char *folder) {
             if (look) {
                 for (q = 1; map_play_of(levels[(i + k + q) % n].id) != MAP_FOOT || !map_base_can(levels[(i + k + q) % n].id); q++) { }
                 map = map_from_stage(r.base, k, levels[(i + k + q) % n].id, 1);
-            } else map = map_generate(&r, j);
+            } else {
+                clock_t from = clock();
+                map = map_generate(&r, j);
+                spent += clock() - from;
+            }
             if (!map) { port_log("maps: %s %d has no floor to build with", r.base, k); if (look) bad++; continue; }
             made++;
             snprintf(map->map.title, sizeof(map->map.title), "%s %d %s", r.base, k, look ? "LOOK" : c ? "FLOORS" : "OPEN");
@@ -279,7 +299,7 @@ void map_test(const char *folder) {
                 differ |= map->map.pathCount != again->map.pathCount || memcmp(map->map.paths, again->map.paths, sizeof(map->map.paths[0]) * (size_t)map->map.pathCount) != 0;
                 differ |= strcmp(map->map.key, again->map.key) || strcmp(map->map.title, again->map.title);
             }
-            if (again && most == 3) {       /* another tileset and back again, with the map and without what it was like */
+            if (again && most == 3 && !getenv("PORT_TEST_CUTS")) {       /* another tileset and back again, with the map and without what it was like */
                 const char *there = levels[(i + k + c) % n].id, *own = map->map.look[0] ? map->map.look : map->map.base;
                 int ownPart = map->map.look[0] ? map->map.lookPart : map->map.part, step;
                 Stage *other = map_base_can(there) && map_play_of(there) == MAP_FOOT ? map_switched(map, there, 1, NULL) : NULL;
@@ -298,16 +318,26 @@ void map_test(const char *folder) {
                 stage_close(other);
             }
             count = again && !look ? map_check(again, issues, 20) : 0;
-            for (q = 0; q < count; q++) if (issues[q].how) port_log("maps: %s: %s", path + strlen(folder) + 1, issues[q].text);
+            for (q = 0; q < count; q++) wrong |= issues[q].how && !strstr(issues[q].text, MAP_CUT);
+            for (q = 0; q < count; q++) if (issues[q].how && (wrong || getenv("PORT_TEST_CUTS"))) port_log("maps: %s: %s", path + strlen(folder) + 1, issues[q].text);
+            if (again && !look) {
+                MapCut some[1];
+                int cuts = map_cuts(again, 0, some, 1);
+                sliced += cuts;
+                if (getenv("PORT_TEST_CUTS")) {     /* =pictures: and each map as one */
+                    port_log("maps: %s: %d cuts", path + strlen(folder) + 1, cuts);
+                    if (!strcmp(getenv("PORT_TEST_CUTS"), "pictures")) { char to[1300]; snprintf(to, sizeof(to), "%s.ppm", path); map_picture(again, to); }
+                }
+            }
             if (differ || why[0]) port_log("maps: %s: read again it differs. %s", path + strlen(folder) + 1, why);
-            bad += differ || why[0] || (count && issues[0].how);
+            bad += differ || why[0] || wrong;
             stage_close(again);
             stage_close(map);
         }
         joiner_free(j);
         stage_close(base);
     }
-    port_log("maps: %d made, %d bad", made, bad);
+    port_log("maps: %d made, %d bad, %d cuts, %.1f s to think of them", made, bad, sliced, (double)spent / CLOCKS_PER_SEC);
 }
 
 /* For tools/make_par.py: what each stage of the disc is to walk on, and what is where, as text. */

@@ -25,7 +25,7 @@
 extern "C" {
 char *getenv(const char *name);
 int g_viewMargin, g_viewMarginY, g_viewEdge, g_viewAround, g_viewFree;
-int g_viewAdaptive, g_viewTransition;
+int g_viewAdaptive, g_viewTransition, g_viewTied;
 int g_playMargin, g_playMarginY, g_playEdge, g_viewKept;
 int (*g_viewFar)(void);
 }
@@ -176,6 +176,16 @@ static int fit_layer(const LayerNote *n, s16 drawX, s16 drawY, Fit *f) {
     float wasX, wasY, isX, isY, x, y;
     if ((!g_viewMarginY && !g_viewAdaptive) || !n || n->room || !n->levelH || (n->wrapX && n->wrapY)) return 0;
     if (n->scrollX < 0 || n->scrollX >= NEAR || n->scrollY < 0 || n->scrollY >= NEAR) return 0;
+    /* Tied to the height: as big as ever. Its top is still at the top of the level's picture, and its end at the end. */
+    if (g_viewTied && n->wrapX) {
+        s32 way = n->levelH - high;
+        float at = way > 0 ? (float)(g_pGameState->camY - g_viewMarginY) / way : 0.5f;
+        at = at < 0 ? 0 : at > 1 ? 1 : at;
+        f->size = 1;
+        f->moveX = 0;
+        f->moveY = g_viewMarginY * (1.0f - share(n->scrollY)) * (2 * at - 1);
+        return 1;
+    }
     wasX = made_for(VIEW_W, n->levelW, n->scrollX);
     wasY = made_for(VIEW_H, n->levelH, n->scrollY);
     isX = made_for(wide, n->levelW, n->scrollX);

@@ -7,6 +7,8 @@
 #include "map_air.h"
 #include "vapour.h"
 
+extern "C" const VapourPlace *vapour_guest(int level, int stage) __attribute__((weak));
+
 /* Only remember the last placement. Never follow a saved entity pointer. */
 struct Track {
     Entity *owner;
@@ -20,6 +22,7 @@ struct Tracks {
 static Tracks tracks[2];
 static Tracks *now, *last;
 static VapourField fog;
+static int camX, camY;
 static const VapourPlace *place;
 static void *hidden[MAX_HIDDEN];
 static int hiddenCount;
@@ -37,7 +40,7 @@ static VapourPlace own;                 /* of a map that says itself what is in 
 static void OwnPlace(const EvilAir *a, int level, int stage) {
     VapourPlace p = { (u8)level, (u8)stage, (u8)a->r, (u8)a->g, (u8)a->b, 1040, 0, 0, 0, 1, 0, 0,
                       { a->wind, (s16)-a->up, 0, 0, a->sway, a->swirl }, 1, a->fog, a->high, 0,
-                      a->fogSize, (s16)(a->fogSpeed ? a->fogSpeed : -1), (s16)(a->stir ? a->stir : -1), (s16)(a->large ? a->large : -1) };
+                      a->fogSize, (s16)(a->fogSpeed ? a->fogSpeed : -1), (s16)(a->stir ? a->stir : -1), (s16)(a->large ? a->large : -1), 0 };
     static const u8 grains[AIR_GRAINS] = { VAPOUR_NOTHING, VAPOUR_SNOW, VAPOUR_DUST, VAPOUR_EMBERS };
     p.grains = grains[a->grains];
     p.grainCount = a->grains ? a->count : 0;
@@ -69,6 +72,8 @@ extern "C" void vapour_stage(int level, int stage) {
     }
     for (int i = 0; i < vapour_placeCount; i++)
         if ((!vapour_places[i].level || vapour_places[i].level == level) && (!vapour_places[i].stage || vapour_places[i].stage == stage)) place = &vapour_places[i];
+    const VapourPlace *guest = vapour_guest ? vapour_guest(level, stage) : 0;
+    if (guest) place = guest;
     if (!place || place->fires || place->fog) {
         const VapourPlace *other = vapour_elsewhere(level, stage);
         if (other) place = other;
@@ -168,8 +173,12 @@ extern "C" void vapour_begin(void *world) {
     now->count = 0;
     if (g->frame != fog.time + 1) last = 0;
     fog.time = g->frame;
-    fog.x = g->camX;
-    fog.y = g->camY;
+    camX = g->camX;
+    camY = g->camY;
+    int pace = place->pace && !place->among ? place->pace : 100;
+    fog.x = camX * pace / 100;
+    fog.y = camY * pace / 100;
+    fog.clock = pace == 100 ? fog.time << 8 : fog.clock + pace * 256 / 100;
     int lit = !place->fog || fog.foggy;
     fog.r = lit ? place->r : 0;
     fog.g = lit ? place->g : 0;
@@ -186,8 +195,8 @@ extern "C" void vapour_begin(void *world) {
     for (int i = 0; i < eventCount; i++) {
         Puff *p = &fog.puffs[fog.count++];
         *p = events[i];
-        p->x -= fog.x;
-        p->y -= fog.y;
+        p->x -= camX;
+        p->y -= camY;
     }
     eventCount = 0;
 }
@@ -211,8 +220,8 @@ static void Burns(Entity *e) {
         if (f->sprite != e->spriteId || e->frame < f->first || e->frame > f->last || fog.fireCount == MAX_FIRES) continue;
         int left = e->flipX ? -e->box.l - e->box.r : e->box.l, top = e->flipY ? -e->box.t - e->box.b : e->box.t;
         Fire *to = &fog.fires[fog.fireCount++];
-        to->x = e->WorldX() - fog.x + (left * (e->scaleX >> 8) >> 8);
-        to->y = e->WorldY() - fog.y + (top * (e->scaleY >> 8) >> 8);
+        to->x = e->WorldX() - camX + (left * (e->scaleX >> 8) >> 8);
+        to->y = e->WorldY() - camY + (top * (e->scaleY >> 8) >> 8);
         to->w = e->box.r * (e->scaleX >> 8) >> 8;
         to->h = e->box.b * (e->scaleY >> 8) >> 8;
         to->heat = f->heat;
@@ -267,8 +276,8 @@ extern "C" void vapour_sprite(void *entity) {
             flap = cue->down;
         if (!flap && !dx && !dy) return;
         Puff *p = &fog.puffs[fog.count++];
-        p->x = t->x - fog.x;
-        p->y = t->y - fog.y + (((e->box.t + e->box.b / 2) * e->baseScaleY) >> 16);
+        p->x = t->x - camX;
+        p->y = t->y - camY + (((e->box.t + e->box.b / 2) * e->baseScaleY) >> 16);
         if (flap) p->y -= (cue->lift * e->baseScaleY) >> 16;
         p->dx = dx;
         p->dy = dy;

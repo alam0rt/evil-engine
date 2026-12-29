@@ -252,7 +252,7 @@ void platform_use(int here, int tx, int ty) {
         s_pick = IDLE;
         if (r - l < 1) break;                               /* only a click */
         change();
-        s_chosen = platform_add(s_now, j, l, s_row, r - l + 1, s_look++);
+        s_chosen = platform_add(s_now, j, l, s_row, r - l + 1, s_look++ | JOIN_NEAT);
         if (s_chosen >= 0 && abs(s_now->map.platforms[s_chosen].got - s_now->map.platforms[s_chosen].width) > 1) {
             note("The nearest that this stage has is %d wide", s_now->map.platforms[s_chosen].got);
         }
@@ -289,7 +289,7 @@ void platform_use(int here, int tx, int ty) {
 static void another(void) {
     Joiner *j = platform_joiner(s_now);
     if (s_chosen < 0 || s_chosen >= s_now->map.platformCount) { s_look++; return; }
-    if (j) redo(j, s_chosen, s_now->map.platforms[s_chosen].x, s_now->map.platforms[s_chosen].y, s_now->map.platforms[s_chosen].width, s_look++ * 131);
+    if (j) redo(j, s_chosen, s_now->map.platforms[s_chosen].x, s_now->map.platforms[s_chosen].y, s_now->map.platforms[s_chosen].width, (s_look++ * 131 & 0xFFFFFF) | JOIN_NEAT);
 }
 static void away(void) {
     Joiner *j = platform_joiner(s_now);

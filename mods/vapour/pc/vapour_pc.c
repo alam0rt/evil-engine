@@ -334,7 +334,7 @@ void vapour_render(const VapourField *source, void *ot, int buffer) {
     }
     p->only = (SheetBox){ 0, 0, 0, 0 };
     if (f->foggy && !mist_foggy(&p->only)) return;
-    p->time = f->time * 0.012f;
+    p->time = f->clock / 256.0f * 0.012f;
     p->grow = f->foggy ? f->place->fogSize / 100.0f : 0;
     if (f->foggy && f->place->fogSpeed) p->time *= f->place->fogSpeed < 0 ? 0 : f->place->fogSpeed / 100.0f;
     p->r = f->r / 255.0f;

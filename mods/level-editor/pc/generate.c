@@ -44,7 +44,7 @@ static const struct { int type, wide; } k_walkers[] = {
 };
 enum { WALKERS = sizeof(k_walkers) / sizeof(k_walkers[0]) };
 
-typedef struct Maker { Stage *s; Joiner *j; const MapRecipe *r; int walkers[WALKERS], walkerCount, flyers[8], flyerCount, look, sinceFlag, plain; } Maker;     /* plain: nothing above, and small gaps */
+typedef struct Maker { Stage *s; Joiner *j; const MapRecipe *r; int walkers[WALKERS], walkerCount, flyers[8], flyerCount, look, sinceFlag, plain; int last[6], lastAt; } Maker;     /* plain: nothing above, and small gaps */
 
 /* Those that the base has: their sprites are there, and they belong. */
 static void find_walkers(Maker *m, const Stage *base) {
@@ -101,27 +101,34 @@ static int floor_near(const Stage *s, int x0, int x1, int y0, int y1) {
 }
 /* One that fits: not cut off, not into what is there, and at most so deep. Some levels have only thick slabs, some only wide
  * pieces, so it is the best of a few. */
-enum { TRIES = 10, FINE = 40, ANY = 99, HEAD = 4 };        /* HEAD: rows that he needs above a floor, with one to spare */
-typedef struct Pick { int width, look, clash, solid, seen, got; } Pick;
+enum { TRIES = 24, FINE = 40, ANY = 99, HEAD = 4, GAP = 7 };        /* HEAD: rows that he needs above a floor, with one to spare */
+typedef struct Pick { int width, look, clash, solid, seen, got, piece, sliced; } Pick;
 static Pick pick(Maker *m, int width, int x, int row, int solid, int seen) {     /* x -1 = never mind what is there */
     Pick best = { 0 };
     int tries, least = 1 << 30, want = width;
     for (tries = 0; tries < TRIES && least > FINE; tries++) {
-        Pick n = { want, (m->r->seed * 31 + m->look++) & 0xFFFFFF, 0, 0, 0, 0 };
+        Pick n = { want, ((m->r->seed * 31 + m->look++) & 0xFFFFFF) | JOIN_NEAT, 0, 0, 0, 0, 0, 0 };
         Platform p;
-        int bad;
+        int bad, k, again = 0;
         joiner_make(m->j, want, n.look, &p);
         joiner_depth(m->j, &p, &n.solid, &n.seen);
         n.got = p.width;
+        n.sliced = p.sliced;
         if (x >= 0) n.clash = joiner_clash(m->j, &p, m->s, x, row);
-        bad = (n.solid > solid) * 100000 + (n.seen > seen) * 2000 + n.clash * 50 + p.cut * 400 + p.torn * 20 + p.worst * 2 + (n.got > width + 6 ? (n.got - width - 6) * 30 : 0);
+        bad = (n.solid > solid) * 100000 + (n.seen > seen) * 2000 + n.clash * 1000 + p.sliced * 80 + (x < 0 ? (p.count - p.width) * 60 : 0) + p.cut * 400 + p.torn * 20 + p.worst * 2 + (n.got > width + 6 ? (n.got - width - 6) * 30 : 0);
+        /* Rather something else than one of the last few, but not at any price. */
+        n.piece = p.strip[p.before + p.width / 2];
+        for (k = 0; k < 6; k++) again += abs(m->last[k] - n.piece) < 5 ? 1 + (k == (m->lastAt + 5) % 6) : 0;
+        bad += again * 350;
         if (bad < least) { least = bad; best = n; }
         if (n.got > width + 6 && want > 4) want--;
     }
     return best;
 }
+static void used(Maker *m, const Pick *p) { m->last[m->lastAt++ % 6] = p->piece; }
 static int put(Maker *m, const Pick *p, int x, int row) {
     platform_add(m->s, m->j, x, row, p->width, p->look);
+    used(m, p);
     return p->got;
 }
 
@@ -191,8 +198,13 @@ static void make_open(Maker *m) {
 static void make_closed(Maker *m) {
     Stage *s = m->s;
     const MapRecipe *r = m->r;
-    int each = 10 + r->rough, floors, n, x, i;
+    int each = 10 + r->rough, floors, n, x, i, high;
     Pick thin = pick(m, 40, -1, 0, each - HEAD, each - 1);
+    /* Further apart if what fits in between is cut, and what is deeper is not. */
+    for (high = each + 2; high <= 24 && high * 2 + 6 <= r->height && thin.sliced > 24; high += 2) {
+        Pick q = pick(m, 40, -1, 0, high - HEAD, high - 1);
+        if (q.sliced * 3 < thin.sliced * 2) { thin = q; each = high; }
+    }
     if (each < thin.solid + HEAD) each = thin.solid + HEAD;             /* this level has nothing thinner */
     if (each < thin.seen + 1) each = thin.seen + 1;
     floors = (r->height - 6) / each;
@@ -200,19 +212,28 @@ static void make_closed(Maker *m) {
     if (floors > 24) floors = 24;
     for (n = 0; n < floors; n++) {
         int row = 8 + n * each, right = n & 1, bottom = n == floors - 1;       /* the way on is at the left on odd ones */
-        int from = 3 + (right && !bottom ? 6 : 0), to = r->width - 3 - (!right && !bottom ? 6 : 0), begun, pass, aside = 0, look = m->look, end = 0, at[64], wide[64], pieces = 0;
+        int from = 3 + (right && !bottom ? 6 : 0), to = r->width - 3 - (!right && !bottom ? 6 : 0), begun, pass, aside = 0, look = m->look, end = 0, over, at[64], wide[64], pieces = 0;
         U32 seed = s_seed;
+        Maker before = *m;
         Platform p;
         /* Where he comes down there has to be floor up to the wall, and pieces seldom fill all of it: so first only
          * how long they get, then the same ones as far to that side as they go. */
         for (pass = 0; pass < 2; pass++) {
             m->look = look;
+            memcpy(m->last, before.last, sizeof(m->last));      /* the same ones both times */
+            m->lastAt = before.lastAt;
             s_seed = seed;
+            over = 0;
             for (x = from; x < to; ) {
                 int room = to - x, want = room > 60 ? 40 + roll(20) : room, w;
                 Pick q = pick(m, want, -1, row, each - HEAD, each - 1);
                 joiner_make(m->j, q.width, q.look, &p);
+                /* What hangs out at the sides is not to be in the one before: a gap that one jumps with ease. */
+                if (x > from && over + p.before > 0) x += over + p.before > GAP ? GAP : over + p.before;
+                if (to - x < 5) break;      /* no room is left */
+                over = p.count - p.before - p.width;
                 w = pass ? put(m, &q, x + aside, row) : q.got;
+                if (!pass) used(m, &q);
                 if (pass && x > from && w >= 6 && pieces < 64) { at[pieces] = x + aside; wide[pieces++] = w; }
                 end = x + w;
                 x = end + (p.cut ? 0 : 1);  /* pieces that end stand a step apart */
@@ -261,14 +282,17 @@ static Stage *make_one(const MapRecipe *r, Joiner *j, int plain) {
 Stage *map_generate(const MapRecipe *want, Joiner *j) {
     MapRecipe r = *want;
     Stage *best = NULL;
-    int tries, k, worst = 1000, water = map_play_of(want->base) == MAP_WATER;
-    for (tries = 0; tries < 12 && worst; tries++, r.seed += 7919) {
+    int tries, k, cuts, least = 1 << 30, worst = 1000, water = map_play_of(want->base) == MAP_WATER;
+    for (tries = 0; tries < 12 && (worst || (least && tries < 3)); tries++, r.seed += 7919) {
+        MapCut some;
         MapIssue issues[20];
         Stage *map = water ? canal_generate(&r) : make_one(&r, j, tries > 7);
         int count = map ? map_check(map, issues, 20) : 0, bad = 0;
         if (!map) return NULL;
-        for (k = 0; k < count; k++) bad += issues[k].how == MAP_WRONG ? 100 : strstr(issues[k].text, MAP_LOST) || strstr(issues[k].text, MAP_HARD) ? 50 : issues[k].how;
-        if (bad < worst) { stage_close(best); best = map; worst = bad; }
+        for (k = 0; k < count; k++) if (!strstr(issues[k].text, MAP_CUT)) bad += issues[k].how == MAP_WRONG ? 100 : strstr(issues[k].text, MAP_LOST) || strstr(issues[k].text, MAP_HARD) ? 50 : issues[k].how;
+        /* And of those that can be played, the one with the least cut off; but not for ever. */
+        cuts = map_cuts(map, 0, &some, 1);
+        if (bad < worst || (bad == worst && cuts < least)) { stage_close(best); best = map; worst = bad; least = cuts; }
         else stage_close(map);
     }
     return best;

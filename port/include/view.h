@@ -49,6 +49,8 @@ extern int (*g_viewFar)(void);
 void port_gpu_note_source(void *packet, int x, int y);
 /* Room for a packet of this frame, when the game's own has run out. Never 0. */
 void *port_view_packet(unsigned bytes);
+/* 1 = what is far away belongs to a height of this level (a deep shaft): zoomed out, layers that repeat sideways are not made bigger. */
+extern int g_viewTied;
 int  port_view_forced(void);        /* PORT_VIEW=<width>, for tests; else 0    */
 int  port_view_exact(void);         /* PORT_EXACT=1: draw as the console, 256 lines and 5 bits for a colour */
 
