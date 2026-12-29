@@ -38,6 +38,8 @@ PORT_GL_OPTIONAL(PORT_GL_POINTER)
 
 /* Once there is a context. Not 0: something is missing, and the player was told (port_fail with this text). */
 int port_gl_load(const char *plain);
+/* From the text of both shaders; 0 = it cannot be used, and the log says why (spec/gpu_gl.c). */
+GLuint gpu_program(const char *vertex, const char *fragment);
 void port_gl_none(void);                    /* instead: no picture at all */
 
 #define glAlphaFunc              pglAlphaFunc

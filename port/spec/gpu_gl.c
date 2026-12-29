@@ -1946,7 +1946,7 @@ static const char k_surface_vs[] =
     "#version 120\n"
     "void main() { gl_TexCoord[0] = gl_MultiTexCoord0; gl_Position = ftransform(); }\n";
 
-static GLuint program_of(const char *vertex, const char *fragment) {
+GLuint gpu_program(const char *vertex, const char *fragment) {
     GLuint vs = compile_shader(GL_VERTEX_SHADER, vertex), fs = compile_shader(GL_FRAGMENT_SHADER, fragment), prog;
     GLint ok = 0;
     if (!vs || !fs) {
@@ -1965,7 +1965,7 @@ static GLuint program_of(const char *vertex, const char *fragment) {
     return ok ? prog : 0;
 }
 
-GLuint field_program(const char *fragment) { return program_of(k_surface_vs, fragment); }
+GLuint field_program(const char *fragment) { return gpu_program(k_surface_vs, fragment); }
 static GLuint surface_program(void) { return field_program(k_surface_fs); }
 
 /* Light on a net: what it shows of the walls below, how the slopes catch the light, foam. */
@@ -2056,7 +2056,7 @@ static int gpu_init_shader(void) {
     GLuint vs, fs;
     GLint ok = 0;
     s_exact = port_view_exact();
-    if (s_exact) s_shaded_prog = program_of(k_shaded_vs, k_shaded_fs);
+    if (s_exact) s_shaded_prog = gpu_program(k_shaded_vs, k_shaded_fs);
 
     if (pglBlendColor) {
         pglBlendColor(0.25f, 0.25f, 0.25f, 0.5f);     /* see blend_for_abe */
@@ -2178,6 +2178,11 @@ static void show_offscreen(void) {
     glDisable(GL_SCISSOR_TEST);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
+    if (g_portHooks.finish && s_have_shader) {
+        PortPicture p = { s_fbo_tex, s_draw_w, s_draw_h, SHOWN_W, SHOWN_H, s_view_w, s_view_h };
+        glViewport(s_view_x, s_view_y, s_view_w, s_view_h);
+        if (g_portHooks.finish(&p)) return;
+    }
     pglBindFramebuffer(GL_READ_FRAMEBUFFER, s_fbo);
     pglBlitFramebuffer(0, 0, s_draw_w, s_draw_h,
                        s_view_x, s_view_y, s_view_x + s_view_w, s_view_y + s_view_h,
