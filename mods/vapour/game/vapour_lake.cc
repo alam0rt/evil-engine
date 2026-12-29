@@ -80,7 +80,8 @@ static const VapourWisps wisps[] = {
     { 23, 1, 6, 2, 84, 79, 74 }, { 23, 2, 6, 2, 84, 79, 74 }, { 23, 3, 6, 2, 84, 79, 74 }, { 23, 4, 5, 2, 84, 79, 74 }, { 23, 5, 7, 2, 84, 79, 74 },
 };
 enum { STRIPS = COUNT(deepStrips), WISPS = 3 };
-static struct { Drawable *layer; s16 down, set; } deep[STRIPS];
+static struct { Drawable *layer; s16 down, set; int *side, *sink, wasSide, wasSink; const VapourStrip *how; } deep[STRIPS + 1];     /* one more: two layers of parts 2 and 3 share a row */
+static int deepNow;                     /* they have their own speeds, not those of the disc */
 /* What runs out of the pipes in part 1 of the hot dog factory is bright orange, and the sludge is not. */
 enum { POUR_LEVEL = 8, POUR_STAGE = 1, POUR_LAYER = 4, POURS = 24 };
 static struct { s16 x, y; } pours[POURS];
@@ -233,20 +234,28 @@ extern "C" void lake_stage(int level, int stage, const EvilAirMap *map) {
     }
     if (!lake) FindHaze();
 }
-/* Layers get their speed when a part begins: whether they go with the camera is settled there. */
 static const VapourStrip *StripOf(int number) {
-    if (stageNow == 4 || stageNow == 5 || !vapour_also_wanted()) return 0;
+    if (stageNow == 4 || stageNow == 5) return 0;
     if (stageNow == 2 || stageNow == 3) number -= number > 2;
     for (int i = 0; i < STRIPS; i++) if (deepStrips[i].level == levelNow && deepStrips[i].layer == number) return &deepStrips[i];
     return 0;
 }
-extern "C" int lake_side(int number, int scroll) {
-    const VapourStrip *s = StripOf(From(number));
-    return s ? s->side * 65536 / 1000 : scroll;
+/* The setting can change while the part is played, or rides past behind the menu. */
+static void Speeds() {
+    deepNow = vapour_also_wanted();
+    for (int i = 0; i < deepCount; i++) {
+        *deep[i].side = deepNow ? deep[i].how->side * 65536 / 1000 : deep[i].wasSide;
+        *deep[i].sink = deepNow ? deep[i].how->sink * 65536 / 1000 : deep[i].wasSink;
+    }
 }
-extern "C" int lake_sink(int number, int scroll) {
-    const VapourStrip *s = StripOf(From(number));
-    return s ? s->sink * 65536 / 1000 : scroll;
+/* Comes after lake_layer of the same one. */
+extern "C" void lake_speeds(int number, int *side, int *sink) {
+    if (!StripOf(From(number))) return;
+    deep[deepCount].side = side;
+    deep[deepCount].sink = sink;
+    deep[deepCount].wasSide = *side;
+    deep[deepCount++].wasSink = *sink;
+    Speeds();
 }
 static int Pours(int number) {
     return levelNow == POUR_LEVEL && stageNow == POUR_STAGE && number == POUR_LAYER && vapour_also_wanted();
@@ -291,7 +300,8 @@ extern "C" void lake_layer(int number, void *grid) {
     if (strip) {
         deep[deepCount].layer = (Drawable *)grid;
         deep[deepCount].set = 0x7FFF;
-        deep[deepCount++].down = ((g_pGameState->levelBottom - 245) * (strip->sink * 65536 / 1000)) >> 16;
+        deep[deepCount].how = strip;
+        deep[deepCount].down = ((g_pGameState->levelBottom - 245) * (strip->sink * 65536 / 1000)) >> 16;
     }
     if (Pours(number)) FindPours();
     if (woods && number == woods->lifts) FindLifts();
@@ -507,7 +517,8 @@ extern "C" void lake_draw(void *grid) {
 }
 static void Before(void *grid) {
     int i;
-    for (i = 0; i < deepCount; i++) if (deep[i].layer == grid) Deeper(i);
+    if (deepCount && deepNow != vapour_also_wanted()) Speeds();
+    for (i = 0; deepNow && i < deepCount; i++) if (deep[i].layer == grid) Deeper(i);
     if (vapour_also_wanted()) {
         for (i = 0; i < ribbonCount; i++) if (ribbons[i].layer == grid) Ribbons(i);
     }

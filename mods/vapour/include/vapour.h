@@ -202,8 +202,7 @@ extern int vapour_own;                      /* 1 = that map says itself what is 
 void lake_layer(int number, void *grid);
 int  lake_back(int level, int colour);      /* what is where no layer has a tile */
 int  lake_hides(void *grid);                /* it is replaced now */
-int  lake_side(int number, int scroll);      /* how fast a layer goes with the camera, 0x10000 = as it does */
-int  lake_sink(int number, int scroll);
+void lake_speeds(int number, int *side, int *sink);     /* how fast a layer goes with the camera, 0x10000 = as it does */
 void *lake_tint(int number, void *tint);    /* its colours */
 void lake_draw(void *grid);                 /* it would be drawn now */
 int  vapour_lake_wanted(void);
