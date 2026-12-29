@@ -15,7 +15,8 @@ the window or go fullscreen; `wide = 0` in the settings (or F10) keeps to 4:3.
 - `PORT_EDIT=60` opens the level editor at that frame, `PORT_EDIT_SCRIPT` is a file of mouse and
   key input for it (see `read_script` in `editor/editor.c`), and `PORT_STAGES` is the folder of
   stage files. Tests use no stage files unless it is set.
-- `PORT_VIEW=568` opens a window that wide (times 240), also in tests.
+- `PORT_VIEW=568` opens a window that wide (times 240), also in tests. `PORT_SCALE=4` makes a test's window 4 times as
+  large as the game's picture instead of twice.
 
 ## Zoom
 

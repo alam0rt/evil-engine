@@ -28,6 +28,7 @@ keys and a say in each frame (`evil-engine/include/evil.h`).
 | `camera` | a smoother camera that stays calm while Klaymen jumps and turns | |
 | `better-water` | reflections with waves, which answer to what lands in the water; the lava lamp and the slime falls bend without kinks; water in the canals where Klaymen swims with Finn (off by default) | |
 | [`vapour`](vapour/README.md) | interactive smog in Soar Head Part 1, with PC and PSX styles, and smoke and shimmering air over what burns; its engine is there for other places | F3 |
+| [`filters`](filters/README.md) | another look for the whole picture: true colour, vivid, old TV, silent film, ASCII, terminal, pocket, comic, pencil (off by default) | F2 |
 | `clean-picture` | walls with depth without bends and steps in their light; soft shadows; whole echoes in the 1970's; Klaymen and enemies fade from the light of one place to the next; no faint squares around see-through backdrops | |
 | `better-sound` | sound effects with more of their high tones; quieter and duller from above, below and beyond the picture, and never in one ear only; echoes indoors; for headphones, a little later in the far ear (off by default) | |
 | `records` | counts what happens in each stage, and keeps the best results | |

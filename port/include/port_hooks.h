@@ -21,6 +21,14 @@ typedef struct PacketMove {
     float px[4], py[4];                 /* ... and each point, instead of x and y   */
 } PacketMove;
 
+/* The finished picture: a texture, its first row is the lowest. */
+typedef struct PortPicture {
+    unsigned texture;
+    int w, h;                           /* its size: a whole multiple of the game's */
+    int gameW, gameH;                   /* so many of the game's pixels are to be seen */
+    int shownW, shownH;                 /* its size in the window                   */
+} PortPicture;
+
 typedef struct PortHooks {
     const PortSetting *(*setting)(int i);   /* more settings; 0 after the last      */
     int  (*key)(int sym);               /* an SDL key went down; 1 = it was for us  */
@@ -29,6 +37,9 @@ typedef struct PortHooks {
     void (*frame)(void);                /* at the start of each step                */
     int  (*show)(void);                 /* shows the step and waits; 0 = the port is to */
     void (*draw_over)(void);            /* over the finished picture                */
+    /* Puts the finished picture in the window, in another way than as it is. 1 = done; 0 = the port is to. The
+     * window is black, and the drawing goes to the picture's place in it. */
+    int  (*finish)(const PortPicture *p);
     void (*quit)(void);
     /* A game was saved (1), or goes on from there or begins (0). slot: port_saves.h; -1 = a new game. */
     void (*game)(int saved, int slot);

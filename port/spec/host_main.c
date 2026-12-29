@@ -127,6 +127,7 @@ static int host_sdl_init(void) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    if (host_options_scripted() && getenv("PORT_SCALE") && atoi(getenv("PORT_SCALE")) > 0) g_host_options.window_scale = atoi(getenv("PORT_SCALE"));     /* tests */
     g_window = SDL_CreateWindow(
         "Skullmonkeys (PC port)",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
