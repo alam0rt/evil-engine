@@ -27,6 +27,7 @@ Things of other levels can be added too. The file then lists the sprites that th
 taken from wherever your disc, or any other in the library, has them. If none does, the game says so and plays the stage as it was.
 `format 1` is the number of the format. A program that meets a higher one plays the stage as it is on the disc, says so, and does
 not write over the file. Files from before this have no such lines and load as they always did; `PORT_RESAVE=folder` writes all of yours anew there.
+`PORT_BAKE=folder` writes the maps that are not on the disc as they would be there, for `tools/psx_disc.py`.
 
  Changes that were not saved when the
 program ended are in `PHRO-1.unsaved.txt`.
@@ -75,7 +76,15 @@ A flyer or a moving platform has a **way**: side to side, up and down, a circle,
 white points of a drawn one. The dots are 8 steps apart, so where they are close it is slow.
 
 The check looks for a start, a floor under it, an exit he can get to, things in walls or outside, and ways that leave the
-map. More than the original PlayStation could hold is only a warning; the port has room.
+map. It also finds what is **cut off**: a solid piece that ends in a straight line along the edges of tiles with nothing
+beside it, because its other half is missing. Ends that the level itself has are fine. `PORT_CUTS=1` lists them for all
+stages, also for the maps that are not on the disc (`pc/check_look.c`). A map with canals is seen from above, where walls
+do end like that, so its walls are left out. More than the original PlayStation could hold is only a warning; the port has room.
+
+"Make" and new platforms (tool 6) go by the same idea (`pc/joiner.c`, `pc/generate.c`): stones are joined where they were
+joined on the disc, a thing that would be cut in half is left out, the same few pieces are not used again and again, and of
+some maps that can be played the one with the fewest cuts is taken. Some levels have only pieces that were cut on the disc, so
+a few cuts are left. Platforms in maps from before keep their look. The same number under "Make" may give another map than before.
 
 A file from somebody else can hold anything, so all of it is read as if it was wrong: numbers out of range, unknown
 things, bosses, paths that are not there and lines without sense are left out. `tools/check_maps.py` damages maps in

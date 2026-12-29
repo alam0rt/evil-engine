@@ -5,7 +5,8 @@
  * its own. First comes begin(), then a list of tiles, taken from the disc or drawn, and layers
  * that refer to it; at the end finish() brings all of it into the form of a stage on the disc.
  *
- * The console's memory for tiles has 16 rows of 176 cells. A tile of 256 colours takes
+ * The console's memory for tiles has 16 rows of 176 cells. Some hosts have palettes in the last two
+ * of them; finish() puts those elsewhere if the map needs the rows. A tile of 256 colours takes
  * two, one of 16 colours one, so what is drawn here has 15 shades and is dithered.
  * What has to be there comes first, in case the memory for tiles is not enough.
  *
@@ -383,6 +384,66 @@ UNUSED U32 file_size(const U8 *file) {      /* of one from the disc */
 }
 
 static U16 s_place[MOST_TILES];             /* where each tile is in the end */
+int path_points(const struct MapPath *p, short (*to)[2], int most);       /* paths.c; maps.h has a Piece of its own */
+static const U8 *s_ways;                    /* asset 503, the ways of what flies: ways(); a thing's group is 1 for the first */
+static U32 s_waysSize;
+UNUSED void ways(const struct MapPath *paths, int n) {
+    static short points[16][240][2];
+    static U8 part[16][968];
+    Item items[16];
+    int i;
+    for (i = 0; i < n && i < 16; i++) {
+        U16 count = (U16)path_points(&paths[i], points[i], 240);
+        memcpy(part[i] + 4, &count, 2);     /* before it: where a platform's beam ends */
+        memcpy(part[i] + 6, points[i], (size_t)count * 4);
+        items[i] = (Item){ (U32)i, part[i], 6 + (U32)count * 4 };
+    }
+    s_ways = pack(items, i, &s_waysSize);
+}
+/* The sounds that it has besides those of the whole level. Once one is added, all have to be: also those that its
+ * host's first part has, all_sounds(). The console has room for 70 in all, and for 508 KB with the level's. */
+enum { MOST_SOUNDS = 40 };
+static Item s_sounds[MOST_SOUNDS];
+static U16 s_soundSettings[MOST_SOUNDS][2]; /* how loud, to 0x3FFF; and flags as in sound.cc, or -1 = as there */
+static int s_soundCount;
+UNUSED int sound_from(const Stage *s, U32 id, int volume, int flags) {
+    int file, i;
+    U32 k, n, e[3];
+    for (i = 0; i < s_soundCount; i++) if (s_sounds[i].number == id) return 1;
+    for (file = 0; s && file < 2; file++) {
+        const U8 *from = file ? s->levelFile : s->tileFile, *list = stage_asset(from, 601, 0), *set = stage_asset(from, 602, 0);
+        if (!list) continue;
+        for (memcpy(&n, list, 4), k = 0; k < n; k++) {
+            U16 as[2] = { 0x3FFF, 0 };
+            memcpy(e, list + 4 + k * 12, 12);
+            if (e[0] != id || s_soundCount == MOST_SOUNDS) continue;
+            if (set) memcpy(as, set + k * 4, 4);
+            s_soundSettings[s_soundCount][0] = (U16)(volume < 0 ? as[0] : volume);
+            s_soundSettings[s_soundCount][1] = (U16)(flags < 0 ? as[1] : flags);
+            s_sounds[s_soundCount++] = (Item){ id, list + e[2], e[1] };
+            return 1;
+        }
+    }
+    return 0;
+}
+UNUSED void all_sounds(const Stage *s) {
+    const U8 *list = stage_asset(s->tileFile, 601, 0);
+    U32 k, n, id;
+    if (list) for (memcpy(&n, list, 4), k = 0; k < n; k++) { memcpy(&id, list + 4 + k * 12, 4); sound_from(s, id, -1, -1); }
+}
+/* Tiles of two layers of a stage in one: the second lies over the first. x, y: as cell_of has them. */
+UNUSED void over(Source *s, int under, int above, int x, int y, int w, int h, U16 *to) {
+    const Stage *g = s->stage;
+    const U8 *px = stage_asset(g->tileFile, 300, 0), *palettes = stage_asset(g->tileFile, 301, 0);
+    int i, j, k, big = g->header.bigTiles;
+    for (j = 0; j < h; j++) for (i = 0; i < w; i++) {
+        int a = cell_of(s, under, x + i, y + j) & 0xFFF, b = cell_of(s, above, x + i, y + j) & 0xFFF;
+        U8 both[256];
+        if (!a || !b || a > big || b > big || palettes[a - 1] != palettes[b - 1]) { to[j * w + i] = (U16)tile_from(s, b ? b : a); continue; }
+        for (k = 0; k < 256; k++) both[k] = px[(b - 1) * 256 + k] ? px[(b - 1) * 256 + k] : px[(a - 1) * 256 + k];
+        to[j * w + i] = (U16)add_tile(both, 0, palette_from(s, palettes[b - 1]), 0);
+    }
+}
 /* `base`: whose sprites for the whole level it has. `lists`: more of them, the first with a number counts. */
 UNUSED void finish(const Source *base, const U8 *const *lists, int listCount) {
     int i, k, small, n = 0, big = 0;
@@ -414,13 +475,18 @@ UNUSED void finish(const Source *base, const U8 *const *lists, int listCount) {
     stage_view(s_stage, &view);
     {
         U32 maps = file_size(view.tilemaps), kinds = 8 + (U32)(s_stage->kindsW * s_stage->kindsH);
-        Item tile[] = { { 100, view.header, 36 }, { 300, px, (U32)(to - px) }, { 301, palettes, (U32)n }, { 302, flags, (U32)n },
+        U32 soundSize = 0;
+        Item tile[8] = { { 100, view.header, 36 }, { 300, px, (U32)(to - px) }, { 301, palettes, (U32)n }, { 302, flags, (U32)n },
                         { 400, paletteList, paletteSize }, { 401, s_motion, sizeof(s_motion) } };
         Item map[] = { { 100, view.header, 36 }, { 200, view.tilemaps, maps }, { 201, view.layers, 92 * (U32)s_stage->layerCount },
                        { 302, flags, (U32)n }, { 401, s_motion, sizeof(s_motion) }, { 500, view.kinds, kinds },
-                       { 501, view.objects, 24 * (U32)s_stage->objectCount }, { 502, view.zones, 16 * (U32)s_stage->zoneCount }, { 600, sprites, spriteSize } };
-        s_tileFile = pack(tile, 6, &s_tileFileSize);
-        s_mapFile = pack(map, 9, &s_mapFileSize);
+                       { 501, view.objects, 24 * (U32)s_stage->objectCount }, { 502, view.zones, 16 * (U32)s_stage->zoneCount }, { 600, sprites, spriteSize }, { 503, s_ways, s_waysSize } };
+        U8 *sounds = s_soundCount ? pack(s_sounds, s_soundCount, &soundSize) : 0;
+        tile[6] = (Item){ 602, s_soundSettings, 4 * (U32)s_soundCount };
+        tile[7] = (Item){ 601, sounds, soundSize };
+        s_tileFile = pack(tile, sounds ? 8 : 6, &s_tileFileSize);
+        if (sounds) port_lend_back(sounds);
+        s_mapFile = pack(map, s_ways ? 10 : 9, &s_mapFileSize);
     }
     s_levelFileSize = file_size(base->stage->levelFile);
     s_stage->levelFile = file_copy(base->stage->levelFile, s_levelFileSize);
@@ -428,6 +494,15 @@ UNUSED void finish(const Source *base, const U8 *const *lists, int listCount) {
     #define FROM(file, number) (void *)stage_asset(file, number, 0)
     s_data = (OwnData){ FROM(s_mapFile, 100), FROM(s_mapFile, 200), FROM(s_mapFile, 201), FROM(s_mapFile, 500), FROM(s_mapFile, 501), FROM(s_mapFile, 502),
                           FROM(s_tileFile, 300), FROM(s_tileFile, 301), FROM(s_tileFile, 302), FROM(s_tileFile, 400), FROM(s_tileFile, 401), FROM(s_mapFile, 600) };
+    if (s_ways) s_data.paths = FROM(s_mapFile, 503);
+    if (s_soundCount) {
+        s_data.sounds = (void *)stage_asset(s_tileFile, 601, &s_data.soundsSize);
+        s_data.soundSettings = FROM(s_tileFile, 602);
+    }
+    {
+        static int usual[3];                /* the game's own choice then: two blocks below the sprites */
+        if (s_cells > 14 * 176 - 14) s_data.pages = usual;
+    }
     #undef FROM
     free(s_tiles);
     s_tiles = 0;

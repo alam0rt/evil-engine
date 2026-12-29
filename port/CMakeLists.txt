@@ -148,6 +148,10 @@ set_target_properties(skullmonkeys PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURC
 
 # An import hashes a whole disc, which takes far too long at -O0.
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/spec/sha256.c PROPERTIES COMPILE_OPTIONS "-O2")
+# So does making a map: the best of thousands of ways to join its pieces.
+foreach(slow joiner check_look)
+    set_source_files_properties(${MOD_DIR}/level-editor/pc/${slow}.c PROPERTIES COMPILE_OPTIONS "-O2")
+endforeach()
 
 # --- SDL2 --------------------------------------------------------------------
 # A 32-bit package is required (pkgsi686Linux.*).

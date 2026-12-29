@@ -58,7 +58,20 @@ extern "C" int own_asset(int number, EvilAsset *a) {
     case EVIL_MOVING_TILES: a->data = 0; break;
     case EVIL_PATHS: a->data = s_data->walls; break;
     case EVIL_SWITCH_MAPS: a->data = s_data->paths; break;
-    default: return 0;                      /* sounds and texture pages are the host's */
+    case EVIL_TEXTURE_PAGES:
+        if (!s_data->pages) return 0;
+        a->data = s_data->pages;
+        break;
+    case EVIL_SOUND_SETTINGS:
+        if (!s_data->sounds) return 0;
+        a->data = s_data->soundSettings;
+        break;
+    case EVIL_SOUNDS:
+        if (!s_data->sounds) return 0;
+        a->data = s_data->sounds;
+        a->size = s_data->soundsSize;
+        break;
+    default: return 0;
     }
     return 1;
 }

@@ -150,11 +150,19 @@ int  map_zone_ok(const struct Stage *map, struct StageZone *z);
 /* ---- check_map.c: can it be played? ------------------------------------------ */
 enum { MAP_WRONG = 2, MAP_ODD = 1, MAP_PC_ONLY = 0 };   /* not legal; worth a look; too much for a PlayStation */
 #define MAP_LOST "THE EXIT LOOKS OUT OF REACH"
+#define MAP_CUT "CUT OFF AT ITS"             /* what the generator joins often is: said, but no reason to make another */
 #define MAP_HARD "ONLY THE HARDEST JUMPS LEAD TO THE EXIT"
 typedef struct MapIssue { int how, x, y; char text[100]; } MapIssue;       /* x, y: tiles, or -1 */
 int  map_check(const struct Stage *map, MapIssue *out, int most);   /* the worst first; how many */
 typedef struct MapLoad { int things, thingsMost, tiles, tilesMost, area, areaMost, near, nearMost; } MapLoad;
 void map_load_of(const struct Stage *map, MapLoad *out);    /* and the most that a stage of the disc has */
+/* ---- check_look.c: is something cut off? ---- */
+typedef struct MapCut { int layer, x, y, side, tiles; } MapCut;    /* in tiles of the layer; side: top, bottom, left, right */
+int  map_cuts(const struct Stage *map, int own, MapCut *out, int most);
+const char *map_cut_side(int side);
+void map_cut_place(const struct Stage *map, const MapCut *c, int *x, int *y);
+void map_cuts_all(void);
+void map_picture(const struct Stage *map, const char *path);
 void map_test(const char *folder);          /* for tests: makes, saves, reads and checks many */
 void map_ground(const char *path);          /* for tools/make_par.py */
 

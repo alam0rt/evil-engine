@@ -26,5 +26,5 @@ extern "C" int vapour_test_counters() { return 0; }
 extern "C" const VapourPlace *vapour_elsewhere(int, int) { return 0; }
 extern "C" void vapour_front(const VapourField *, void *, int) { }
 extern "C" void vapour_render(const VapourField *f, void *ot, int buffer) {
-    vapour_grid(f, ot, buffer);
+    if (f->r | f->g | f->b) vapour_grid(f, ot, buffer);
 }

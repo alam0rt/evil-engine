@@ -1,5 +1,6 @@
 /* view_pc.c  --  what the window has room for, and the settings and keys for it. */
 #include <stdio.h>
+#include <stdlib.h>
 
 #include <SDL2/SDL.h>
 
@@ -104,12 +105,19 @@ static const char *unofficial(void) {
     return g_viewMarginY ? "VIEW DISTANCE" : g_viewMargin ? "WIDE VIEW" : 0;
 }
 static void init(void) { g_viewFar = zoom_place; }
+/* PORT_ZOOM_AT=<step>:<zoom>, for tests: as if F6 was pressed then. */
+static void frame(void) {
+    static int at = -1, to, now;
+    if (at < 0 && (!getenv("PORT_ZOOM_AT") || sscanf(getenv("PORT_ZOOM_AT"), "%d:%d", &at, &to) != 2)) at = 0;
+    if (at && ++now == at) { g_zoom = to; host_options_changed(); }
+    port_view_update();
+}
 /* By the settings and not the margins: a level makes its first sprites before they are known. */
 static int more_memory(void) {
     return g_playMargin || g_playMarginY ? EVIL_MORE_EFFECTS : port_view_wide() || port_view_zoom() ? EVIL_MORE_MEMORY : 0;
 }
 
 const EvilMod evil_wide_view = {
-    .name = "wide-view", .settings = k_settings, .settingCount = 2, .init = init, .key = key, .frame = port_view_update,
+    .name = "wide-view", .settings = k_settings, .settingCount = 2, .init = init, .key = key, .frame = frame,
     .unofficial = unofficial, .more_memory = more_memory,
 };

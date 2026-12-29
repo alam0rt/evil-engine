@@ -76,6 +76,8 @@ typedef struct VapourPlace {
     short fogSize, fogSpeed;
     short stir;             /* how much whoever moves stirs it                     */
     short large;            /* so many of its grains are                           */
+    /* Not `among`: how fast it changes, and goes by when the camera moves, in percent; 0 = 100. stir < 0: nobody stirs it. */
+    short pace;
 } VapourPlace;
 
 extern const VapourPlace vapour_places[];
@@ -93,6 +95,7 @@ typedef struct Inside { short x, y, w, h; } Inside;
 typedef struct VapourField {
     int x, y;
     unsigned time;
+    unsigned clock;         /* the time that its light goes by, in 256ths of a step: slower than the game's with `pace` */
     unsigned char r, g, b;
     unsigned char lit[3];   /* how the level lights its sprites, 128 = as they are  */
     int windX, windY;       /* now, in 1/256 of a pixel per step                    */
@@ -255,6 +258,8 @@ int vapour_fire_wanted(void);
 int vapour_fog_wanted(int level);
 int vapour_test_counters(void);           /* 1 = a test wants the whole HUD to be seen */
 const VapourPlace *vapour_elsewhere(int level, int stage);   /* for a stage without a row, or 0 */
+/* A mod with a map of its own may have this: what is in its air, or 0. It can change r, g, b and depth while it is played. */
+const VapourPlace *vapour_guest(int level, int stage);        /* weak, see game/vapour.cc */
 void vapour_render(const VapourField *field, void *ot, int buffer);
 void vapour_front(const VapourField *field, void *ot, int buffer);  /* before the level's ground */
 void vapour_grid(const VapourField *field, void *ot, int buffer);  /* the console's */

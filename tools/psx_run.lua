@@ -5,6 +5,7 @@
 -- PSX_PICTURES after how many pictures to end
 -- PSX_BUTTONS "from-to:BUTTON,..." in steps, counted by PSX_COUNTER, the address of the game's own counter
 -- PSX_POKE    "picture:address=byte,..."               PSX_SHOT     a file for the last picture
+-- PSX_SHOTS   "every": one after that many pictures too, to PSX_SHOT.1, .2, ...
 local ffi = require('ffi')
 local mem = PCSX.getMemPtr()
 local pad = PCSX.SIO0.slots[1].pads[1]
@@ -22,18 +23,20 @@ end
 for at, address, value in (os.getenv('PSX_POKE') or ''):gmatch('(%d+):(%w+)=(%w+)') do
     pokes[#pokes + 1] = { tonumber(at), bit.band(tonumber(address), 0x1fffff), tonumber(value) }
 end
+local function shoot(name)
+    local shot = PCSX.GPU.takeScreenShot()
+    local f = Support.File.open(name, 'TRUNCATE')
+    f:writeMoveSlice(shot.data)
+    f:close()
+    print('shot ' .. tostring(shot.width) .. ' ' .. tostring(shot.height) .. ' ' .. tostring(shot.bpp))
+end
+local every, shots = tonumber(os.getenv('PSX_SHOTS') or '0'), 0
 local function finish(code)
     if not out then return end
     out:close()
     out = nil
     print('pictures ' .. picture)
-    if os.getenv('PSX_SHOT') then
-        local shot = PCSX.GPU.takeScreenShot()
-        local f = Support.File.open(os.getenv('PSX_SHOT'), 'TRUNCATE')
-        f:writeMoveSlice(shot.data)
-        f:close()
-        print('shot ' .. tostring(shot.width) .. ' ' .. tostring(shot.height) .. ' ' .. tostring(shot.bpp))
-    end
+    if os.getenv('PSX_SHOT') then shoot(os.getenv('PSX_SHOT')) end
     PCSX.quit(code)
 end
 listener = PCSX.Events.createEventListener('GPU::Vsync', function()       -- a global, or it is collected
@@ -49,5 +52,9 @@ listener = PCSX.Events.createEventListener('GPU::Vsync', function()       -- a g
     end
     for _, p in ipairs(pokes) do if picture == p[1] then mem[p[2]] = p[3] end end
     if out then for _, a in ipairs(areas) do out:write(ffi.string(mem + a[1], a[2])) end end
+    if every > 0 and picture % every == 0 then
+        shots = shots + 1
+        shoot(os.getenv('PSX_SHOT') .. '.' .. shots)
+    end
     if picture == pictures then finish(0) end
 end)

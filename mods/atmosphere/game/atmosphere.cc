@@ -1,7 +1,7 @@
 /*
  * The fall from space, see include/atmosphere.h. In YNT he is three quarters of his size, and his
- * own x, y and speed are those from before that: WorldX() and WorldY() are where he is. He hardly weighs anything at first and
- * turns over slowly, glows where the air begins, drops through the clouds and lands hard.
+ * own x, y and speed are those from before that: WorldX() and WorldY() are where he is. He hardly weighs anything at first,
+ * glows where the air begins, drops through the clouds and lands hard.
  *
  * @symbol _vt.5Flyby D_80010BA8
  * @symbol _vt.5Flame D_80010BA8
@@ -22,19 +22,6 @@ extern "C" { volatile Fall g_fall; }
 /* 0 at a, 256 at b, in a straight line. */
 static s32 Between(s32 v, s32 a, s32 b) { return v <= a ? 0 : v >= b ? 256 : (v - a) * 256 / (b - a); }
 static s32 Heat(s32 y) { return y < AIR_BURNS ? Between(y, AIR_BEGINS, AIR_BURNS) : 256 - Between(y, AIR_BURNS, AIR_THICK); }
-static u8 Here() { return own_stage_here() == FALL_LEVEL; }
-
-extern "C" int fall_speed(int speed, int y) {
-    if (!Here() || y >= AIR_CALM || speed < 0) return speed;
-    if (y < AIR_BEGINS) {
-        /* Drift at first, then meet the normal fall speed at the edge of the air. */
-        s32 cap = 0x30000 + Between(y, 700, AIR_BEGINS) * 0x500;
-        speed -= 0x3C00;
-        return speed > cap ? cap : speed;
-    }
-    s32 fast = y < CLOUDS ? Between(y, AIR_BEGINS, AIR_BURNS) : 256 - Between(y, CLOUDS, AIR_CALM);
-    return speed >= 0x80000 ? 0x80000 + fast * 0x480 : speed;   /* up to 9.4 pixels: the camera can do 10 */
-}
 
 /* Turn the fire shot from HEAD downwards, anchored at its burning tip. */
 struct Flame : Entity {
@@ -69,9 +56,13 @@ struct Flyby : Entity {
     enum { Debris = -1, Projection = -2 };
     s16 across, altitude, depth, drift, phase;
     u32 image;
+    u8 lit, begun;
+    s32 flown;                              /* to the side since then, in 256ths of a pixel */
     Flyby(u32 id, s16 z, s16 px, s16 py, s16 distance, s16 scale, s16 dx, s16 offset)
         : Entity(id, z, 0, 0, 0) {
         image = id;
+        lit = begun = 0;
+        flown = 0;
         across = px;
         altitude = py;
         depth = distance;
@@ -109,12 +100,25 @@ struct Flyby : Entity {
             g->Send(EV_REMOVE, 0, this);
             return;
         }
+        if (phase == Projection && image == FALL_SHUTTLE) {      /* it is switched on, and off again */
+            u8 seen = sy < 215 && sy > 10;
+            if (seen != lit && g->player) PlaySoundEffect(seen ? FX_SHUTTLE_HOLOGRAM_ON : FX_SHUTTLE_HOLOGRAM_OFF, 0xA0, 0);
+            lit = seen;
+        }
         ctx->visible = sy < 460;
         if (!ctx->visible) return;
         /* The opening camera leaves about a quarter of the view behind him.
          * Wrap offscreen so steering to either wall still reveals close scenery. */
         s32 travel = g->camX - (FALL_WIDTH * 8 - 80);
-        s32 sx = across + delta * drift / 256 - travel * depth / 256;
+        /* To the side it goes by itself, and not with the camera: that goes up and down when he jumps. */
+        if (!begun) {
+            begun = 1;
+            flown = delta * drift;
+        }
+        flown += drift * (phase < 0 ? 3 : 6);
+        if (flown > 640 * 256) flown -= 640 * 256;
+        if (flown < -640 * 256) flown += 640 * 256;
+        s32 sx = across + flown / 256 - travel * depth / 256;
         while (sx < -160) sx += 640;
         while (sx > 480) sx -= 640;
         x = g->camX + sx;
@@ -148,61 +152,40 @@ struct Flyby : Entity {
     }
 };
 
+/* Scenery only. What he can touch is in the map, and in fall_things.cc. */
+struct Flight { s16 height, x, depth, scale, drift, count; };
+struct Sign { s16 x, height, depth, scale, drift; };
 static void Space(GameState *g) {
-    /* Leave the first view clear. The formations cross at separate heights,
-     * with a quiet stretch after the bombers before re-entry. */
-    if (fall_has_mines) {
-        g->Add(new Flyby(SPR_MINE, 710, 48, 1350, 190, 192, 37, 1));
-        g->Add(new Flyby(SPR_MINE, 430, 235, 2590, 158, 165, 26, 2));
-    }
-    if (fall_has_skulls) {
-        for (int i = 0; i < 4; i++)
-            g->Add(new Flyby(SPR_SKULL_NORM_FLY_2, 510, 180, 720, 104, 132, -42, i));
-    }
-    if (fall_has_bombers) {
-        for (int i = 0; i < 2; i++)
-            g->Add(new Flyby(SPR_SKULL_DRIVEY_RUN_BOMBER, 570, 124 + i * 70,
-                             3210 + i * 40, 128, 186, -156, i * 3));
-    }
-    if (fall_has_birds) {
-        static const struct { s16 height, x, depth, scale, drift, count; } flights[] = {
-            { CLOUDS - 320, 130, 104, 136, -129, 5 },
-            { CLOUDS + 870, 180, 171, 204, 180, 3 }
-        };
-        for (const auto &f : flights) {
-            for (int i = 0; i < f.count; i++) {
-                int rank = (i + 1) / 2, wing = i & 1 ? -rank : rank;
-                int px = f.x - (f.drift > 0 ? 1 : -1) * rank * f.scale / 7 + wing * 33 * f.drift / 256;
-                g->Add(new Flyby(SPR_SMALL_BIRD_FLY_01, 740, px, f.height + wing * 33,
-                                 f.depth, f.scale, f.drift, i * 3 + f.count));
-            }
+    static const Flight flights[3] = {
+        { CLOUDS - 320, 130, 104, 136, -129, 5 }, { CLOUDS + 870, 180, 171, 204, 180, 3 }, { AIR_CALM - 500, 200, 104, 136, -129, 5 }
+    };
+    static const Sign signs[3] = { { 266, 310, 374, 232, -52 }, { 208, 1900, 118, 176, -22 }, { 40, 2810, 360, 222, 57 } };
+    static const u32 pieces[3] = { SPR_SHUTTLE_EXPLODE_PIECE_01, SPR_SHUTTLE_EXPLODE_PIECE_04, SPR_SHUTTLE_EXPLODE_PIECE_02 };
+    s32 i, k;
+    if (fall_has_skulls) for (i = 0; i < 4; i++) g->Add(new Flyby(SPR_SKULL_NORM_FLY_2, 510, 180, CLOUDS - 900, 104, 132, -42, i));
+    if (fall_has_birds) for (k = 0; k < 3; k++) {
+        const Flight *f = &flights[k];
+        for (i = 0; i < f->count; i++) {
+            s32 rank = (i + 1) / 2, wing = i & 1 ? -rank : rank;
+            s32 px = f->x - (f->drift > 0 ? 1 : -1) * rank * f->scale / 7 + wing * 33 * f->drift / 256;
+            g->Add(new Flyby(SPR_SMALL_BIRD_FLY_01, 740, px, f->height + wing * 33, f->depth, f->scale, f->drift, i * 3 + f->count));
         }
     }
-    if (fall_has_projector) {
-        static const struct { s16 x, height, depth, scale, drift; } signs[] = {
-            { 266, 310, 374, 232, -52 },
-            { 208, 1900, 118, 176, -22 },
-            { 40, 2810, 360, 222, 57 }
-        };
-        for (const auto &s : signs) {
-            g->Add(new Flyby(FALL_SHUTTLE, s.depth > 256 ? 1200 : 460, s.x, s.height, s.depth, s.scale, s.drift, Flyby::Projection));
-            g->Add(new Flyby(SPR_ELECTRO_BEAM_LARGE, s.depth > 256 ? 1190 : 450, s.x, s.height, s.depth, s.scale, s.drift, Flyby::Projection));
-        }
+    if (fall_has_projector) for (k = 0; k < 3; k++) {
+        const Sign *s = &signs[k];
+        g->Add(new Flyby(FALL_SHUTTLE, s->depth > 256 ? 1200 : 460, s->x, s->height, s->depth, s->scale, s->drift, Flyby::Projection));
+        g->Add(new Flyby(SPR_ELECTRO_BEAM_LARGE, s->depth > 256 ? 1190 : 450, s->x, s->height, s->depth, s->scale, s->drift, Flyby::Projection));
     }
-    for (int i = 0; i < 5; i++) {
-        static const u32 pieces[] = { SPR_SHUTTLE_EXPLODE_PIECE_01, SPR_SHUTTLE_EXPLODE_PIECE_04, SPR_SHUTTLE_EXPLODE_PIECE_02 };
-        int close = i % 3 != 1;
-        int px = (i & 1 ? 290 : 24) + i * 23 % 57 - 28;
-        g->Add(new Flyby(pieces[i % 3], close ? 1220 : 380, px, 480 + i * 790,
-                         close ? 335 + i * 13 : 140, close ? 256 : 156, i & 1 ? -47 : 53, Flyby::Debris));
-    }
+    for (i = 0; i < 5; i++)
+        g->Add(new Flyby(pieces[i % 3], 380, (i & 1 ? 290 : 24) + i * 23 % 57 - 28, 480 + i * 790, 140, 156, i & 1 ? -47 : 53, Flyby::Debris));
 }
 
 struct Trip : EntityBase {
-    s32 speed, lastY; u8 landed, hurry;
+    s32 speed, lastY, voice; u8 begun, landed, hurry;
     Trip() : EntityBase(1) {
         speed = lastY = 0;
-        landed = hurry = 0;
+        voice = -1;
+        begun = landed = hurry = 0;
         mask = 0;
         SetTick((TickFn)&Trip::Tick);
     }
@@ -212,21 +195,32 @@ void Trip::Tick() {
     GameState *g = g_pGameState;
     Player *who = (Player *)g->player;
     if (!who) return;
-    if (!landed && who->SpriteId() == SPR_KLAY_FALL) {
-        who->SetSprite(FALL_SUIT, 1);
-        who->SetLoopByCue(CUE_LOOP_START);
-    }
     s32 x = who->WorldX(), y = who->WorldY(), heat = Heat(y);
+    /* From a checkpoint he starts further down, and has not fallen there. */
+    if (!begun) {
+        begun = 1;
+        lastY = y;
+        landed = y > AIR_CALM;
+    }
     speed = y - lastY;
     g_fall.steps++;
-    g_fall.space = 1 - Between(y, AIR_BEGINS, AIR_THICK) / 256.0f;
-    g_fall.heat = heat / 256.0f;
-    g_fall.wind = speed > 3 && speed < 40 ? Between(y, AIR_BEGINS, AIR_THICK) / 256.0f * speed / 9.5f : 0;
+    g_fall.space = 256 - Between(y, AIR_BEGINS, AIR_THICK);
+    g_fall.heat = heat;
+    g_fall.wind = speed > 2 && speed < 40 ? Between(y, AIR_BEGINS, AIR_THICK) * speed / 7 : 0;
     if (!landed) g->camLow = y < FALL_HEIGHT * 16 - 500;         /* one looks where he is going */
+    if (!who->dying) fall_step(y);
+    int buttons = fall_pilot(x, y, speed == 0);
+    if (buttons >= 0) {
+        who->pInput->pressed = buttons & ~who->pInput->held;
+        who->pInput->held = buttons;
+    }
+    /* His scream ends with him. */
+    if (who->dying && voice >= 0) {
+        if (fall_plays(voice, FX_KLAY_DIE_FALL)) StopSPUVoice(voice);
+        voice = -1;
+    }
     if (y < AIR_CALM && !landed) {
-        /* Three times over, and upright when the air takes hold of him. */
-        who->SetRotation(y < AIR_BEGINS ? (y * 3 * 1024 / AIR_BEGINS * 4) & 0xFFC : 0);
-        if (lastY < AIR_BURNS && y >= AIR_BURNS) PlaySoundEffect(FX_KLAY_DIE_FALL, 0xA0, 0);
+        if (!who->dying && lastY < AIR_BURNS && y >= AIR_BURNS) voice = PlaySoundEffect(FX_KLAY_DIE_FALL, 0xA0, 0);
         if (heat > 150 && g->shake < 2) g->shake = 4;
     }
     lastY = y;
@@ -246,7 +240,9 @@ void Trip::Tick() {
 
 extern "C" void fall_begun() {
     GameState *g = g_pGameState;
+    fall_cues();
     Space(g);
     if (fall_has_fire) g->Add(new Flame);
     g->AddTicking(new Trip);
+    fall_air();
 }
