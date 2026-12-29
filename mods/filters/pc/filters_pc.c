@@ -15,12 +15,10 @@ static const struct { const char *name, *hint, *look; int letters; } k_filters[]
     { "TRUE COLOUR", "AS A TELEVISION OF 1998 SHOWED IT, WORKED OUT FOR TODAY'S MONITORS", k_true, 0 },
     { "VIVID",       "RICHER COLOURS AND A LITTLE MORE CONTRAST", k_vivid, 0 },
     { "OLD TV",      "LINES, GLOW AND BENT GLASS", k_tv, 0 },
-    { "SILENT FILM", "GRAIN, SCRATCHES AND AN UNSTEADY LAMP", k_silent, 0 },
     { "ASCII",       "THE WHOLE GAME IN LETTERS", 0, LETTERS_COLOUR },
     { "TERMINAL",    "THE WHOLE GAME IN GREEN LETTERS", 0, LETTERS_GREEN },
     { "POCKET",      "FOUR GREENS AND LARGE PIXELS", k_pocket, 0 },
     { "COMIC",       "DOTS OF FOUR INKS ON PAPER", k_comic, 0 },
-    { "PENCIL",      "OUTLINES AND HATCHING", k_pencil, 0 },
 };
 enum { FILTERS = sizeof(k_filters) / sizeof(k_filters[0]) };
 static int s_filter;
@@ -114,7 +112,7 @@ static int wanted(void) {
 static GLuint program(int f) {
     if (!s_made[f].tried) {
         static char text[24000];
-        size_t n = (size_t)snprintf(text, sizeof(text), "%s%s", k_common, k_filters[f].letters == LETTERS_GREEN ? "#define GREEN\n" : "");
+        size_t n = (size_t)snprintf(text, sizeof(text), "%s%s%s", k_common, k_apart, k_filters[f].letters == LETTERS_GREEN ? "#define GREEN\n" : "");
         s_made[f].tried = 1;
         if (k_filters[f].letters) {
             static char pixel[2000];
@@ -139,10 +137,11 @@ static GLuint program(int f) {
 }
 
 /* One square for each letter: which one it is, and which corner. */
-static void letters_draw(int gameW, int gameH) {
+static void letters_draw(int gameW, int gameH, int green) {
     static short *points;
     static int across, down;
-    int w = (gameW + LETTER_W - 1) / LETTER_W, h = (gameH + LETTER_H - 1) / LETTER_H, x, y, i;
+    int oneW = green ? GREEN_W : LETTER_W, oneH = green ? GREEN_H : LETTER_H;
+    int w = (gameW + oneW - 1) / oneW, h = (gameH + oneH - 1) / oneH, x, y, i;
     if (w != across || h != down) {
         short *p = (short *)realloc(points, (size_t)w * h * 16 * sizeof(short));
         if (!p) return;
@@ -170,7 +169,7 @@ static int finish(const PortPicture *p) {
     glBindTexture(GL_TEXTURE_2D, p->texture);
     glDisable(GL_BLEND);
     if (k_filters[f].letters) {
-        letters_draw(p->gameW, p->gameH);
+        letters_draw(p->gameW, p->gameH, k_filters[f].letters == LETTERS_GREEN);
     } else {
         glBegin(GL_TRIANGLE_STRIP);
         glVertex2f(-1, -1);
@@ -199,7 +198,7 @@ static void hint_text(char *out, unsigned size) { snprintf(out, size, "%s", k_fi
 
 static const PortSetting k_settings[] = {
     { "filter", &s_filter, 0, FILTERS - 1, "another look for the whole picture (F2 while playing): 1 = true colour, 2 = vivid, 3 = old TV, "
-      "4 = silent film, 5 = ASCII, 6 = terminal, 7 = pocket, 8 = comic, 9 = pencil",
+      "4 = ASCII, 5 = terminal, 6 = pocket, 7 = comic",
       SETTING_PICTURE, "FILTER", "ANOTHER LOOK FOR THE WHOLE PICTURE", "F2", .text = name_text, .describe = hint_text, .looks = 1 },
 };
 const EvilMod evil_filters = { .name = "filters", .settings = k_settings, .settingCount = 1, .init = init, .key = key, .frame = frame };
