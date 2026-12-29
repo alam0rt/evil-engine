@@ -22,6 +22,7 @@ keys and a say in each frame (`evil-engine/include/evil.h`).
 | [`own-files`](own-files/README.md) | your own pictures, sounds and tiles from a folder, and mods that are only files | |
 | `modern-feel` | Klaymen moves like in a modern platformer | F9 |
 | [`weapons`](weapons/README.md) | choose a special weapon and use it with one button; the chosen one is shown in the corner | F, 1 to 4, wheel |
+| [`splits`](splits/README.md) | tells speedrun timers such as LiveSplit what happens in the game (off by default) | |
 | `better-enemies` | fixes in how the enemies behave | |
 | [`evil-mode`](evil-mode/README.md) | no checkpoints, and a death takes you to the first level; a box at New Game | |
 | `camera` | a smoother camera that stays calm while Klaymen jumps and turns | |
