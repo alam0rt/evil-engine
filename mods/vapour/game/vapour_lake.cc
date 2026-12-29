@@ -169,7 +169,7 @@ static void FindHaze() {
 }
 
 /* What the map says itself: clouds or haze between the same layers, and birds before the furthest. */
-static VapourLake own;
+static VapourLake ownLake;
 static VapourBirds ownBirds;
 static int ownAuto;                     /* 1 = in the colour of what is furthest, as the haze */
 extern "C" { int vapour_own; }
@@ -185,21 +185,21 @@ static void OwnSky(const EvilAir *a) {
         birds = &ownBirds;
     }
     if (!a->sky || !a->thick) return;
-    own = haze;
-    own.also = a->sky == AIR_HAZE ? ALSO_HAZE : ALSO_SKY;
-    own.thick = a->sky == AIR_HAZE ? a->thick : 0;
-    own.much = a->sky == AIR_HAZE ? 0 : a->thick;
-    own.size = a->skySize;
-    own.speed = a->skySpeed - 100;
+    ownLake = haze;
+    ownLake.also = a->sky == AIR_HAZE ? ALSO_HAZE : ALSO_SKY;
+    ownLake.thick = a->sky == AIR_HAZE ? a->thick : 0;
+    ownLake.much = a->sky == AIR_HAZE ? 0 : a->thick;
+    ownLake.size = a->skySize;
+    ownLake.speed = a->skySpeed - 100;
     ownAuto = !a->skyR && !a->skyG && !a->skyB;
     /* In the shade, and what the light adds. */
-    own.deep[0] = a->skyR;
-    own.deep[1] = a->skyG;
-    own.deep[2] = a->skyB;
-    own.r = a->skyR / 5 + 6;
-    own.g = a->skyG / 5 + 4;
-    own.b = a->skyB / 5;
-    lake = &own;
+    ownLake.deep[0] = a->skyR;
+    ownLake.deep[1] = a->skyG;
+    ownLake.deep[2] = a->skyB;
+    ownLake.r = a->skyR / 5 + 6;
+    ownLake.g = a->skyG / 5 + 4;
+    ownLake.b = a->skyB / 5;
+    lake = &ownLake;
 }
 
 extern "C" void lake_stage(int level, int stage, const EvilAirMap *map) {
@@ -387,7 +387,7 @@ extern "C" int lake_back(int level, int colour) {
 static void Falls() {
     GameState *g = g_pGameState;
     LayerDef *d = LayerIn(0);
-    vapour_falls(falls, g->camX * (d->scrollX / 65536.0f), -((g->camY * d->scrollY) >> 16), 1 - d->scrollX / 65536.0f, 1 - d->scrollY / 65536.0f, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+    vapour_falls(falls, g->camX, g->camY, d->scrollX, d->scrollY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
 static VapourBody bodies[BODIES];
 static int bodyCount;
@@ -526,12 +526,12 @@ static void Before(void *grid) {
     if (!lake) return;
     if (grid == still && lake->also >= ALSO_WATER && lake->also < ALSO_WOODS && vapour_also_wanted()) Water();
     if (!Shown()) return;
-    if ((lake == &haze || (lake == &own && ownAuto)) && !hazeColour) {
+    if ((lake == &haze || (lake == &ownLake && ownAuto)) && !hazeColour) {
         HazeColour();
-        for (int i = 0; i < 3; i++) own.deep[i] = haze.deep[i] * 9 / 8 + 8 > 220 ? 220 : haze.deep[i] * 9 / 8 + 8;
-        own.r = haze.r + 6;
-        own.g = haze.g + 5;
-        own.b = haze.b + 5;
+        for (int i = 0; i < 3; i++) ownLake.deep[i] = haze.deep[i] * 9 / 8 + 8 > 220 ? 220 : haze.deep[i] * 9 / 8 + 8;
+        ownLake.r = haze.r + 6;
+        ownLake.g = haze.g + 5;
+        ownLake.b = haze.b + 5;
     }
     if (woods) Woods(grid);
     if (snow && (grid == woodGrids[snow->far] || grid == woodGrids[snow->near])) Snow(grid == woodGrids[snow->near]);

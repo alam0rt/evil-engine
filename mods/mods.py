@@ -175,6 +175,19 @@ def check(mods=None):
                     if '.play = ' in setting[1] and '.looks = 1' not in setting[1] and setting[0] not in mods[name].get('controls', []) and name != ENGINE:
                         bad.append((name, f'{setting[0]} does not say how it counts: .looks = 1 if it never changes how the game plays, else '
                                           'EvilMod.rule or .unofficial, or in mod.toml controls = [...] if it is only another way to ask for the same'))
+    # The console's program has nothing to count with floats, and its compiler shows a file's own variables to all others.
+    seen = {}
+    for name in mods:
+        folder = os.path.join(HERE, name, 'game')
+        for file in sorted(os.listdir(folder)) if 'psx' in mods[name]['builds'] and os.path.isdir(folder) else []:
+            with open(os.path.join(folder, file)) as f:
+                text = re.sub(r'/\*.*?\*/|//[^\n]*|"[^"\n]*"', ' ', f.read(), flags=re.S)
+            for word in re.findall(r'\b(?:float|double)\b|\b\d+\.\d*f?', text)[:1]:
+                bad.append((name, f'{file} has {word}: no floats in game/ of a mod for the PlayStation'))
+            for own in re.findall(r'^static (?!const\b)[\w ]+?[ *](\w+)(?:\[\w*\])*;', text, re.M):
+                if own in seen:
+                    bad.append((name, f'{file} and {seen[own]} both have a variable {own}: the PlayStation build cannot tell them apart'))
+                seen[own] = file
     seen = {}
     for name in mods:
         folder = os.path.join(HERE, name, 'game')
