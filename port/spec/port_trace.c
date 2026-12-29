@@ -26,7 +26,9 @@
  *                             to its functions and variables are written as the
  *                             PlayStation's, to compare with a dump from there
  *   PORT_TRACE_SUMS=<path>    check sums instead: a line for each step, the same in
- *                             every build that plays the same game (sums_frame below)
+ *                             every build that plays the same game (sums_frame below).
+ *                             Start it with `setarch -R`: the game's memory has addresses in it,
+ *                             and the system places a program elsewhere every time
  *   PORT_TRACE_SUMS_AT=<n>    in that step, also the memory itself, to <path>.ram
  * ========================================================================== */
 #include <stdint.h>

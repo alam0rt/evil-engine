@@ -294,6 +294,17 @@ static void write_object(FILE *f, const StageObject *o) {
             o->l, o->t, o->r, o->b, o->channel, o->flags, o->once, o->pad);
 }
 
+enum { FORMAT = 1 };                        /* one more as soon as an older program would read a file wrongly */
+int stage_newer(const char *path) {
+    char line[256];
+    int format = 0;
+    FILE *f = path ? fopen(path, "r") : NULL;
+    if (!f) return 0;
+    while (fgets(line, sizeof(line), f)) if (sscanf(line, "format %d", &format) == 1) break;
+    fclose(f);
+    return format > FORMAT;
+}
+
 int stage_load(Stage *s, const char *path) {
     static char line[8192];
     U8 gone[STAGE_OBJECTS] = { 0 }, zoneGone[STAGE_ZONES] = { 0 };
@@ -302,6 +313,11 @@ int stage_load(Stage *s, const char *path) {
     static short number[TILES];             /* what the file's are here: 0 = as it says, -1 = not on this disc */
     FILE *f = path ? fopen(path, "r") : NULL;
     if (!f) return -1;
+    if (stage_newer(path)) {
+        fclose(f);
+        port_log("stage: %s was made with a newer version of this program: the stage stays as it is on the disc", path);
+        return -1;
+    }
     memset(number, 0, sizeof(number));
     while (fgets(line, sizeof(line), f)) {
         char *p = line, id[8] = "";
@@ -310,6 +326,7 @@ int stage_load(Stage *s, const char *path) {
         unsigned sum;
         StageNeed need = { 0 };
         if (line[0] == '#' || line[0] == '\n' || line[0] == '\r' || !strncmp(line, "map ", 4)) continue;
+        if (sscanf(line, "format %d", &a) == 1) continue;
         if (sscanf(line, "stage %7s %d", id, &a) == 2) {
             ok = strcmp(id, s->id) == 0 && a == s->stage;
         } else if (sscanf(line, "start %d %d", &a, &b) == 2) {
@@ -405,10 +422,10 @@ int stage_save(const Stage *s, const Stage *disc, const char *path) {
     if (!(f = safe_open(&file, path, "w"))) return 0;
     fprintf(f, "# Skullmonkeys: what is different in stage %d of \"%s\". Positions of tiles count tiles, of objects pixels.\n"
                "stage %s %d\n", s->stage, s->name, s->id, s->stage);
-    if (s->map.on) {
+    if (s->map.on) {                        /* maps have a format of their own */
         map_top(f, s);
         changes++;
-    }
+    } else fprintf(f, "format %d\n", FORMAT);
     if (s->header.startX != disc->header.startX || s->header.startY != disc->header.startY) {
         fprintf(f, "start %d %d\n", s->header.startX, s->header.startY);
         changes++;

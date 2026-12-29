@@ -25,7 +25,8 @@ so the file names each by a check sum (`tile 5a3 1c2d3e4f`).
 
 Things of other levels can be added too. The file then lists the sprites that this level lacks (`need sprite ...`), and they are
 taken from wherever your disc, or any other in the library, has them. If none does, the game says so and plays the stage as it was.
-Files from before this have no such lines and load as they always did; `PORT_RESAVE=folder` writes all of yours anew there.
+`format 1` is the number of the format. A program that meets a higher one plays the stage as it is on the disc, says so, and does
+not write over the file. Files from before this have no such lines and load as they always did; `PORT_RESAVE=folder` writes all of yours anew there.
 
  Changes that were not saved when the
 program ended are in `PHRO-1.unsaved.txt`.

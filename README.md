@@ -20,7 +20,11 @@ This is an alpha, for Linux.
 ## Playing
 
 Take `evil-engine-linux.tar.gz` from the releases, unpack it, start `skullmonkeys`, and drop a disc image on the
-window: `.bin`, `.cue`, `.iso` or `.img`. A raw image (`.bin`) is best, an `.iso` lacks part of the sound.
+window: `.bin`, `.cue`, `.iso` or `.img`. A raw image (`.bin`) is best, an `.iso` lacks part of the sound. It takes some seconds and
+500 MB, and the image is not needed after that.
+
+Arrows or WASD move, Space jumps, Left Shift runs, Left Ctrl shoots, Enter is Start and F11 the full screen. A controller
+works as soon as it is plugged in.
 
 The program is a 32-bit one. SDL is inside, but the system has to have the 32-bit C library and OpenGL driver;
 Steam needs them too. Without the first it says "No such file or directory", without the second that OpenGL,
@@ -30,12 +34,21 @@ EGL or `libGL.so.1` cannot be loaded:
     Fedora            sudo dnf install glibc.i686 mesa-libGL.i686 mesa-dri-drivers.i686
     Arch              sudo pacman -S lib32-glibc lib32-mesa        # with [multilib] enabled in /etc/pacman.conf
 
-Keys, settings, saves and languages: [port/README.md](port/README.md).
+All keys, settings, saves and languages: [port/README.md](port/README.md).
 
 ## Known problems
 
-- Linux only. Windows is planned; macOS has no 32-bit programs, so that will take longer.
-- A replay plays the same only with the version of the program that recorded it. The file says which.
+- Linux on Intel and AMD only. Windows is planned.
+- It is a 32-bit program. A 64-bit one can be built from the source, but is not what is tested the most.
+- Replays play the same only with the version of the program that recorded them. The file says which.
+- Lobbies, chat and watching others were tried on one computer and with a relay, not yet between houses. There is no public
+  relay or leaderboard: anybody can run one ([evil-net](https://github.com/alam0rt/evil-engine/blob/main/net/peer/README.md),
+  [server](https://github.com/alam0rt/evil-engine/blob/main/net/server/README.md)).
+- The game runs at the 50 steps a second of the European version, whichever disc is used.
+- An `.iso` lacks a ninth of the sound of films and music, and the program fills the holes with a guess. A `.bin` has it all.
+- Klassic shows 240 of the 256 lines that a European PlayStation draws.
+- In Ynt Death Garden a column of light may be brighter than on a PlayStation.
+- Laptops with two graphics chips use the weaker one, unless STRONG GRAPHICS CHIP is on (Options, Picture).
 
 If it crashes or something is wrong, please [report it](https://github.com/alam0rt/evil-engine/issues) with the log file:
 `skullmonkeys.log` or `skullmonkeys.old.log` in `~/.local/share/skullmonkeys/`, and after a crash

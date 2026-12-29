@@ -90,15 +90,15 @@ extern "C" void port_trace_step(void *game) {
         if (!same) port_log("gs: over=%d quit=%d next=%d paused=%d unpause=%d freeze=%d/%d small=%d",
                             now[0], now[1], now[2], now[3], now[4], now[5], now[6], now[7]);
     }
-    /* PORT_TRACE_PLAYER=1: Klaymen in each step. */
+    /* PORT_TRACE_PLAYER=1: Klaymen in each step. In some levels it is a vehicle, or what the camera follows: only Entity is safe. */
     if (getenv("PORT_TRACE_PLAYER")) {
         static u32 step;
-        Player *p = (Player *)gs->player;
+        Entity *p = gs->player;
+        Pad *in = gs->pad;
         step++;
         if (p) {
-            Pad *in = p->pInput;
-            port_log("plr f=%u x=%d y=%d face=%d/%d vx=%d spd=%d push=%d held=%04x prs=%04x tick=%p render=%p",
-                     step, p->x, p->y, p->flipX, p->flipY, p->stepX, p->maxVel, p->push,
+            port_log("plr f=%u x=%d y=%d face=%d/%d vx=%d held=%04x prs=%04x tick=%p render=%p",
+                     step, p->x, p->y, p->flipX, p->flipY, p->stepX,
                      in ? in->held : 0, in ? in->pressed : 0, (void *)p->tick.fn, (void *)p->render.fn);
         }
     }
