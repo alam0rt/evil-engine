@@ -84,6 +84,7 @@ void port_gpu_redraw(void);          /* draw the last frame once more          *
 void port_gpu_request_screenshot(void);
 void port_gpu_set_vsync(int on);
 int  port_window_refresh(void);      /* pictures a second the monitor shows    */
+int  port_sound_library(void);       /* 0 = there is no sound, because the system lacks the library for it */
 void port_window_toggle_fullscreen(void);
 void port_window_show_paused(int paused);
 void port_spu_set_paused(int paused);

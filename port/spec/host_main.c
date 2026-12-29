@@ -61,16 +61,32 @@ int port_window_refresh(void) {
     return mode.refresh_rate;
 }
 
-/* The game can be played without it: say what is missing and go on. */
-static void start_optional(Uint32 part, const char *what) {
-    if (SDL_InitSubSystem(part) != 0) port_log("%s could not be started, going on without: %s", what, SDL_GetError());
-}
-
 #if __SIZEOF_POINTER__ == 4
 #  define BITS "32"
 #else
 #  define BITS "64"
 #endif
+
+/* The game can be played without it: say what is missing and go on. */
+static void start_optional(Uint32 part, const char *what) {
+    if (SDL_InitSubSystem(part) != 0) port_log("%s could not be started, going on without: %s", what, SDL_GetError());
+}
+/* SDL finds these while the program runs, so without them all is well but for the silence. */
+static int s_soundLibrary = 1;
+int port_sound_library(void) { return s_soundLibrary; }
+static void start_sound(void) {
+    static const char *const k_any[] = { "libpulse.so.0", "libasound.so.2" };
+    unsigned i;
+    start_optional(SDL_INIT_AUDIO, "sound");
+    if (SDL_WasInit(SDL_INIT_AUDIO)) return;
+    for (i = 0; i < 2; i++) {
+        void *library = SDL_LoadObject(k_any[i]);
+        if (library) { SDL_UnloadObject(library); return; }
+    }
+    s_soundLibrary = 0;
+    port_log("sound: this system has neither %s nor %s for programs of " BITS " bits. README.md says which package has it", k_any[0], k_any[1]);
+}
+
 static const char k_no_start[] =
     "Skullmonkeys cannot use the screen of this computer.\n"
     "It is a " BITS "-bit program: please check that the " BITS "-bit system libraries are\n"
@@ -106,7 +122,7 @@ static int host_sdl_init(void) {
         port_fail(k_no_start, "SDL_Init failed: %s", SDL_GetError());
         return -1;
     }
-    start_optional(SDL_INIT_AUDIO, "sound");
+    start_sound();
     start_optional(SDL_INIT_GAMECONTROLLER, "controllers");
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
