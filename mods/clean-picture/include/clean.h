@@ -15,6 +15,7 @@ extern "C" {
 int  clean_walls(void);
 int  clean_shadows(void);
 int  clean_tints(void);
+int  clean_drift(int drift, int speed); /* what the drift of a BigLayer counts for: as that of the others, which are one step behind */
 
 /* ---- the game's side: ../patches.py ------------------------------------- */
 void clean_wall_place(void *strip, int parallax, int backParallax);

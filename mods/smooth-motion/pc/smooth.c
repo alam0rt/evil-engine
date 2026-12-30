@@ -181,6 +181,7 @@ static Part part_of(const LayerWay *w, int before) {
 
 void port_smooth_layer(void *drawable, const LayerWay *x, const LayerWay *y, int before) {
     int i;
+    if (g_portHooks.clean_layers && g_portHooks.clean_layers()) before = 1;     /* see clean_drift */
     for (i = 0; i < s_layerCount && s_layers[i].drawable != drawable; i++) ;
     if (i == MAX_LAYERS) return;
     if (i == s_layerCount) s_layerCount++;

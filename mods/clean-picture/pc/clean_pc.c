@@ -18,6 +18,7 @@ int clean_shadows(void) { return wanted(2, s_shadows); }
 int clean_tints(void) { return wanted(8, s_tints); }
 static int whole_echo(void) { return wanted(4, s_echo); }
 static int clean_layers(void) { return wanted(16, s_layers); }
+int clean_drift(int drift, int speed) { return clean_layers() ? drift + speed : drift; }
 
 /* How much smaller things are at the back of a strip. */
 #define STRIPS 128
@@ -80,7 +81,7 @@ static const PortSetting k_settings[] = {
       SETTING_PICTURE, "WHOLE ECHOES", "THE TURNING PICTURES BEHIND THE 1970'S ARE NOT CUT OFF", .looks = 1, .locked = evil_locked, .play = EVIL_PART },
     { "soft_tints", &s_tints, 0, 1, "Klaymen and enemies change their colour slowly from one light to the next",
       SETTING_PICTURE, "SOFT LIGHT CHANGES", "KLAYMEN AND ENEMIES FADE FROM THE LIGHT OF ONE PLACE TO THE NEXT", .looks = 1, .locked = evil_locked, .play = EVIL_PART },
-    { "clean_layers", &s_layers, 0, 1, "no faint squares around see-through things in the backdrop",
+    { "clean_layers", &s_layers, 0, 1, "no faint squares around see-through things in the backdrop, and layers that drift together stay together",
       SETTING_PICTURE, "CLEAN BACKDROPS", "NO FAINT SQUARES AROUND THE HOUSES IN SNO AND THE LIKE", .looks = 1, .locked = evil_locked, .play = EVIL_PART },
 };
 const EvilMod evil_clean_picture = { .name = "clean-picture", .settings = k_settings, .settingCount = 5, .init = init, .frame = frame };
