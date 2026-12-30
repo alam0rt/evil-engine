@@ -640,8 +640,8 @@ static const char k_beams[] = BEAM_PLACES BEAM_LAYERS
     "      float all = max(lit.r * mix(0.50, 1.0, lit.g) * open, exp(-far * far / (3.0 * uFrom.w * uFrom.w)));\n"
     "      float in_ = far / uFrom.w;\n"          /* a small sun, and its glow in the haze; what is painted there stands before it */
     "      vec3 sun = uWay.w * mix(uLight.rgb, mix(vec3(1.7, 1.25, 0.6), 1.3 * uLight.rgb, uTone.a), back.g) * (0.25 + 2.2 * back) * (2.5 * exp(-in_ * in_) + 1.1 / (1.0 + 0.35 * in_ * in_));\n"
-    /* Seen through haze it has no edge, and what drifts by before it hides now more, now less of it. */
-    "      if (uAir.y > 0.0) sun = uWay.w * vec3(1.0, 0.80, 0.52) * (0.55 + 1.5 * back.r) * (1.25 * exp(-0.9 * in_ * in_) + 0.30 * exp(-0.55 * in_) + 0.06 * exp(-0.16 * in_));\n"
+    /* Seen through haze it is solid in the middle and has a very soft edge, and what drifts by before it hides now more, now less of it. */
+    "      if (uAir.y > 0.0) sun = uWay.w * vec3(1.0, 0.80, 0.52) * ((0.85 + 0.6 * back.r) * 1.60 * pow(1.0 - smoothstep(0.30, 1.95, in_), 1.6) + (0.55 + 1.5 * back.r) * (0.40 * exp(-0.50 * in_) + 0.06 * exp(-0.16 * in_)));\n"
     "      back = 1.0 - (1.0 - back * mix(dark, vec3(1.0), all)) * exp(-haze * (1.0 - all) - light * all * mix(vec3(1.0), 0.15 + 0.75 * back, uDay.z) - sun);\n"
     "    }\n"
     "    now = mix(back, far_, much);\n"
