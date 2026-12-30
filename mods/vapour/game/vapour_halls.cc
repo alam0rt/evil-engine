@@ -95,5 +95,6 @@ extern "C" int halls_hides(void *grid) {
 extern "C" void halls_draw(void *grid) {
     if (!grid || !HallsShown()) return;
     GameState *g = g_pGameState;
-    for (int i = HALLS_DEEP - 1; i >= 0; i--) if (hallGrids[i] == grid) vapour_hall(hallsHere, i, grid, g->camX, g->camY, (g->level.tileHeader->size.y * 16 - 240) / 2, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+    int last = 1;
+    for (int i = HALLS_DEEP - 1; i >= 0; i--) if (hallGrids[i] == grid) vapour_hall(hallsHere, i, last, grid, g->camX, g->camY, (g->level.tileHeader->size.y * 16 - 240) / 2, g->frame, SCREEN->frame->ot, SCREEN->buffer), last = 0;
 }

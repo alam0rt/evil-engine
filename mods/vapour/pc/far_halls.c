@@ -225,7 +225,7 @@ float bank_at(const LightPacket *p, float x, float y) {
     "  }\n" \
     "  gl_FragColor = far;\n" \
     "}\n"
-static struct { SurfaceTable table; Folk folk; const VapourHalls *of; int good; } made[HALLS_DEEP];
+static struct { SurfaceTable table; Folk folk; const VapourHalls *of; int good, top, low; } made[HALLS_DEEP];      /* top, low: where the first and the last line are that have something */
 static int is_made(const VapourHalls *v, int depth) {      /* parts of a level can have the same */
     const VapourHalls *old = made[depth].of;
     if (old == v) return 1;
@@ -238,6 +238,14 @@ static void build(const VapourHalls *v, int depth) {
     made[depth].table.picture = 0;
     made[depth].good = make(&made[depth].table, &made[depth].folk, v, &v->halls[depth]);
     made[depth].of = v;
+    if (made[depth].good) {
+        const SurfaceTable *t = &made[depth].table;
+        int all = t->w * t->h, i;
+        for (i = 0; i < all && !(t->picture[i * 4 + 1] | t->picture[i * 4 + 3]); i++) { }
+        made[depth].top = i / t->w;
+        for (i = all - 1; i > 0 && !(t->picture[i * 4 + 1] | t->picture[i * 4 + 3]); i--) { }
+        made[depth].low = i / t->w + 1;
+    }
 }
 void vapour_halls_ready(const VapourHalls *v) {
     int i, done = 0, all = 0;
@@ -248,7 +256,7 @@ void vapour_halls_ready(const VapourHalls *v) {
     }
     if (all) port_loading(v->level, v->what, all, all);
 }
-void vapour_hall(const VapourHalls *v, int depth, void *layer, int camX, int camY, int middle, unsigned time, void *ot, int buffer) {
+void vapour_hall(const VapourHalls *v, int depth, int last, void *layer, int camX, int camY, int middle, unsigned time, void *ot, int buffer) {
     BUDGET(BUDGET_EFFECTS);
     static LightProgram shaders[2] = { { .fragment = HALLS("1.0"), .name = "furthest hall" }, { .fragment = HALLS("0.0"), .name = "far hall" } };
     static LightPacket packets[2][HALLS_DEEP];
@@ -275,6 +283,8 @@ void vapour_hall(const VapourHalls *v, int depth, void *layer, int camX, int cam
         p->more[0] = floorf(camX * k * 0.22f) + depth * 517 + how->bank / 100.0f;
         p->more[1] = floorf(camY * down * 0.22f) + depth * 211;
     }
-    folk_draw(&made[depth].folk, v, depth, &made[depth].table, p, x, y, time, ot, buffer);
+    p->pile = last ? PILE_LAST : PILE_ON;
+    if (!how->bank && p->shader == &shaders[1]) p->only = (SheetBox){ -9999, (int)(made[depth].top - y) - 2, 9999, (int)(made[depth].low - y) + 3 };
+    if (folk_draw(&made[depth].folk, v, depth, &made[depth].table, p, x, y, time, ot, buffer)) p->pile = PILE_ON;      /* they are in front of it, so the last */
     AddPrim(ot, p);
 }

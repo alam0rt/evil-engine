@@ -24,6 +24,6 @@ float bank_at(const LightPacket *sheet, float x, float y);
 /* Its light: how much of the level's, which is paler there. */
 #define BANK_LIGHT(haze) (1.3f + 1.2f * (1 - (haze)))
 #define BANK_PALE 0.35f
-/* sheet: that of the hall, set up already; x, y: what of the picture is at the screen's corner. Before the sheet, so that they are in front of it. */
-void folk_draw(const Folk *f, const VapourHalls *v, int depth, const SurfaceTable *picture, const LightPacket *sheet, float x, float y, unsigned time, void *ot, int buffer);
+/* 1 = there are any. sheet: that of the hall, set up already; x, y: what of the picture is at the screen's corner. Before the sheet, so that they are in front of it. */
+int folk_draw(const Folk *f, const VapourHalls *v, int depth, const SurfaceTable *picture, const LightPacket *sheet, float x, float y, unsigned time, void *ot, int buffer);
 #endif

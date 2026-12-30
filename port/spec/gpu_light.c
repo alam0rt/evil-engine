@@ -161,6 +161,53 @@ static void box_only(const SheetBox *c, const GpuPlace *at, int x, int y, int w,
 }
 
 static int s_beams_have;                /* the next of the packets of a hard light that is due; 0 = none */
+/* The small picture, over the whole window. */
+static void enlarge(const GpuPlace *at, GLuint texture, int covers, int air) {
+    port_budget_draws("enlarge");
+    blend_for_abe(1, ADDED);
+    if (covers) glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    if (s_beams_have == BEAMS_DRAW || air) glColorMask(1, 1, 1, 0);        /* mist before the ground: what is near is told by the alpha */
+    pglUseProgram(0);
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glColor4f(1, 1, 1, 1);
+    if (covers) {                                           /* the screen has far more pixels than the sheet: not those with nothing */
+        glEnable(GL_ALPHA_TEST);
+        glAlphaFunc(GL_GREATER, 0);
+    }
+    sheet(at, NULL);
+    glDisable(GL_ALPHA_TEST);
+    glColorMask(1, 1, 1, 1);
+    blend_for_abe(0, 0);
+}
+
+/* The pile that is being drawn (PILE_... in surface.h). */
+static struct { GLuint texture; int open; } s_pile;
+/* From here on into the pile. 0 = there is none: the window is not larger than it would be. */
+static int pile_begin(const GpuPlace *at) {
+    int w = VIEW_W + 2 * at->marginX, h = VIEW_H + 2 * at->marginY;
+    if (!at->haveShader || !at->haveFbo || at->w <= w || !small_picture(w, h, &s_pile.texture)) {
+        pglBindFramebuffer(GL_FRAMEBUFFER, at->fbo);
+        return 0;
+    }
+    glViewport(0, 0, w, h);
+    glScissor(0, 0, w, h);
+    if (!s_pile.open) {
+        glClearColor(0, 0, 0, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        s_pile.open = 1;
+    }
+    return 1;
+}
+static void pile_end(const GpuPlace *at, int pile, int air) {
+    pglBindFramebuffer(GL_FRAMEBUFFER, at->fbo);
+    glViewport(at->x, at->y, at->w, at->h);
+    glScissor(at->x, at->y, at->w, at->h);
+    if (pile != PILE_LAST || !s_pile.open) return;
+    s_pile.open = 0;
+    enlarge(at, s_pile.texture, 1, air);
+}
+
 static void light_draw(const OwnPacket *own) {
     const LightPacket *p = (const LightPacket *)own;
     GpuPlace at = gpu_place();
@@ -168,9 +215,25 @@ static void light_draw(const OwnPacket *own) {
     float moveX = at.moveX * p->level, moveY = at.moveY * p->down;
     SheetBox c = box_fit(p->only, p->fit, p->fitX, p->fitY, moveX, moveY);
     GLuint texture = 0;
+    int shown;
     if (!at.haveShader || !pglUniform4f) return;
     if (!(p->only.l | p->only.t | p->only.r | p->only.b)) c = (SheetBox){ -9999, -9999, 9999, 9999 };
-    if (!box_cut(&c, &at) || !program_use(p->shader)) return;
+    shown = box_cut(&c, &at) && program_use(p->shader);
+    if (p->pile) {
+        port_budget_draws(p->shader->name);
+        if (pile_begin(&at)) {
+            if (shown) {
+                box_only(&c, &at, 0, 0, w, h, 1);
+                blend_for_abe(1, ADDED);
+                glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+                shine(&at, p);
+                blend_for_abe(0, 0);
+            }
+            pile_end(&at, p->pile, p->air);
+            return;
+        }
+    }
+    if (!shown) return;
     port_budget_draws(p->shader->name);
     if (at.haveFbo && at.w > w) {
         GLuint small = small_picture(w, h, &texture);
@@ -187,24 +250,15 @@ static void light_draw(const OwnPacket *own) {
         pglBindFramebuffer(GL_FRAMEBUFFER, at.fbo);
     }
     box_only(&c, &at, at.x, at.y, at.w, at.h, 0);
-    blend_for_abe(1, ADDED);
-    if (p->covers) glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    if (s_beams_have == BEAMS_DRAW || p->air) glColorMask(1, 1, 1, 0);        /* mist before the ground: what is near is told by the alpha */
-    if (texture) {
-        port_budget_draws("enlarge");
-        pglUseProgram(0);
-        glEnable(GL_TEXTURE_2D);
-        glBindTexture(GL_TEXTURE_2D, texture);
-        glColor4f(1, 1, 1, 1);
-        if (p->covers) {                                    /* the screen has far more pixels than the sheet: not those with nothing */
-            glEnable(GL_ALPHA_TEST);
-            glAlphaFunc(GL_GREATER, 0);
-        }
-        sheet(&at, NULL);
-        glDisable(GL_ALPHA_TEST);
-    } else shine(&at, p);
-    glColorMask(1, 1, 1, 1);
-    blend_for_abe(0, 0);
+    if (texture) enlarge(&at, texture, p->covers, p->air);
+    else {
+        blend_for_abe(1, ADDED);
+        if (p->covers) glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        if (s_beams_have == BEAMS_DRAW || p->air) glColorMask(1, 1, 1, 0);
+        shine(&at, p);
+        glColorMask(1, 1, 1, 1);
+        blend_for_abe(0, 0);
+    }
     glScissor(at.x, at.y, at.w, at.h);
 }
 
@@ -277,7 +331,8 @@ static void dots_draw(const OwnPacket *own) {
     GpuPlace at = gpu_place();
     float back = gpu_back(), scale = (float)at.h / (VIEW_H + 2 * at.marginY), moveX = at.moveX * p->level, moveY = at.moveY * (p->down ? p->down : p->level);
     float l = -at.marginX - 4, r = VIEW_W + at.marginX, t = -at.marginY - 4, b = VIEW_H + at.marginY;
-    int i, k, n = 0;
+    int i, k, n = 0, pile = p->pile && pile_begin(&at);
+    if (pile) scale = 1;                                    /* the pile has the pixels of the game */
     if (at.haveShader) pglUseProgram(0);
     glDisable(GL_TEXTURE_2D);
     blend_for_abe(0, 0);
@@ -305,6 +360,7 @@ static void dots_draw(const OwnPacket *own) {
     glDisableClientState(GL_VERTEX_ARRAY);
     glDisableClientState(GL_COLOR_ARRAY);
     glColor4f(1, 1, 1, 1);
+    if (pile) pile_end(&at, p->pile, 0);
 }
 
 /* Each goes on by its own way between two steps. As sharp as the picture is. */

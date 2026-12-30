@@ -310,7 +310,8 @@ typedef struct VapourHalls {
     unsigned hide;                          /* a bit for each painted layer that they take the place of; without that of layer 0 the sky is seen between them */
     VapourHall halls[HALLS_DEEP];           /* the furthest first; small 0 = there is none */
 } VapourHalls;
-void vapour_hall(const VapourHalls *v, int depth, void *layer, int camX, int camY, int middle, unsigned time, void *ot, int buffer);     /* middle: camY in the middle of the level */
+/* last: no other hall is drawn right in front of it. */
+void vapour_hall(const VapourHalls *v, int depth, int last, void *layer, int camX, int camY, int middle, unsigned time, void *ot, int buffer);     /* middle: camY in the middle of the level */
 void vapour_halls_ready(const VapourHalls *v);      /* builds what is not there yet, with a loading picture */
 void halls_stage(int level, int stage);
 void halls_layer(int number, void *grid);

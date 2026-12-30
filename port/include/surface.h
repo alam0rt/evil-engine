@@ -72,6 +72,7 @@ typedef struct LightProgram {
     int tried, places[9];
     const char *name;                   /* for budget.h */
 } LightProgram;
+enum { PILE_NONE, PILE_ON, PILE_LAST };
 typedef struct SheetBox { int l, t, r, b; } SheetBox;
 typedef struct LightPacket {
     OwnPacket own;
@@ -87,6 +88,9 @@ typedef struct LightPacket {
     int air;                            /* 1 = and it is no thing of its own for a BeamPacket: it counts as what is behind it */
     int soft;                           /* 1 = one pixel for one of the game's is enough */
     float level, down;                  /* it goes with the level to the sides and down, also between two steps: 1 = as fast */
+    int pile;                           /* PILE_...: with those that are drawn right before and after it, dots too, it becomes one small picture,
+                                         * which is enlarged once: that costs more than all else. Only with `covers` and `soft`; and all have
+                                         * the same `air` */
     float grow, much;                   /* uSize: so many times as large, and so much of it; 0 = 1 */
     float more[2];                      /* the rest of uSize, for what a shader wants */
     float fit, fitX, fitY;              /* FollowLayer: a place x is seen at fitX + fit * x; fit 0 = where it is */
@@ -122,6 +126,7 @@ typedef struct DotPacket {
     const Dot *dots;
     int count;
     float level, down;                  /* it goes with the level, 1 = as fast; down: up and down, 0 = as `level` */
+    int pile;                           /* as in LightPacket */
 } DotPacket;
 void SetDots(DotPacket *p);
 

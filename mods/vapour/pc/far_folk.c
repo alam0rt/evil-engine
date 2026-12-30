@@ -149,7 +149,7 @@ static void lift(Pen *p, const FolkMove *who, const FolkLift *l, int small, unsi
     if (small < 9) point(p, x, y - high - 1, lamp[0] * bright, lamp[1] * bright, lamp[2] * bright);
     if (who->frames && dice % 3) somebody(p, who, (int)((time / 5 + dice) % (unsigned)who->frames), dice >> 9 & 1, (float)l->x, (int)(l->top + (l->low - l->top) * down) - 1, 0);
 }
-void folk_draw(const Folk *f, const VapourHalls *v, int depth, const SurfaceTable *picture, const LightPacket *sheet, float x, float y, unsigned time, void *ot, int buffer) {
+int folk_draw(const Folk *f, const VapourHalls *v, int depth, const SurfaceTable *picture, const LightPacket *sheet, float x, float y, unsigned time, void *ot, int buffer) {
     BUDGET(BUDGET_EFFECTS);
     static Dot dots[2][HALLS_DEEP][DOTS];
     static DotPacket packets[2][HALLS_DEEP];
@@ -200,11 +200,13 @@ void folk_draw(const Folk *f, const VapourHalls *v, int depth, const SurfaceTabl
         }
     }
     for (i = 0; how->folk && i < f->liftCount; i++) lift(&p, &f->work, &f->lifts[i], how->small, time, hall_any((unsigned)i, 77));
-    if (!p.count) return;
+    if (!p.count) return 0;
     SetDots(out);
     out->dots = p.dots;
     out->count = p.count;
     out->level = sheet->level;
     out->down = sheet->down;
+    out->pile = sheet->pile;
     AddPrim(ot, out);
+    return 1;
 }
