@@ -12,6 +12,7 @@ const GrainKind grain_kinds[GRAIN_KINDS] = {
     { "DUST",   0.022f,  0.110f, 1.0f, 5,    45, 15,   0,   0,  { { 206, 180, 138 }, { 174, 150, 112 }, { 142, 121, 90 }, { 112, 96, 74 } } },
     { "EMBERS", -0.012f, 0.060f, 0.9f, 2,    10, 10,   260, 0,  { { 236, 150, 44 }, { 204, 88, 24 }, { 142, 42, 16 }, { 66, 34, 28 } } },
     { "MOTES", 0.0006f, 0.045f, 0.55f, 6,   0,  0,    700, 45, { { 0 } } },   /* they hang in the air: grains_motes */
+    { "POLLEN", 0.0030f, 0.065f, 0.60f, 6,   100, 0,   700, 100, { { 252, 230, 122 }, { 238, 212, 98 }, { 222, 196, 84 }, { 204, 184, 80 } } },     /* it lies thinly, until someone comes by */
 };
 
 /* Which pixels are taken. It repeats, but is larger than any picture. */
@@ -305,7 +306,7 @@ int grains_dots(Dot *out, int most, int l, int t, const unsigned char *lit, int 
     int i, c, k, n = 0;
     for (i = 0; i < have && n < most; i++) {
         const Grain *g = &grains[i];
-        const unsigned char *rgb = kind->colours[kind->life ? g->age * 4 / (kind->life + 1) : g->look & 3];
+        const unsigned char *rgb = kind->colours[kind->life && !kind->dust ? g->age * 4 / (kind->life + 1) : g->look & 3];
         int big = g->look >> 2, shade[3];
         Flake f;
         if (flakes && flakes_any(g->any, &f)) {

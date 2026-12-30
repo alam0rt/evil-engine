@@ -1,5 +1,6 @@
 /* beams.c -- a hard light in the backdrop, with real shadows (BeamPacket in surface.h). */
 #include "beams.h"
+#include "air.h"
 #include "budget.h"
 #include "surface.h"
 #include "vapour.h"
@@ -17,7 +18,7 @@ void beams_motes(const Dot *dots, int count, int buffer) {
 void vapour_beams(const VapourBeam *b, const VapourGlow *glows, int count, int what, void *ot, int buffer) {
     static BeamGlow lists[2][MAX_GLOWS];
     BeamPacket *p = &packets[buffer][what];
-    float long_;
+    float long_, air = 1;               /* in little light things shine little, too */
     int i;
     SetBeams(p);
     p->what = what;
@@ -39,9 +40,24 @@ void vapour_beams(const VapourBeam *b, const VapourGlow *glows, int count, int w
     p->hazeG = b->hazeG / 100.0f;
     p->hazeB = b->hazeB / 100.0f;
     p->moteCount = 0;
+    p->shafts = 0;
+    p->day = b->day / 100.0f;
+    p->fans = b->fans;
     p->glows = lists[buffer];
     p->glowCount = what == BEAMS_DRAW ? count : 0;
+    if (b->day) air = b->day / 100.0f;
     for (i = 0; i < p->glowCount; i++)
-        lists[buffer][i] = (BeamGlow){ glows[i].x, glows[i].y, glows[i].w, glows[i].h, glows[i].reach, glows[i].r / 100.0f, glows[i].g / 100.0f, glows[i].b / 100.0f };
+        lists[buffer][i] = (BeamGlow){ glows[i].x, glows[i].y, glows[i].w, glows[i].h, glows[i].reach, glows[i].r * air / 100, glows[i].g * air / 100, glows[i].b * air / 100 };
     AddPrim(ot, p);
+}
+
+void vapour_shafts(int x, int y, int apart, int goX, int goY, unsigned time, int buffer) {
+    BeamPacket *p = &packets[buffer][BEAMS_DRAW];
+    p->shafts = apart * p->wayY;                /* from one to the next, not along the picture */
+    p->shaftX = x;
+    p->shaftY = y;
+    p->shaftGoX = goX / 65536.0f;
+    p->shaftGoY = goY / 65536.0f;
+    p->time = time * 0.02f;
+    p->pace = air_pace(time, buffer);
 }

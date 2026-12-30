@@ -48,6 +48,8 @@ extern "C" const VapourLake vapour_lakes[] = {
     { 16, 1, { 2, 3, 9, 10 }, -6, 40, 45, 50, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST, 0 },
     { 16, 2, { 2, 4, 10, 11 }, -6, 36, 62, 30, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST, 0 },
     { 16, 3, { 2, 4, 10, 11 }, -6, 70, 44, 52, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST, 0 },
+    /* and one in the rain, which is painted on two layers */
+    { 16, 4, { NO_STRIP, NO_STRIP, NO_STRIP, NO_STRIP }, 0, 30, 30, 18, 0, 0, 0, { 0, 0, 0 }, ALSO_WOODS, 0, 0, 0, 1 << 0 | 1 << 7 },
     { 16, 6, { 2, 3, 9, 10 }, -6, 40, 45, 50, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST, 0 },
     /* The hot dog factory: sludge, with crusts that drift on it and a smog that smells. */
     { 8, 1, { 1, 3, 7, 8 }, -10, 8, 7, 3, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER, 0, 0, 1 },
@@ -61,10 +63,15 @@ extern "C" const VapourLake vapour_lakes[] = {
 };
 extern "C" const int vapour_lakeCount = COUNT(vapour_lakes);
 
-static const VapourWoods woodsAt[] = { { 13, 2, 3, 1, 4, 82, 100, 196 }, { 13, 3, 6, 0, 0, 62, 104, 190 }, { 13, 4, 6, 0, 0, 62, 104, 190 } };
+static const VapourWoods woodsAt[] = { { 13, 2, 3, 1, 4, 62, 66, 56 }, { 13, 3, 6, 0, 0 }, { 13, 4, 6, 0, 0 }, { 16, 4, NO_STRIP, 2, 7, 50, 64, 72 } };
 static const VapourWoods *woods;
 static const VapourSnow snowAt[] = { { 7, 3, 1, 5 } };
 static const VapourSnow *snow;
+static const VapourSteams steamsAt[] = { { 11, 1, 3, 5 }, { 11, 2, 3, 5 }, { 11, 3, 3, 5 }, { 11, 4, NO_STRIP, 5 }, { 11, 5, 3, 5 } };
+static const VapourSteams *steams;
+static void *steamGrids[2];             /* far, near */
+static short steamAt[2][8];             /* the middle of each, in its layer */
+static int steamCount[2];
 static short liftAt[LIFTS];
 static int liftCount;
 
@@ -103,14 +110,49 @@ static const VapourBirds birdsAt[] = {
     { 14, 2, 0, 0, 5, 3, 13, 78, 100, 16, 26, 38, 224, 140, 46, 68 },
     { 14, 4, 0, 0, 6, 4, 18, 38, 74, 34, 24, 10, 196, 132, 66, 105 },
     { 14, 5, 0, 0, 6, 4, 18, 38, 74, 40, 24, 26, 196, 132, 66, 105 },
-    { 16, 1, 2, 55, 8, 3, 18, 25, 80, 20, 22, 34 },
+    { 16, 1, 2, 40, 10, 3, 18, 25, 80, 20, 22, 34 },
+    { 16, 2, 2, 40, 10, 3, 18, 30, 95, 4, 26, 16 },
+    { 16, 3, 2, 40, 10, 3, 18, 30, 95, 22, 10, 20 },
+    { 16, 4, 2, 60, 5, 3, 26, 50, 110, 22, 26, 28 },        /* few, in the rain */
+    { 16, 5, 0, 34, 12, 3, 16, 45, 95, 26, 12, 4 },         /* before the sun */
+    { 16, 6, 2, 40, 10, 3, 18, 25, 80, 20, 22, 34 },
+    /* The flying Ynts of the garden, between the rows of its plants. */
+    { 11, 1, 0, 30, 9, 4, 22, 30, 100, 58, 70, 14, 0, 0, 0, 0, 0, 0, 1 },
+    { 11, 2, 0, 30, 9, 4, 22, 30, 100, 58, 70, 14, 0, 0, 0, 0, 0, 0, 1 },
+    { 11, 3, 0, 30, 9, 4, 22, 30, 100, 58, 70, 14, 0, 0, 0, 0, 0, 0, 1 },
+    { 11, 4, 0, 30, 9, 4, 22, 30, 100, 58, 70, 14, 0, 0, 0, 0, 0, 0, 1 },
+    { 11, 5, 0, 30, 9, 4, 22, 30, 100, 58, 70, 14, 0, 0, 0, 0, 0, 0, 1 },
+    { 11, 6, 1, 30, 9, 4, 22, 30, 100, 58, 70, 14, 0, 0, 0, 0, 0, 0, 1 },
     { 18, 1, 2, 32, 12, 5, 30, 50, 130, 8, 20, 14 },         /* before the moon */
     { 18, 2, 2, 32, 12, 5, 30, 105, 170, 10, 8, 16 },
     { 18, 3, 2, 32, 12, 5, 30, 105, 170, 10, 8, 16 },
     { 20, 2, 1, 50, 9, 4, 24, 30, 90, 12, 0, 0 },           /* before the moon */
 };
-static const VapourBirds *birds;
-static void *birdGrid;
+/* Another one, nearer. Monk Rushmore: before the sea of clouds, and before the sun still only dark shapes. */
+static const VapourBirds nearBirdsAt[] = {
+    { 16, 1, 4, 46, 7, 13, 44, 60, 150, 122, 116, 110, 0, 0, 0, 0, 44, 35 },
+    { 16, 2, 5, 46, 7, 13, 44, 60, 150, 96, 122, 66, 0, 0, 0, 0, 44, 35 },
+    { 16, 3, 5, 46, 7, 13, 44, 60, 150, 126, 86, 84, 0, 0, 0, 0, 44, 35 },
+    { 16, 5, 3, 42, 7, 9, 36, 60, 140, 18, 7, 6, 0, 0, 0, 0, 0, 30 },
+    { 16, 6, 4, 46, 7, 13, 44, 60, 150, 122, 116, 110, 0, 0, 0, 0, 44, 35 },
+    { 11, 1, 1, 38, 7, 8, 32, 50, 130, 104, 112, 60, 0, 0, 0, 0, 26, 0, 1 },
+    { 11, 2, 1, 38, 7, 8, 32, 50, 130, 104, 112, 60, 0, 0, 0, 0, 26, 0, 1 },
+    { 11, 3, 1, 38, 7, 8, 32, 50, 130, 104, 112, 60, 0, 0, 0, 0, 26, 0, 1 },
+    { 11, 4, 1, 38, 7, 8, 32, 50, 130, 104, 112, 60, 0, 0, 0, 0, 26, 0, 1 },
+    { 11, 5, 1, 38, 7, 8, 32, 50, 130, 104, 112, 60, 0, 0, 0, 0, 26, 0, 1 },
+    { 11, 6, 2, 38, 7, 8, 32, 50, 130, 104, 112, 60, 0, 0, 0, 0, 26, 0, 1 },
+};
+/* Bees that stay, at their own size, but dim and behind the plants, for those that sting look the same. */
+static const VapourBirds beesAt[] = {
+    { 11, 1, 1, 0, 3, 9, 0, 50, 150, 112, 116, 64, 0, 0, 0, 0, 64, 0, 2 },
+    { 11, 2, 1, 0, 3, 9, 0, 50, 150, 112, 116, 64, 0, 0, 0, 0, 64, 0, 2 },
+    { 11, 3, 1, 0, 3, 9, 0, 50, 150, 112, 116, 64, 0, 0, 0, 0, 64, 0, 2 },
+    { 11, 4, 1, 0, 3, 9, 0, 50, 150, 112, 116, 64, 0, 0, 0, 0, 64, 0, 2 },
+    { 11, 5, 1, 0, 3, 9, 0, 50, 150, 112, 116, 64, 0, 0, 0, 0, 64, 0, 2 },
+    { 11, 6, 2, 0, 3, 9, 0, 50, 150, 112, 116, 64, 0, 0, 0, 0, 64, 0, 2 },
+};
+static const VapourBirds *birds, *nearBirds, *bees;
+static void *birdGrid, *nearBirdGrid, *beeGrid;
 
 static const VapourLake *lake;
 static void *strips[LAKE_STRIPS], *still;
@@ -206,8 +248,11 @@ extern "C" void lake_stage(int level, int stage, const EvilAirMap *map) {
     deepCount = ribbonCount = pourCount = 0;
     levelNow = level;
     stageNow = stage;
+    FIND(steams, steamsAt);
+    steamGrids[0] = steamGrids[1] = 0;
+    steamCount[0] = steamCount[1] = 0;
     still = fallsGrid = 0;
-    birdGrid = 0;
+    birdGrid = nearBirdGrid = beeGrid = 0;
     vapour_no_flakes();
     liftCount = 0;
     for (int i = 0; i < LAKE_STRIPS; i++) strips[i] = 0;
@@ -216,18 +261,22 @@ extern "C" void lake_stage(int level, int stage, const EvilAirMap *map) {
     mapLayers = map ? map->layers : 0;
     vapour_own = 0;
     FIND(birds, birdsAt);
+    FIND(nearBirds, nearBirdsAt);
+    FIND(bees, beesAt);
     FIND(snow, snowAt);
     FIND(woods, woodsAt);
     FIND(falls, fallsAt);
     FIND(lake, vapour_lakes);
     if (map && map->air->own) {             /* only with all that it needs */
         if (birds && In(birds->layer) < 0) birds = 0;
+        if (nearBirds && In(nearBirds->layer) < 0) nearBirds = 0;
+        if (bees && In(bees->layer) < 0) bees = 0;
         if (snow && (In(snow->far) < 0 || In(snow->near) < 0)) snow = 0;
         if (woods && ((woods->rainFar && In(woods->rainFar) < 0) || (woods->rainNear && In(woods->rainNear) < 0))) woods = 0;
         if (falls && In(falls->at) < 0) falls = 0;
         for (int i = 0; lake && i < LAKE_STRIPS; i++) if (lake->strips[i] != NO_STRIP && In(lake->strips[i]) < 0) lake = 0;
     } else if (map) {
-        birds = 0; snow = 0; woods = 0; falls = 0; lake = 0;
+        birds = nearBirds = bees = 0; snow = 0; woods = 0; falls = 0; lake = 0;
         OwnSky(map->air);
         vapour_own = 1;
         return;
@@ -284,6 +333,24 @@ static void FindPours() {
     }
 }
 /* Where the lifts are: the columns of its layer that have a tile in every row. */
+/* Each is some tiles wide; what is narrower is there to be seen by nobody. */
+static void FindSteams(int number, int near, void *grid) {
+    enum { NARROWEST = 4 };
+    LayerDef *d = LayerIn(number);
+    u16 *map = TilesIn(number);
+    int wide = d->area.r, high = d->area.b, from = -1;
+    steamGrids[near] = grid;
+    for (int x = 0; x <= wide; x++) {
+        int any = 0;
+        for (int y = 0; x < wide && y < high && !any; y++) any = map[y * wide + x] & 0xFFF;
+        if (any && from < 0) from = x;
+        if (any || from < 0) continue;
+        if (x - from >= NARROWEST && steamCount[near] < 8) steamAt[near][steamCount[near]++] = (from + x) * 8;
+        from = -1;
+    }
+}
+static int Here();
+static int Steams() { return steams && Here() && (vapour_also_wanted() || vapour_garden_light() > 64); }
 static void FindLifts() {
     LayerDef *d = LayerIn(woods->lifts);
     u16 *map = TilesIn(woods->lifts);
@@ -304,6 +371,7 @@ extern "C" void lake_layer(int number, void *grid) {
         deep[deepCount].down = ((g_pGameState->levelBottom - 245) * (strip->sink * 65536 / 1000)) >> 16;
     }
     if (Pours(number)) FindPours();
+    if (steams && (number == steams->far || number == steams->near)) FindSteams(number, number == steams->near, grid);
     if (woods && number == woods->lifts) FindLifts();
     if ((woods || snow) && number < 16) woodGrids[number] = grid;
     for (int i = 0; i < (int)COUNT(wisps); i++) {
@@ -314,6 +382,8 @@ extern "C" void lake_layer(int number, void *grid) {
     if (lake && number == lake->at) still = grid;
     if (falls && number == falls->at) fallsGrid = grid;
     if (birds && number == birds->layer) birdGrid = grid;
+    if (nearBirds && number == nearBirds->layer) nearBirdGrid = grid;
+    if (bees && number == bees->layer) beeGrid = grid;
     hiddenGrids[number & 15] = lake && (lake->hide >> number & 1) ? grid : 0;
     for (int i = 0; lake && i < LAKE_STRIPS; i++) if (lake->strips[i] == number) strips[i] = grid;
 }
@@ -324,6 +394,7 @@ static int Here() {
 static int Shown() { return Here() && lake && (lake == &haze ? vapour_haze_wanted() && !beams_here() : lake->also ? vapour_also_wanted() : vapour_lake_wanted()); }
 extern "C" int lake_hides(void *grid) {
     if (!grid || !Here()) return 0;
+    if ((grid == steamGrids[0] || grid == steamGrids[1]) && Steams()) return 1;
     for (int i = 0; i < ribbonCount; i++) if (ribbons[i].layer == grid) return vapour_also_wanted();
     if (!Shown()) return 0;
     for (int i = 0; i < 16; i++) if (hiddenGrids[i] == grid) return 1;
@@ -384,6 +455,32 @@ extern "C" int lake_back(int level, int colour) {
     (void)level;                            /* of a map it is another */
     return levelNow == 23 && colour < DARK && vapour_also_wanted() ? DARK : colour;
 }
+/* The sky between the plants is the colour behind all layers. It goes with the tints, or what is far would be lighter than it. */
+enum { GARDEN = 11, BEFORE_ALL = 9000 };        /* the HUD */
+static int Light() { return Here() && levelNow == GARDEN ? vapour_garden_light() : 64; }
+static int Lit(int colour) { colour = colour * Light() / 64; return colour > 255 ? 255 : colour; }
+/* Where the original left the sprites much darker than the ground they stand on: the ground's tint, for them. */
+static const struct { unsigned char level, stage, tint[3]; } spritesAt[] = {
+    { 16, 5, { 109, 93, 93 } },                 /* Monk Rushmore, before the sun: the clouds were lit, and he was not */
+};
+static const unsigned char *Sprites() {
+    for (int i = 0; i < (int)COUNT(spritesAt); i++)
+        if (spritesAt[i].level == levelNow && spritesAt[i].stage == stageNow && Here() && vapour_beams_wanted()) return spritesAt[i].tint;
+    return 0;
+}
+extern "C" void lake_tone(void *item) {
+    static int ends;                            /* its end is queued: the HUD is before it */
+    Drawable *d = (Drawable *)item;
+    GameState *g = g_pGameState;
+    int light = Light();
+    if ((light > 64 || Sprites()) && !ends && (!d || d->z < BEFORE_ALL)) {
+        vapour_tone(0, 0, 0, 0, 0, 0, SCREEN->frame->ot, SCREEN->buffer);
+        ends = 1;
+    }
+    if (d) return;
+    if (ends) vapour_tone(light, Sprites(), 1, Lit(g->back[0]), Lit(g->back[1]), Lit(g->back[2]), SCREEN->frame->ot, SCREEN->buffer);
+    ends = 0;
+}
 static void Falls() {
     GameState *g = g_pGameState;
     LayerDef *d = LayerIn(0);
@@ -391,8 +488,18 @@ static void Falls() {
 }
 static VapourBody bodies[BODIES];
 static int bodyCount;
-extern "C" int lake_lifts(short *x) {
+extern "C" int lake_lifts(short *x, short *wide) {
     int n = 0;
+    *wide = 9;
+    if (Steams()) {
+        LayerDef *d = LayerIn(steams->near);        /* he is lifted where it is when it is in the middle of the screen */
+        *wide = 26;
+        for (int i = 0; i < steamCount[1] && n < MAX_LIFTS; i++) {
+            int at = 160 + (int)((steamAt[1][i] - 160) * 65536LL / d->scrollX) - g_pGameState->camX;
+            if (at > -200 && at < 520) x[n++] = at;
+        }
+        return n;
+    }
     if (!woods || !Shown()) return 0;
     for (int i = 0; i < liftCount && n < MAX_LIFTS; i++) {
         int at = liftAt[i] - g_pGameState->camX;
@@ -416,9 +523,9 @@ extern "C" void lake_body(int x, int y, int w, int h) {
 }
 static void Woods(void *grid) {
     GameState *g = g_pGameState;
-    if (grid == woodGrids[woods->lifts]) vapour_lifts(woods, vapour_air(), liftAt, liftCount, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
-    if (woods->rainFar && grid == woodGrids[woods->rainFar]) vapour_rain(0, 0, 0, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
-    if (woods->rainNear && grid == woodGrids[woods->rainNear]) vapour_rain(1, bodies, bodyCount, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+    if (woods->lifts != NO_STRIP && grid == woodGrids[woods->lifts]) vapour_lifts(woods, vapour_air(), liftAt, liftCount, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+    if (woods->rainFar && grid == woodGrids[woods->rainFar]) vapour_rain(0, woods, 0, 0, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+    if (woods->rainNear && grid == woodGrids[woods->rainNear]) vapour_rain(1, woods, bodies, bodyCount, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
 /* The colours of one tile, from the video memory; what is see-through is 0. */
 static void Dots(const TileInfo *t, u16 *out) {
@@ -503,17 +610,40 @@ static void Snow(int near) {
     if (!vapour_has_flakes(near)) CutFlakes(near, number);
     vapour_snow(near, g->camX, g->camY, d->scrollX, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
-static void Birds() {
+/* They go a little slower and faster than the level, as they always did. */
+static void Steam(int near) {
     GameState *g = g_pGameState;
-    LayerDef *d = LayerIn(birds->layer);
-    vapour_birds(birds, g->camX, g->camY, d->scrollX, d->scrollY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+    LayerDef *d = LayerIn(near ? steams->near : steams->far);
+    short x[8];
+    for (int i = 0; i < steamCount[near]; i++) x[i] = steamAt[near][i] - ((g->camX * d->scrollX) >> 16) + g->camX;
+    vapour_steams(near, steams->far == NO_STRIP, vapour_air(), x, steamCount[near], g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+}
+static void Birds(int near) {
+    GameState *g = g_pGameState;
+    const VapourBirds *f = near == 2 ? bees : near ? nearBirds : birds;
+    LayerDef *d = LayerIn(f->layer);
+    vapour_birds(near, f, g->camX, g->camY, d->scrollX, d->scrollY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
 static void Before(void *grid);
 /* What is before a layer. The birds are behind all of that, for they are far away. */
 extern "C" void lake_draw(void *grid) {
     if (!grid || !Here()) return;
     Before(grid);
-    if (grid == birdGrid && vapour_birds_wanted()) Birds();
+    if (!vapour_birds_wanted()) return;
+    if (grid == nearBirdGrid) Birds(1);
+    if (grid == beeGrid) Birds(2);
+    if (grid == birdGrid) Birds(0);
+}
+static int Blooms() { return levelNow == GARDEN && lake && lake->also == ALSO_HAZE; }
+static void Pollen(int row) {
+    vapour_pollen(row, vapour_garden_light(), g_pGameState->camX, g_pGameState->camY, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+}
+extern "C" void lake_front(void *item) {
+    static u8 done;
+    if (!item) done = 0;
+    if (!item || done || ((Drawable *)item)->z >= BEFORE_ALL) return;
+    done = 1;
+    if (Here() && Blooms() && Shown()) Pollen(POLLEN_FRONT);
 }
 static void Before(void *grid) {
     int i;
@@ -522,6 +652,7 @@ static void Before(void *grid) {
     if (vapour_also_wanted()) {
         for (i = 0; i < ribbonCount; i++) if (ribbons[i].layer == grid) Ribbons(i);
     }
+    for (i = 0; i < 2; i++) if (steamGrids[i] == grid && Steams()) Steam(i);
     if (falls && grid == fallsGrid && vapour_also_wanted()) Falls();
     if (!lake) return;
     if (grid == still && lake->also >= ALSO_WATER && lake->also < ALSO_WOODS && vapour_also_wanted()) Water();
@@ -533,8 +664,21 @@ static void Before(void *grid) {
         ownLake.g = haze.g + 5;
         ownLake.b = haze.b + 5;
     }
+    const VapourLake *how = lake;
+    static VapourLake lit;                      /* its haze is as bright as what it is before */
+    if (Light() > 64) {
+        lit = *lake;
+        for (i = 0; i < 3; i++) lit.deep[i] = Lit(lit.deep[i]);
+        lit.r = Lit(lit.r);
+        lit.g = Lit(lit.g);
+        lit.b = Lit(lit.b);
+        how = &lit;
+    }
     if (woods) Woods(grid);
     if (snow && (grid == woodGrids[snow->far] || grid == woodGrids[snow->near])) Snow(grid == woodGrids[snow->near]);
     for (i = LAKE_STRIPS - 1; i >= 0; i--)     /* the last that is added is behind the others */
-        if (strips[i] == grid) vapour_lake(lake, i, StripDown(i), lake->also ? Sink(i) : 0, Side(i), g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+        if (strips[i] == grid) {
+            if (Blooms()) Pollen(i);
+            vapour_lake(how, i, StripDown(i), lake->also ? Sink(i) : 0, Side(i), g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+        }
 }

@@ -95,7 +95,7 @@ static void burst(float x, float y, float strong) {
 enum { LIFT_PARTS = 60 };
 #define LIFT_SPEED 1.6f                 /* pixels per step */
 static int raise(const VapourField *f, FlowPush *out, int w, int h) {
-    int i, y, n = 0, r = (int)(9 / spacing + 0.5f);
+    int i, y, n = 0, r = (int)(f->liftWide / spacing + 0.5f);
     float one = 1 / spacing;
     if (r < 2) r = 2;
     for (i = 0; i < f->liftCount; i++) {

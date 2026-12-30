@@ -61,6 +61,18 @@
 static int s_exact;
 static GLuint s_shaded_prog;
 #define DISP_H (s_exact ? 256 : VIEW_H)
+/* What a tint makes of a picture; brighter where a TonePacket says so (surface.h). */
+static float s_tones[256];
+static int s_toned;
+static float s_sprite_tone[3] = { 1, 1, 1 };    /* and sprites that much more: the level is made of 16x16 tiles, and they never are */
+static float tile_tone(int v) { return s_toned ? s_tones[v & 255] : v / 128.0f; }
+static float tone(int v, int channel) { return tile_tone(v) * s_sprite_tone[channel]; }
+void gpu_tone(int half, const unsigned char *sprites) {
+    int v;
+    for (v = 0; v < 3; v++) s_sprite_tone[v] = sprites && sprites[v] ? sprites[v] / 64.0f : 1;
+    s_toned = half > 64 && half <= 128;
+    if (s_toned) for (v = 0; v < 256; v++) s_tones[v] = (v < 64 ? v * half / 64.0f : v < 128 ? half + (v - 64) * (128 - half) / 64.0f : v) / 128.0f;
+}
 static float shade(int v) { return s_exact ? (v >> 3) / 31.0f : v / 255.0f; }
 
 /* PSX GPU primitive command codes (the `code` byte of each primitive). */
@@ -491,7 +503,7 @@ static void quad_shaded(const short px[4], const short py[4], const int pu[4], c
         at[i][1] = py[k] + s_draw_off_y + s_point_y[i];
         at[i][2] = (float)pu[k];
         at[i][3] = (float)pv[k];
-        for (n = 0; n < 3; n++) at[i][4 + n] = rawTex ? 1.0f : q->rgb[i][n] / 128.0f;
+        for (n = 0; n < 3; n++) at[i][4 + n] = rawTex ? 1.0f : tone(q->rgb[i][n], n);
     }
     for (j = 0; j < down; j++) {
         glBegin(GL_TRIANGLE_STRIP);
@@ -587,7 +599,7 @@ static void quad_tex_ex(short px[4], short py[4], int pu[4], int pv[4],
     if (rawTex) {
         glColor4f(1, 1, 1, 1);
     } else {
-        glColor4f(r / 128.0f, g / 128.0f, b / 128.0f, 1.0f);
+        glColor4f(tone(r, 0), tone(g, 1), tone(b, 2), 1.0f);
     }
     /* PSX STP rule: with ABE set only texels whose STP bit (VRAM bit 15) is set
      * are blended; STP=0 texels draw opaque. Two passes: opaque texels first,
@@ -878,7 +890,7 @@ static void quad_tex_captured(struct cap_region *c,
     if (rawTex) {
         glColor4f(1, 1, 1, 1);
     } else {
-        glColor4f(r / 128.0f, g / 128.0f, b / 128.0f, 1.0f);
+        glColor4f(tone(r, 0), tone(g, 1), tone(b, 2), 1.0f);
     }
     blend_for_abe(abe, tpage);
     glBegin(GL_TRIANGLE_STRIP);
@@ -907,7 +919,7 @@ static void mesh_draw(const MeshPacket *p, int raw, int abe) {
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, c->tex);
     if (raw) glColor4f(1, 1, 1, 1);
-    else glColor4f(p->r / 128.0f, p->g / 128.0f, p->b / 128.0f, 1.0f);
+    else glColor4f(tone(p->r, 0), tone(p->g, 1), tone(p->b, 2), 1.0f);
     blend_for_abe(abe, p->tpage);
     for (j = 0; j < p->rows - 1; j++) {
         glBegin(GL_TRIANGLE_STRIP);
@@ -1189,9 +1201,9 @@ static void tile_add(const SPRT_16 *s, int raw, int abe) {
         c[i].v = s->v0 + (low ? 16 - in : in);
         c[i].tpage = (float)((s_cur_tpage & 0xFFF) | (abe ? 0x1000 : 0));
         c[i].clut = (float)s->clut;
-        c[i].r = raw ? 1.0f : s->r0 / 128.0f;
-        c[i].g = raw ? 1.0f : s->g0 / 128.0f;
-        c[i].b = raw ? 1.0f : s->b0 / 128.0f;
+        c[i].r = raw ? 1.0f : tile_tone(s->r0);
+        c[i].g = raw ? 1.0f : tile_tone(s->g0);
+        c[i].b = raw ? 1.0f : tile_tone(s->b0);
     }
     if (abe) {
         struct tile_corner *g = &s_glass[s_glass_count++ * 4];
@@ -1708,6 +1720,7 @@ DRAWENV *PutDrawEnv(DRAWENV *env) {
     if (!env) return env;
     s_draw_env = *env;
 #if GPU_USE_GL
+    gpu_tone(0, 0);
     if (env->isbg) {
         static int last = -1;
         int rgb = (env->r0 << 16) | (env->g0 << 8) | env->b0;

@@ -15,6 +15,26 @@ extern "C" const VapourBeam vapour_beamsOf[] = {
     { 25, 4, 34, 82, 100, 36, 2, 260, 24, 150, 52, 11, 420, 40, 20, 5, 0, 100 },
     /* Part 5: another one, low on the right, and he runs towards it. */
     { 25, 5, 302, 186, -100, -42, 2, 240, 40, 100, 9, 8, 380, 34, 14, 1, 2, 45 },
+    /* Monk Rushmore, part 5: the sun behind the gap in the clouds, so it shines towards us. */
+    { 16, 5, 212, 58, -30, 100, 6, 230, 45, 62, 35, 8, 190, 64, 5, 2, 2, 0, 0, 0, 1 },
+    /* The other parts, but for the one in the rain: the sun is high above, on the side that the clouds are painted lit from. */
+    { 16, 1, 0, 0, 26, 100, 9, 170, 0, 110, 104, 88, 0, 72, 0, 0, 1, 0, 0, 100 },
+    { 16, 2, 0, 0, 26, 100, 9, 170, 0, 52, 106, 26, 0, 72, 0, 0, 0, 0, 0, 100 },
+    { 16, 3, 0, 0, 26, 100, 9, 170, 0, 116, 84, 66, 0, 72, 0, 0, 1, 0, 0, 100 },
+    { 16, 6, 0, 0, 26, 100, 9, 170, 0, 110, 104, 88, 0, 72, 0, 0, 1, 0, 0, 100 },
+    /* Ynt Death Garden: only a little, the way of the rays that its haze has. */
+    { 11, 1, 0, 0, -62, 100, 9, 170, 0, 74, 78, 26, 0, 80, 0, 0, 0, 0, 0, 35 },
+    { 11, 2, 0, 0, -62, 100, 9, 170, 0, 74, 78, 26, 0, 80, 0, 0, 0, 0, 0, 35 },
+    { 11, 3, 0, 0, -62, 100, 9, 170, 0, 74, 78, 26, 0, 80, 0, 0, 0, 0, 0, 35 },
+    { 11, 4, 0, 0, -62, 100, 9, 170, 0, 74, 78, 26, 0, 80, 0, 0, 0, 0, 0, 35 },
+    { 11, 5, 0, 0, -62, 100, 9, 170, 0, 74, 78, 26, 0, 80, 0, 0, 0, 0, 0, 35 },
+    { 11, 6, 0, 0, -62, 100, 9, 170, 0, 74, 78, 26, 0, 80, 0, 0, 0, 0, 0, 35 },
+    /* Shards: between the crystals, where the level has flat wedges. Part 4 has none. */
+    { 19, 1, 0, 0, 58, 80, 2, 200, 0, 24, 29, 92, 230, 66, 1, 2, 7, 0, 2 },
+    { 19, 2, 0, 0, 58, 80, 2, 200, 0, 24, 29, 92, 230, 66, 1, 2, 7, 0, 2 },
+    { 19, 3, 0, 0, 58, 80, 2, 200, 0, 24, 29, 92, 230, 66, 1, 2, 7, 0, 2 },
+    { 19, 5, 0, 0, 58, 80, 2, 200, 0, 24, 29, 92, 230, 66, 1, 2, 7, 0, 2 },
+    { 19, 6, 0, 0, 58, 80, 2, 200, 0, 24, 29, 92, 230, 66, 1, 2, 7, 0, 2 },
 };
 extern "C" const int vapour_beamCount = sizeof(vapour_beamsOf) / sizeof(vapour_beamsOf[0]);
 
@@ -25,21 +45,27 @@ static const VapourShine small[] = {
 
 enum { BEFORE_ALL = 9000 };             /* the HUD */
 static const VapourBeam *beam;
-static void *backdrop;
-static int beamDrawn, glowCount;
+static void *backdrop, *flat;            /* flat: the layer that shafts take the place of */
+static int flatNumber, beamDrawn, glowCount;
 static VapourGlow glowList[MAX_GLOWS];
 
 extern "C" void beams_stage(int level, int stage) {
     beam = 0;
-    backdrop = 0;
+    backdrop = flat = 0;
     beamDrawn = 4;                          /* nothing yet */
     for (int i = 0; i < vapour_beamCount; i++) if (vapour_beamsOf[i].level == level && vapour_beamsOf[i].stage == stage) beam = &vapour_beamsOf[i];
 }
-extern "C" void beams_layer(int number, void *grid) { if (number == 0) backdrop = grid; }
+extern "C" void beams_layer(int number, int own, void *grid) {
+    if (number == 0) backdrop = grid;
+    if (!beam || !beam->shafts || number != beam->shafts) return;
+    flat = grid;
+    flatNumber = own;
+}
 extern "C" int beams_here() {
     GameState *g = g_pGameState;
     return beam && backdrop && g && !evil_demo_plain(g->demo) && g->level.tileHeader && vapour_beams_wanted();
 }
+extern "C" int beams_hides(void *grid) { return grid && grid == flat && beams_here(); }
 static const VapourShine *Shines(const VapourShine *s, int count, Entity *e) {
     for (; count; s++, count--) if (s->sprite == e->spriteId && e->frame >= s->first && e->frame <= s->last) return s;
     return 0;
@@ -68,7 +94,13 @@ extern "C" void beams_see(void *entity) {
 }
 extern "C" void beams_begin() { glowCount = 0; }
 enum { BEHIND, FAR, GROUND, ALL };      /* as in the port's surface.h */
-static void Add(int what) { vapour_beams(beam, glowList, glowCount, what, SCREEN->frame->ot, SCREEN->buffer); }
+static void Add(int what) {
+    GameState *g = g_pGameState;
+    vapour_beams(beam, glowList, glowCount, what, SCREEN->frame->ot, SCREEN->buffer);
+    if (what != ALL || !flat) return;
+    LayerDef *d = g->level.Layer(flatNumber);
+    vapour_shafts(((g->camX * d->scrollX) >> 16) - d->area.l * 16, ((g->camY * d->scrollY) >> 16) - d->area.t * 16, d->w * 16, d->scrollX, d->scrollY, g->frame, SCREEN->buffer);
+}
 /* What is queued first is drawn last. */
 extern "C" void beams_before(void *item, void *ground) {
     Drawable *d = (Drawable *)item;

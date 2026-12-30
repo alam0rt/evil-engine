@@ -201,7 +201,7 @@ static float bed(int n, int strip, float size) { return size * (n + 0.5f + 0.34f
     "  gl_FragColor = vec4(colour, 1.0) * thick;\n" \
     "}\n"
 
-int lake_on = 1, lake_also, castle_fog, fire_light, light_strength = 100, depth_haze = 1, far_birds, hard_light = 1;
+int lake_on = 1, lake_also, castle_fog, fire_light, light_strength = 100, depth_haze = 1, far_birds, lighting = 1;
 
 /* The numbers are those of PORT_LAKE, for tests. */
 static int wanted(int bit, int setting) {
@@ -311,7 +311,21 @@ int vapour_fog_wanted(int level) { return level == 20 ? wanted(16, castle_fog) :
 int vapour_birds_wanted(void) { return (vapour_own && !evil_classic()) || wanted(128, far_birds); }
 int vapour_haze_wanted(void) { return wanted(64, depth_haze); }
 int vapour_lamps_wanted(void) { return wanted(32, fire_light); }
-int vapour_beams_wanted(void) { return wanted(256, hard_light); }
+int vapour_beams_wanted(void) { return wanted(256, lighting); }
+int vapour_garden_light(void) { return wanted(256, lighting) ? 102 : 64; }    /* as the ground of part 1, the only one that is brighter in the original */
+void vapour_tone(int half, const unsigned char *sprites, int back, int r, int g, int b, void *ot, int buffer) {
+    static TonePacket packets[2][2];
+    TonePacket *p = &packets[buffer][back];
+    int i;
+    SetTone(p);
+    p->half = half;
+    for (i = 0; i < 3; i++) p->sprites[i] = sprites ? sprites[i] : 0;
+    p->clear = back;
+    p->r = r;
+    p->g = g;
+    p->b = b;
+    AddPrim(ot, p);
+}
 int vapour_gusts_wanted(void) { return wanted(8, 0); }
 
 /* A roll, a bank of mist lies in a few lines of the picture, and with a large window it takes long to go over all the others.

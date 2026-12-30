@@ -20,5 +20,6 @@ void texture_edges(void);               /* the bound one: smoothed, and its bord
  * until the next one. Only this part is new, in the window's pixels from the bottom left corner. */
 void bind_scene(int x0, int y0, int x1, int y1);
 void gpu_lamps(const float *at, const float *colour, int count);    /* four and three numbers each: x, y, reach, 0; colour */
+void gpu_tone(int half, const unsigned char *sprites);                /* TonePacket; 0 = no longer */
 void blend_for_abe(int abe, unsigned tpage);    /* (0, 0) = as everything expects it */
 #endif

@@ -52,20 +52,44 @@ static const char k_lifts[] =
     "  gl_FragColor = vec4(vec3(0.24, 0.40, 0.75) * (0.40 + 0.75 * light), 1.0) * cover;\n"
     "}\n";
 
-void vapour_lifts(const VapourWoods *w, const VapourField *air, const short *x, int count, int camX, int camY, unsigned time, void *ot, int buffer) {
-    BUDGET(BUDGET_EFFECTS);
-    static LightProgram shader = { .fragment = k_lifts, .name = "lifts" };
-    static LightPacket packets[2];
+/* As wide as three of those, in Ynt Death Garden: clouds of steam that climb and turn over. Who goes through pushes them aside, and
+ * they whirl behind him until the air is calm. It hides a little of what is behind it, and never burns out to white: he has to be seen
+ * in it. uSize.y is how bright the level is. */
+#define STEAMS(much) \
+    "#version 120\n" \
+    "uniform vec4 uLight, uSize;\n" \
+    "uniform sampler2D uFlow;\n" \
+    AIR_NOISE \
+    "void main() {\n" \
+    "  vec2 at = gl_TexCoord[0].xy, off = texture2D(uFlow, gl_TexCoord[0].zw).xy * 4.0;\n" \
+    "  float t = uLight.w, cover = 0.0, light = 0.0;\n" \
+    "  for (int i = 0; i < 3; i++) {\n" \
+    "    float dx = at.x - (i == 0 ? uLight.x : i == 1 ? uLight.y : uLight.z), own = float(i) * 5.3;\n" \
+    "    if (abs(dx) > 105.0) continue;\n" \
+    "    float wild = smoothstep(0.35, 1.7, length(vec2(off.x, 0.55 * max(off.y + 1.0, 0.0)))) * (1.0 - smoothstep(60.0, 100.0, abs(dx)));\n" \
+    "    vec2 q = vec2(dx - clamp(off.x * 10.0, -30.0, 30.0) * wild, at.y + t * 74.0 - clamp((off.y + 1.4) * 4.0, -12.0, 12.0) * wild);\n" \
+    "    vec2 p = vec2(q.x / 25.0 + own, q.y / 30.0);\n" \
+    "    vec2 curl = vec2(cloud(p + vec2(0.0, t * 0.25)), cloud(p + vec2(5.2, t * 0.3))) - 0.5;\n" \
+    "    p += (0.35 + 0.85 * wild) * curl;\n" \
+    /* Soft lumps in soft lumps, hardly bent: bent a lot they are folds of silk. The small ones climb a little faster. */ \
+    "    float puff = 0.50 * cloud(p * 0.9) + 0.30 * cloud(p * 2.1 + vec2(3.1, t * 0.3)) + 0.20 * cloud(p * 4.6 + vec2(7.7, t * 0.7));\n" \
+    "    float d = abs(q.x + (20.0 + 26.0 * wild) * curl.x + 5.0 * sin(q.y / 70.0 + own)) + 60.0 * (0.5 - puff);\n" \
+    "    float body = 1.0 - smoothstep(4.0, 62.0, d), thick = smoothstep(0.22, 0.80, puff + 0.10 * body);\n" \
+    "    float a = body * (0.30 + 0.70 * thick) * (1.0 - 0.60 * wild * (1.0 - thick));\n" \
+    "    if (a > cover) { cover = a; light = 0.62 + 0.55 * puff + 0.10 * body; }\n" \
+    "  }\n" \
+    "  gl_FragColor = vec4(min(vec3(0.90, 0.93, 0.66) * light * uSize.y, 0.92), 1.0) * (cover * " much ");\n" \
+    "}\n"
+
+static void lifts(LightPacket *p, LightProgram *shader, const VapourField *air, const short *x, int count, int wide, int camX, int camY, unsigned time, void *ot, int buffer) {
     static AirEven calm;
-    LightPacket *p = &packets[buffer];
     const Mist *mist = air && air->liftCount ? mist_now(air) : 0;
     float seen[MAX_LIFTS] = { -10000, -10000, -10000 };
     int i, n = 0;
-    (void)w;
     for (i = 0; i < count && n < MAX_LIFTS; i++) if (x[i] - camX > -200 && x[i] - camX < 520) seen[n++] = x[i];
     if (!n) return;
     /* If nobody is in it, the air goes up everywhere, and nothing bends them. */
-    send(p, &shader, mist ? (SurfaceTable *)&mist->table : air_even(&calm, 0, -0.4f, 0), camX, camY, time, ot, buffer);
+    send(p, shader, mist ? (SurfaceTable *)&mist->table : air_even(&calm, 0, -0.4f, 0), camX, camY, time, ot, buffer);
     if (mist) {
         p->cell = mist->cell;
         p->offX = mist->offX;
@@ -74,12 +98,27 @@ void vapour_lifts(const VapourWoods *w, const VapourField *air, const short *x, 
     p->level = p->down = 1;
     p->only = (SheetBox){ 9999, -9999, -9999, 9999 };
     for (i = 0; i < n; i++) {
-        p->only.l = (int)fminf(p->only.l, seen[i] - camX - 140);
-        p->only.r = (int)fmaxf(p->only.r, seen[i] - camX + 140);
+        p->only.l = (int)fminf(p->only.l, seen[i] - camX - wide);
+        p->only.r = (int)fmaxf(p->only.r, seen[i] - camX + wide);
     }
     p->r = seen[0];
     p->g = seen[1];
     p->b = seen[2];
+}
+void vapour_lifts(const VapourWoods *w, const VapourField *air, const short *x, int count, int camX, int camY, unsigned time, void *ot, int buffer) {
+    BUDGET(BUDGET_EFFECTS);
+    static LightProgram shader = { .fragment = k_lifts, .name = "lifts" };
+    static LightPacket packets[2];
+    (void)w;
+    lifts(&packets[buffer], &shader, air, x, count, 140, camX, camY, time, ot, buffer);
+}
+void vapour_steams(int near, int alone, const VapourField *air, const short *x, int count, int camX, int camY, unsigned time, void *ot, int buffer) {
+    BUDGET(BUDGET_EFFECTS);
+    static LightProgram shaders[3] = { { .fragment = STEAMS("0.74"), .name = "steam" }, { .fragment = STEAMS("0.30"), .name = "steam" }, { .fragment = STEAMS("0.68"), .name = "steam" } };
+    static LightPacket packets[2][2];
+    LightPacket *p = &packets[buffer][near];
+    p->much = vapour_garden_light() / 102.0f;
+    lifts(p, &shaders[alone ? 2 : near], air, x, count, 106, camX, camY, time, ot, buffer);
 }
 
 /* Rain in depths, the nearer the longer and the faster. It comes in sheets that the wind drives along, with little between
@@ -207,7 +246,7 @@ static void burst(const float *cells, float slant, float gust, int camX, int cam
         }
     }
 }
-static void draw_drops(int camX, int camY, void *ot, int buffer) {
+static void draw_drops(const VapourWoods *w, int camX, int camY, void *ot, int buffer) {
     static LinePacket packets[2];
     static Line lines[2][DROPS];
     LinePacket *p = &packets[buffer];
@@ -219,15 +258,15 @@ static void draw_drops(int camX, int camY, void *ot, int buffer) {
     SetLines(p);
     p->lines = lines[buffer];
     p->count = dropCount;
-    p->r = 0.74f;
-    p->g = 0.78f;
-    p->b = 0.68f;
+    p->r = (w->r + 12) / 100.0f;
+    p->g = (w->g + 12) / 100.0f;
+    p->b = (w->b + 12) / 100.0f;
     p->wide = 0.8f;
     p->tail = 1;
     if (dropCount) AddPrim(ot, p);
 }
 
-void vapour_rain(int near, const VapourBody *bodies, int count, int camX, int camY, unsigned time, void *ot, int buffer) {
+void vapour_rain(int near, const VapourWoods *w, const VapourBody *bodies, int count, int camX, int camY, unsigned time, void *ot, int buffer) {
     BUDGET(BUDGET_EFFECTS);
     static LightProgram shaders[2] = { { .fragment = k_far, .name = "far rain" }, { .fragment = k_near, .name = "near rain" } };
     static LightPacket packets[2][2];
@@ -252,12 +291,12 @@ void vapour_rain(int near, const VapourBody *bodies, int count, int camX, int ca
             burst(c, slant, gust, camX, camY, time);
             last = time;
         }
-        draw_drops(camX, camY, ot, buffer);
+        draw_drops(w, camX, camY, ot, buffer);
     }
     *table = (SurfaceTable){ .bend = c, .w = RAYS, .h = 2, .changed = 1, .exact = 1, .texture = table->texture };
     send(p, &shaders[near], table, camX, 0, time, ot, buffer);
     if (near) p->level = p->down = 1;
-    p->r = 0.62f;
-    p->g = 0.66f;
-    p->b = 0.56f;
+    p->r = w->r / 100.0f;
+    p->g = w->g / 100.0f;
+    p->b = w->b / 100.0f;
 }

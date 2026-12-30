@@ -139,6 +139,18 @@ typedef struct LampPacket {
 } LampPacket;
 void SetLamps(LampPacket *p);
 
+/* Tiles and sprites drawn after this packet are brighter, until the next one or the end of the picture: a tint of 64, half of what
+ * is painted, counts as `half`; those below go with it, and those above the less the nearer they are to 128, which stays. With
+ * `clear` the picture is first filled with that colour. Sprites alone can get another light: a tint of 64 is `sprites` then. */
+typedef struct TonePacket {
+    OwnPacket own;
+    int half;                           /* 65 to 128; 0 = as they are from here on */
+    int clear;
+    unsigned char r, g, b;
+    unsigned char sprites[3];           /* 0 = as the rest */
+} TonePacket;
+void SetTone(TonePacket *p);
+
 /* A light far back in the picture, with real shadows: a ray goes out from it in each direction, and behind the first thing that
  * one meets it is dark. Four packets: one after each of what is behind the light, what stands far away, and the ground, and one
  * after all the rest (BEAMS_DRAW). What is drawn between two of them stands in the light's way, so nobody has to say what that is.
@@ -162,6 +174,13 @@ typedef struct BeamPacket {
     int moteCount;
     float dark;                         /* so much is left of what is behind, where no light gets, 0 to 1 */
     float hazeR, hazeG, hazeB;          /* and the haze there */
+    /* Not 0: it comes in from outside the picture, in shafts that are about so many pixels apart, and x, y, size of the light, body and
+     * sun are not used; `reach` is counted from the top of their layer. That goes with the level as `level` and `down` of a LightPacket. */
+    float shafts, shaftX, shaftY, shaftGoX, shaftGoY, time, pace;
+    /* Not 0: daylight from outside the picture, that strong, 0 to 1. x, y, size of the light, reach and sun are not used. What is near throws its
+     * shadow down through the haze, most where that is thick. With this or `fans` shadows are soft, and those of small things soon gone. */
+    float day;
+    int fans;                           /* it comes towards us: its rays go out from x, y to all sides, not along `way` */
 } BeamPacket;
 void SetBeams(BeamPacket *p);
 

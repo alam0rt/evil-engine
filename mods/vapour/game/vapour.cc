@@ -86,12 +86,13 @@ extern "C" void vapour_stage(int level, int stage) {
 extern "C" void vapour_layer(int number, void *grid, int among) {
     Drawable *d = (Drawable *)grid;
     lake_layer(number, grid);
-    beams_layer(number, grid);
     if (among && d->z < BEFORE_KLAYMEN && (!ground || d->z >= ground->z)) {
         ground = d;
         groundLayer = number;
     }
+    int own = number;
     if (isMap && number < map.layers) number = map.from[number];
+    beams_layer(isMap && !map.air->own ? 0xFF : number, own, grid);
     if (place && number < 32 && (place->hide >> number & 1) && hiddenCount < MAX_HIDDEN) hidden[hiddenCount++] = grid;
 }
 
@@ -117,7 +118,7 @@ extern "C" void vapour_look(VapourGround *out) {
 extern "C" int vapour_height(int kind, int x) { return g_pGameState->SlopeHeight(kind, x); }
 
 extern "C" int vapour_hides(void *grid) {
-    if (lake_hides(grid)) return 1;
+    if (lake_hides(grid) || beams_hides(grid)) return 1;
     if (enabled)
         for (int i = 0; i < hiddenCount; i++) if (hidden[i] == grid) return 1;
     return 0;
@@ -156,8 +157,8 @@ extern "C" void vapour_begin(void *world) {
     if (enabled) {
         fog.burning = place->fires && vapour_fire_wanted();
         fog.foggy = place->fog && vapour_fog_wanted(place->level);
-        enabled = fog.burning || fog.foggy || (place->grains == VAPOUR_MOTES && beams_here()) || (place == &own ? place->grains && vapour_also_wanted() : place->flakes ? vapour_also_wanted() : !place->fires && !place->fog && vapour_wanted());
-        if (!g->paused) fog.liftCount = place->among ? lake_lifts(fog.lifts) : 0;
+        enabled = fog.burning || fog.foggy || (place->grains == VAPOUR_MOTES && beams_here()) || (place->grains == VAPOUR_POLLEN && vapour_also_wanted()) || (place == &own ? place->grains && vapour_also_wanted() : place->flakes ? vapour_also_wanted() : !place->fires && !place->fog && vapour_wanted());
+        if (!g->paused) fog.liftCount = place->among ? lake_lifts(fog.lifts, &fog.liftWide) : 0;
         enabled |= fog.liftCount > 0;
     }
     rains = g && g == world && !g->paused && lake_rains();
@@ -245,7 +246,7 @@ static void Place(Entity *e) {
     if (rains) lake_body(x, y, w, h);
     if (!enabled) return;
     for (int i = 0; i < fog.liftCount && fog.insideCount < MAX_INSIDE; i++) {
-        if (x > fog.lifts[i] + 30 || x + w < fog.lifts[i] - 30 || w < 6 || h < 6 || w > 120 || h > 120) continue;
+        if (x > fog.lifts[i] + 2 * fog.liftWide + 12 || x + w < fog.lifts[i] - 2 * fog.liftWide - 12 || w < 6 || h < 6 || w > 120 || h > 120) continue;
         Inside &in = fog.inside[fog.insideCount++];
         in.x = x;
         in.y = y;
@@ -307,6 +308,8 @@ extern "C" void vapour_before(void *grid) {
 }
 
 extern "C" void vapour_lit(void *world, void *item) {
+    if (world == g_pGameState) lake_tone(item);
+    if (world == g_pGameState) lake_front(item);
     if (world == g_pGameState) beams_before(item, ground);
     if (lamps && world == g_pGameState) lamps_before(item, ground);
 }

@@ -284,7 +284,7 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
         if (place->flakes) flakes_step(field.time);
         mist_area(&air.l, &air.t, &air.r, &air.b);
         if (step + 1 != field.time) grains_reset();
-        grains_step(&air, place->grains, place->grains != VAPOUR_MOTES || vapour_beams_wanted() ? place->grainCount : 0);
+        grains_step(&air, place->grains, (place->grains != VAPOUR_MOTES || vapour_beams_wanted()) && (place->grains != VAPOUR_POLLEN || vapour_also_wanted()) ? place->grainCount : 0);
         panel_time(air_took, (SDL_GetPerformanceCounter() - from) * 1000.0f / SDL_GetPerformanceFrequency());
         step = field.time;
     }
@@ -370,8 +370,8 @@ static const PortSetting k_settings[] = {
     { "depth_haze", &depth_haze, 0, 1, "a little haze between the far layers of each level, in the colour of what is furthest",
       SETTING_PICTURE, "DEPTH HAZE", "A LITTLE HAZE BETWEEN WHAT IS NEAR AND WHAT IS FAR",
       .looks = 1, .locked = evil_locked, .play = EVIL_PART },
-    { "hard_light", &hard_light, 0, 1, "Evil Engine #9: the light behind the teeth shines through them, and all that stands before it throws a shadow",
-      SETTING_PICTURE, "HARD LIGHT", "EVIL ENGINE #9: LIGHT BETWEEN THE TEETH, WITH REAL SHADOWS",
+    { "lighting", &lighting, 0, 1, "better light: Evil Engine #9 and Shards have light that throws real shadows, and Ynt Death Garden is brighter",
+      SETTING_PICTURE, "BETTER LIGHT", "LIGHT WITH REAL SHADOWS, AND A BRIGHTER GARDEN",
       .looks = 1, .locked = evil_locked, .play = EVIL_PART },
     { "far_birds", &far_birds, 0, 1, "now and then a flock of birds passes, far away",
       SETTING_PICTURE, "FAR BIRDS", "NOW AND THEN A FLOCK OF BIRDS PASSES, FAR AWAY",
