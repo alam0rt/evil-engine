@@ -61,6 +61,7 @@ extern "C" void vapour_stage(int level, int stage) {
     }
     lake_stage(level, stage, isMap ? &map : 0);
     beams_stage(level, stage);
+    halls_stage(isMap ? 0 : level, stage);
     lampsLevel = level;
     hiddenCount = 0;
     enabled = 0;
@@ -86,6 +87,7 @@ extern "C" void vapour_stage(int level, int stage) {
 extern "C" void vapour_layer(int number, void *grid, int among) {
     Drawable *d = (Drawable *)grid;
     lake_layer(number, grid);
+    halls_layer(number, grid);
     if (among && d->z < BEFORE_KLAYMEN && (!ground || d->z >= ground->z)) {
         ground = d;
         groundLayer = number;
@@ -118,7 +120,7 @@ extern "C" void vapour_look(VapourGround *out) {
 extern "C" int vapour_height(int kind, int x) { return g_pGameState->SlopeHeight(kind, x); }
 
 extern "C" int vapour_hides(void *grid) {
-    if (lake_hides(grid) || beams_hides(grid)) return 1;
+    if (lake_hides(grid) || beams_hides(grid) || halls_hides(grid)) return 1;
     if (enabled)
         for (int i = 0; i < hiddenCount; i++) if (hidden[i] == grid) return 1;
     return 0;
@@ -309,6 +311,7 @@ extern "C" int vapour_depth(void *world) {
 /* Behind Klaymen, and before the ground: what is queued first is drawn last. */
 extern "C" void vapour_before(void *grid) {
     if (grid && grid == ground) lake_ground();
+    halls_draw(grid);
     if (!enabled || !now || grid != ground || !place->among) return;
     groundDrawn = 1;
     vapour_front(&fog, SCREEN->frame->ot, SCREEN->buffer);

@@ -33,13 +33,13 @@ int map_base_can(const char *id) {
     return 0;
 }
 int map_play_of(const char *base) { return !strcmp(base, "FINN") ? MAP_WATER : MAP_FOOT; }
-static Stage *open_base(const char *id, int part) {
+static Stage *open_any(const char *id, int part) {
     StageLevel levels[32];
     int i, n = stage_levels(levels, 32);
-    if (!map_base_can(id)) return NULL;
     for (i = 0; i < n; i++) if (!strcmp(levels[i].id, id)) return stage_open(i, part);
     return NULL;
 }
+static Stage *open_base(const char *id, int part) { return map_base_can(id) ? open_any(id, part) : NULL; }
 Stage *map_base(const char *id, int part) { return open_base(id, part); }
 static int slot(void) {
     StageLevel levels[32];
@@ -161,10 +161,10 @@ static int put_look(Stage *s, const char *look, int part) {
     s->map.lookPart = part;
     return 1;
 }
-static Stage *make_new(const char *id, int part, const char *look, int lookPart, int width, int height, int copy) {
+static Stage *make_new(const char *id, int part, const char *look, int lookPart, int width, int height, int copy, int any) {
     Stage *s;
     if (width < MAP_NARROW || height < MAP_LOW || width > MAP_WIDE || height > MAP_HIGH || width * height > MAP_CELLS) return NULL;
-    s = open_base(id, part);
+    s = any ? open_any(id, part) : open_base(id, part);
     if (!s) return NULL;
     memset(&s->map, 0, sizeof(s->map));
     s->map.on = 1;
@@ -179,11 +179,12 @@ static Stage *make_new(const char *id, int part, const char *look, int lookPart,
     map_parallax(s);
     return s;
 }
-Stage *map_new_look(const char *id, int part, const char *look, int lookPart, int width, int height) { return make_new(id, part, look, lookPart, width, height, 0); }
-Stage *map_new(const char *id, int part, int width, int height) { return make_new(id, part, NULL, 0, width, height, 0); }
-Stage *map_new_copy(const char *id, int part, const char *look, int lookPart, int width, int height) { return make_new(id, part, look, lookPart, width, height, 1); }
+Stage *map_new_look(const char *id, int part, const char *look, int lookPart, int width, int height) { return make_new(id, part, look, lookPart, width, height, 0, 0); }
+Stage *map_new(const char *id, int part, int width, int height) { return make_new(id, part, NULL, 0, width, height, 0, 0); }
+Stage *map_new_far(const char *id, int part, int width, int height) { return make_new(id, part, NULL, 0, width, height, 0, 1); }
+Stage *map_new_copy(const char *id, int part, const char *look, int lookPart, int width, int height) { return make_new(id, part, look, lookPart, width, height, 1, 0); }
 Stage *map_blank(const Stage *map) {
-    Stage *s = make_new(map->map.base, map->map.part, map->map.look, map->map.lookPart, map->header.width, map->header.height, map->map.copy);
+    Stage *s = make_new(map->map.base, map->map.part, map->map.look, map->map.lookPart, map->header.width, map->header.height, map->map.copy, 0);
     if (s) s->map = map->map;
     return s;
 }
@@ -433,7 +434,7 @@ Stage *map_load(const char *path, char *why, size_t size) {
     if (play[0] && play_mode_named(play)->base && strcmp(play_mode_named(play)->base, base)) { fclose(f); snprintf(why, size, "cannot be played as %s with these tiles", play); return NULL; }
     if (!map_base_can(base)) { fclose(f); snprintf(why, size, "is made of a level that cannot be used"); return NULL; }
     if (w < MAP_NARROW || h < MAP_LOW || w > MAP_WIDE || h > MAP_HIGH || w * h > MAP_CELLS) { fclose(f); snprintf(why, size, "has a size that is not possible"); return NULL; }
-    s = make_new(base, part, look, lookPart, w, h, copy == 1);
+    s = make_new(base, part, look, lookPart, w, h, copy == 1, 0);
     if (!s) { fclose(f); snprintf(why, size, "needs a stage that is not on your disc: %s %d %s", base, part, look); return NULL; }
     if (strlen(key) == 16) strcpy(s->map.key, key);
     strcpy(s->map.play, play);

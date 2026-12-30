@@ -78,6 +78,9 @@ mods/<name>/
 
 - All parts but `mod.toml` are optional, except that a C file defines the mod's
   `EvilMod`: `evil_modern_feel` for `modern-feel`.
+- `needs_pc` is a debt, not a place to stay: it says that something of the mod is missing on the PlayStation. Whoever adds one says
+  beside it what is missing there, and where it can be done it should be resolved, so that the PlayStation has it too (worked out by
+  `tools/psx_build.py` beforehand, if the console cannot do it itself).
 - `needs` makes a graph without circles. A mod comes after what it needs, both when the
   game's code is changed and when the hooks are called. Every mod needs `evil-engine`;
   that does not have to be written down.

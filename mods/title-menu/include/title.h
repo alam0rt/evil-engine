@@ -161,6 +161,9 @@ void port_title_after(int level, int part, int how);
  * have the same height, with the line they stand on at TITLE_LINE. */
 enum { TITLE_LETTER_H = 20, TITLE_LINE = 17 };
 const unsigned char *port_art_letter(int c, int *w);
+/* Before something that takes longer than a moment while a level is loaded: its loading picture, what is being done, and how much
+ * of it is (pc/loading.c). Any mod may call it, again and again; the level itself takes it away. */
+void port_loading(int level, const char *what, int done, int all);
 /* Letter c of the debug menu, 8x8 in the same form; or 0. */
 const unsigned char *port_art_debug_letter(int c);
 

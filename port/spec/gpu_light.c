@@ -112,7 +112,7 @@ static void shine(const GpuPlace *at, const LightPacket *p) {
     program_use(p->shader);
     pglUniform1i(p->shader->places[FLOW], 0);
     pglUniform4f(p->shader->places[LIGHT], p->r, p->g, p->b, p->time - gpu_back() * p->pace);
-    if (p->shader->places[SIZE] >= 0) pglUniform4f(p->shader->places[SIZE], p->grow ? p->grow : 1, p->much ? p->much : 1, 0, 0);
+    if (p->shader->places[SIZE] >= 0) pglUniform4f(p->shader->places[SIZE], p->grow ? p->grow : 1, p->much ? p->much : 1, p->more[0], p->more[1]);
     sheet(at, p);
     pglUseProgram(0);
 }
@@ -275,7 +275,7 @@ static void dots_draw(const OwnPacket *own) {
     static struct Corner { float x, y; unsigned char r, g, b, a; } corners[AT_ONCE * 4];
     const DotPacket *p = (const DotPacket *)own;
     GpuPlace at = gpu_place();
-    float back = gpu_back(), scale = (float)at.h / (VIEW_H + 2 * at.marginY), moveX = at.moveX * p->level, moveY = at.moveY * p->level;
+    float back = gpu_back(), scale = (float)at.h / (VIEW_H + 2 * at.marginY), moveX = at.moveX * p->level, moveY = at.moveY * (p->down ? p->down : p->level);
     float l = -at.marginX - 4, r = VIEW_W + at.marginX, t = -at.marginY - 4, b = VIEW_H + at.marginY;
     int i, k, n = 0;
     if (at.haveShader) pglUseProgram(0);

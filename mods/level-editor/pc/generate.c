@@ -7,6 +7,7 @@
  * ========================================================================== */
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "editor.h"
 #include "joiner.h"
@@ -50,7 +51,7 @@ enum { MODELS = 48 };
 typedef struct Model { StageObject o; int above, wide; } Model;     /* so many pixels above a floor that is so wide */
 typedef struct Models { Model of[MODELS]; int count, all; } Models;
 typedef struct Spot { int l, r, row; } Spot;                /* he stands there; r is the first tile after it */
-typedef struct Maker { Stage *s; Joiner *j; const MapRecipe *r; int channel; Models foes, goods, stones, sounds, switched, switches; int moving, sinceSound; int flyers[8], flyerCount, look, sinceFlag, plain; int last[6], lastAt; const Lab *lab; int part; int dir, high, low; unsigned char *room; int movers[12], moverCount, first; Spot spots[400]; int spotCount, stands; } Maker;     /* plain: nothing above, and small gaps; part: percent of his jumps */
+typedef struct Maker { Stage *s; Joiner *j; const MapRecipe *r; int channel; Models foes, goods, stones, sounds, switched, switches; int moving, sinceSound; int flyers[8], flyerCount, look, sinceFlag, plain; int last[6], lastAt; const Lab *lab; int part; int dir, high, low; unsigned char *room; int movers[12], moverCount, first; Spot spots[400]; int spotCount, stands, far; } Maker;     /* plain: nothing above, and small gaps; part: percent of his jumps */
 
 /* What is a part of the tiles there: fire vents, bubbles, fire balls, and what only looks nice. See fixtures. */
 static int fixed(const StageObject *o) {
@@ -238,9 +239,12 @@ static int stepping(Maker *m, int x, int row, int dir) {
 enum { KINDS = 40, WANTS = 72 };
 typedef struct Kind { Platform p; int solid, seen; } Kind;
 static Kind *s_kinds[WANTS][KINDS];
+static char s_kindsOf[5];            /* those of map_far */
+static int s_kindsPart;
 static void forget_kinds(void) {
     int i, k;
     for (i = 0; i < WANTS; i++) for (k = 0; k < KINDS; k++) { free(s_kinds[i][k]); s_kinds[i][k] = NULL; }
+    s_kindsOf[0] = 0;
 }
 static int look_of(const Maker *m, int k) { return ((m->first * 31 + k) & 0xFFFFFF) | JOIN_NEAT | JOIN_ENDS; }
 static const Kind *kind_of(Maker *m, int want, int k) {
@@ -257,7 +261,7 @@ static Pick pick(Maker *m, int width, int x, int row, int solid, int seen) {    
     if (want < 2) want = 2;
     if (want >= WANTS) want = WANTS - 1;
     for (tries = 0; tries < TRIES && least > FINE; tries++) {
-        int which = m->look++ % KINDS, bad, k, again = 0;
+        int which = m->look++ % (m->far ? 12 : KINDS), bad, k, again = 0;
         Pick n = { want, look_of(m, which), 0, 0, 0, 0, 0, 0, 0, 0, 0, which };
         const Kind *of = kind_of(m, want, which);
         Platform p;
@@ -277,13 +281,17 @@ static Pick pick(Maker *m, int width, int x, int row, int solid, int seen) {    
         for (k = 0; k < 6; k++) again += abs(m->last[k] - n.piece) < 5 ? 1 + (k == (m->lastAt + 5) % 6) : 0;
         bad += again * 350;
         if (bad < least) { least = bad; best = n; }
-        if (n.got > width + 6 && want > 4) want--;
+        if (n.got > width + 6 && want > 4 && !m->far) want--;
     }
     return best;
 }
 static void used(Maker *m, const Pick *p) { m->last[m->lastAt++ % 6] = p->piece; }
 static int put(Maker *m, const Pick *p, int x, int row) {
-    platform_add(m->s, m->j, x, row, p->width, p->look);
+    if (m->far) {                           /* never next to another, and put together already */
+        const struct MapPlatform n = { (short)x, (short)row, (short)p->width, (short)p->got, p->look };
+        const Kind *k = kind_of(m, p->width, p->which);
+        if (k && m->s->map.platformCount < STAGE_PLATFORMS) { joiner_put(m->j, &k->p, m->s, x, row); m->s->map.platforms[m->s->map.platformCount++] = n; }
+    } else platform_add(m->s, m->j, x, row, p->width, p->look);
     used(m, p);
     return p->got;
 }
@@ -322,6 +330,7 @@ static int place(Maker *m, Spot *at, int dir, int gap, int up, int want, int dee
     if (row < m->high || row > m->low) return 0;
     lo = most(lo, 3);
     hi = least(hi, m->r->width - 3);
+    if (m->far && want > hi - near) return 0;       /* only the widths that there are */
     want = least(want, dir > 0 ? hi - near : near - lo);
     if (want < 3) return 0;
     m->dir = dir;
@@ -804,12 +813,89 @@ static Stage *make_one(const MapRecipe *r, Joiner *j, int plain, int first, int 
     return m.s;
 }
 
+/* 0 to 255: how much is built there, in stretches of about 64 x 48 tiles. */
+enum { STRETCH = 64, TIER = 48 };
+static U32 any_at(int x, int y, int seed) { U32 h = (U32)x * 2654435761u ^ (U32)y * 2246822519u ^ (U32)seed * 3266489917u; h = (h ^ h >> 15) * 2246822519u; return (h ^ h >> 13) & 255; }
+static int built_at(int x, int y, int seed) {
+    int cx = x / STRETCH, cy = y / TIER, fx = x % STRETCH, fy = y % TIER;
+    int up = (int)any_at(cx, cy, seed) * (STRETCH - fx) + (int)any_at(cx + 1, cy, seed) * fx, down = (int)any_at(cx, cy + 1, seed) * (STRETCH - fx) + (int)any_at(cx + 1, cy + 1, seed) * fx;
+    return (up * (TIER - fy) + down * fy) / (STRETCH * TIER);
+}
+/* How much of the gorge is there: 0 to 200. */
+static int gorge_at(int x, int row, int open, int height, int seed) {
+    int half = height / 7, off;
+    if (!open) return 0;
+    off = abs(row - open - (built_at(x, 7, seed + 50) - 127) * half / 160);
+    return off >= half ? 0 : least(200, (half - off) * 400 / half);
+}
+/* One long line, now and then with a hole that a rope goes over. */
+static void far_strip(Maker *m, const unsigned char *wants, int rows) {
+    Spot at = { 3, 3, MAP_STRIP + rows / 2 };
+    int guard, tries, w = m->r->width;
+    m->high = MAP_STRIP;
+    m->low = MAP_STRIP + rows;
+    for (guard = 0; guard < 600 && at.r < w - 8; guard++) {
+        int done = 0;
+        for (tries = 0; tries < 6 && !done; tries++) done = place(m, &at, 1, (roll(5) ? 2 : 6 + roll(8)) + tries, roll(2) ? 0 : roll(7) - 3, wants[roll(7)], ANY, 3, w - 3);
+        if (!done) { at.r += 4; at.l = at.r; }
+    }
+}
+Stage *map_far(const MapFar *want) {
+    const char *base = want->base;
+    const int part = want->part, width = want->width, height = want->height, seed = want->seed, empty = want->empty, open = want->open;
+    static const unsigned char wants[] = { 4, 6, 9, 9, 14, 14, 24 };       /* few of them: each has to be put together once */
+    MapRecipe r = { .part = part, .width = width, .height = height, .seed = seed };
+    int i, ways = want->strip ? 0 : height / 6;
+    clock_t from = clock();
+    Maker m;
+    memset(&m, 0, sizeof m);
+    strncpy(r.base, base, sizeof r.base - 1);
+    m.s = map_new_far(r.base, part, width, height);
+    if (!m.s) return NULL;
+    m.j = platform_joiner(m.s);
+    m.room = calloc((size_t)(width * height), 1);
+    if (!m.j || !m.room) { free(m.room); stage_close(m.s); return NULL; }
+    if (strcmp(s_kindsOf, r.base) || s_kindsPart != part) forget_kinds();      /* the same ones for all that are made of it */
+    strcpy(s_kindsOf, r.base);
+    s_kindsPart = part;
+    m.r = &r;
+    m.far = 1;
+    m.first = 1;
+    m.dir = 1;
+    m.high = 6;
+    m.low = height - 8;
+    s_seed = (U32)seed * 2654435761u + 7;
+    if (want->strip) far_strip(&m, wants, want->strip);
+    for (i = 0; i < ways && m.s->map.platformCount < STAGE_PLATFORMS - 40; i++) {
+        Spot at = { 3, 3, m.high + roll(m.low - m.high + 1) };
+        int trend = roll(2) ? 1 : -1, tries, guard;
+        for (guard = 0; guard < 400 && at.r < width - 8; guard++) {
+            int bridge = i % 9 == 0, done = 0;
+            if (built_at(at.r, at.row, seed) + bridge * 40 - gorge_at(at.r, at.row, open, height, seed) < empty) {       /* on the other side of the hole it goes on at another height */
+                at.r += 6; at.l = at.r;
+                at.row = least(most(at.row + trend * roll(5), m.high), m.low);
+                continue;
+            }
+            if (roll(7) == 0) trend = -trend;
+            for (tries = 0; tries < 5 && !done; tries++) {
+                int up = roll(4) == 0 ? 0 : trend * (1 + roll(4));
+                done = place(&m, &at, 1, 2 + roll(tries + 2), tries > 2 ? -up : up, wants[bridge ? 4 + roll(3) : roll(7)], tries > 2 ? 3 : ANY, 3, width - 3);
+            }
+            if (!done) { at.r += 4; at.l = at.r; at.row = least(most(at.row + trend, m.high), m.low); }
+        }
+    }
+    port_log("maps: far away, %s %d: %d x %d, %d platforms, %d ms", r.base, part, width, height, m.s->map.platformCount, (int)((clock() - from) / (CLOCKS_PER_SEC / 1000)));
+    free(m.room);
+    return m.s;
+}
+
 /* The one with the fewest things wrong, of a few; the last ones are plain. */
 Stage *map_generate(const MapRecipe *want, Joiner *j) {
     MapRecipe r = *want;
     Stage *best = NULL;
     int tries, k, cuts, least = 1 << 30, worst = 1000, water = map_play_of(want->base) == MAP_WATER;
     const PlayMode *mode = want->play[0] ? play_mode_named(want->play) : NULL;
+    forget_kinds();
     for (tries = 0; tries < 12 && (worst || (least && tries < 3)); tries++, r.seed += 7919) {
         MapCut some;
         MapIssue issues[20];

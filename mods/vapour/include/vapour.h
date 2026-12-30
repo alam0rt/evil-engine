@@ -284,6 +284,38 @@ void beams_see(void *entity);               /* a sprite in the level: does it sh
 void beams_before(void *item, void *ground); /* it is drawn next, from front to back; at last 0 */
 int  beams_here(void);
 void beams_tone(unsigned char *rgb);        /* a colour of the picture, as the evening or the night leaves it */
+/* Far behind a level more of it, made by the map generator, many times smaller, so that it goes on and on (pc/far_halls.c, game/vapour_halls.cc). */
+enum { HALLS_DEEP = 8 };
+typedef struct VapourHall {
+    unsigned char before, small, haze;      /* in front of which painted layer, so it has to be the slower one of the two behind; so many times smaller; how much haze is before it, in percent, below 100 */
+    unsigned char apart, shine;             /* lamps: one to so many tiles of floor, 0 = none; so far they shine, in pixels */
+    unsigned char seed, empty;              /* seed 0: no map of the generator, but the part itself, with its ground in the row `open`; how much of it is empty: 127 = about half */
+    unsigned char folk;                     /* one of them to so many tiles of floor, 0 = none */
+    short wide, high, open;                 /* of the map, in tiles; round which row a gorge is left free, 0 = none */
+    short pace, x, y;                       /* how fast it goes with the camera, in thousandths; which place of it is at the top left when the camera is */
+    unsigned char strip;                    /* not 0: one long line of platforms, within so many rows. Then y is where on screen it stands
+                                             * while the camera is in the middle: the horizon is the same in high and low parts */
+    short rise;                             /* and so fast it goes up and down, in thousandths */
+    unsigned char bank;                     /* clouds that drift by in front of it: how much of it they cover, in percent, below 100; 0 = none. Not where there is a hard light: they would stand in its way */
+    unsigned char mine;                     /* 1 = with ropes, ladders and lifts from one to the next, as in a mine */
+    unsigned char only;                     /* seed 0: nothing but this painted layer, counted from 1; what stands there goes on down into the mist, from the row `open` on. Then `empty` is how many rows of air are above the layer, and what hangs from its top goes on up there */
+} VapourHall;
+typedef struct VapourHalls {
+    unsigned char level, stage;             /* stage 0 = all */
+    char id[5];                             /* of whose platforms, by its name on the disc, and of which part */
+    unsigned char part, r, g, b, lamps, glow; /* the haze and what light there is, in percent; the lamps: 0 = fire, 1 = green, 2 = violet, 3 = none, it is day; and how much of that comes up from below, to 20 */
+    unsigned walk, work;                    /* sprites of who lives there: one that runs to the left, one that stands; 0 = nobody */
+    unsigned fire;                          /* and what bursts out of the floor now and then, or 0 */
+    const char *what;                       /* said while they are built */
+    unsigned hide;                          /* a bit for each painted layer that they take the place of; without that of layer 0 the sky is seen between them */
+    VapourHall halls[HALLS_DEEP];           /* the furthest first; small 0 = there is none */
+} VapourHalls;
+void vapour_hall(const VapourHalls *v, int depth, void *layer, int camX, int camY, int middle, unsigned time, void *ot, int buffer);     /* middle: camY in the middle of the level */
+void vapour_halls_ready(const VapourHalls *v);      /* builds what is not there yet, with a loading picture */
+void halls_stage(int level, int stage);
+void halls_layer(int number, void *grid);
+void halls_draw(void *grid);                /* before that layer is drawn */
+int  halls_hides(void *grid);
 int  lake_shore(void);                      /* so many pixels lower the horizon is, where a lake of clouds has one */
 int  vapour_beams_wanted(void);
 typedef struct VapourGlow { short x, y, w, h, reach, r, g, b; } VapourGlow;   /* on screen; percent */

@@ -27,6 +27,8 @@ extern "C" int vapour_beams_wanted() { return 0; }
 extern "C" void vapour_steams(int, int, const VapourField *, const short *, int, int, int, unsigned, void *, int) { }
 extern "C" void vapour_stream(int, const VapourStream *, int, int, int, unsigned, void *, int) { }
 extern "C" void vapour_stands(const unsigned char *, int) { }
+extern "C" void vapour_halls_ready(const VapourHalls *) { }
+extern "C" void vapour_hall(const VapourHalls *, int, void *, int, int, int, unsigned, void *, int) { }
 extern "C" void vapour_moon(void *, int, int, int, void *, int) { }
 extern "C" void vapour_shafts(int, int, int, int, int, unsigned, int) { }
 extern "C" void vapour_beams(const VapourBeam *, void *, const VapourGlow *, int, int, void *, int) { }

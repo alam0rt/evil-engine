@@ -964,7 +964,8 @@ void bind_field(SurfaceTable *t) {
     if (fresh) glGenTextures(1, &t->texture);
     glBindTexture(GL_TEXTURE_2D, t->texture);
     if (fresh || t->changed) {
-        glTexImage2D(GL_TEXTURE_2D, 0, t->exact ? 0x8814 : 0x881A, t->w, t->h, 0, GL_RGBA, GL_FLOAT, t->bend);  /* RGBA32F, RGBA16F */
+        if (t->picture) glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, t->w, t->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, t->picture);
+        else glTexImage2D(GL_TEXTURE_2D, 0, t->exact ? 0x8814 : 0x881A, t->w, t->h, 0, GL_RGBA, GL_FLOAT, t->bend);  /* RGBA32F, RGBA16F */
         texture_edges();
         t->changed = 0;
     }

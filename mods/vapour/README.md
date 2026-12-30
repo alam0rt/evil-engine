@@ -88,6 +88,10 @@ Nothing is worked out while no fire and no smoke is near the picture. Heat and s
 | `pc/shroud.c`, `pc/clouds.h` | the cumulus clouds and the dark lid of Monk Rushmore; the billows and swirls they share with `lake.c` |
 | `pc/moon.c` | the moon of Soar Head, read from the disc and made smaller, for the sky of another level |
 | `pc/fireflies.c` | fireflies of Ynt Death Garden in the evening: points among the far plants, and near the level a light on what is around them |
+| `game/vapour_halls.cc` | which levels go on far behind what is painted: a row for each, with whose platforms, how small, how far, what colours, who lives there |
+| `pc/far_halls.c` | builds those halls with the map generator (`map_far`), shrinks and lights them once while the level loads, and draws them |
+| `pc/far_folk.c` | who lives in them: runners, workers and lifts, drawn as points from the level's own sprites |
+| `pc/disc_tiles.h` | the colours of a level's tiles on the disc |
 | `pc/streams.c` | a little of the lake of clouds that goes through a tower: over the floor, up a wall, out of a window |
 | `pc/flow.c` | the PC's solver. It knows no screen, level or sprite |
 | `pc/mist.c` | lays the solver's grid over the picture, or among the walls of the level, and turns pushes into its cells |
@@ -213,6 +217,18 @@ the camera and the wind, never with a layer that drifts by itself: that starts o
 When more than 240 lines are in view the port enlarges and moves each layer of a backdrop by its own amount (`wide_layers.cc`). What is drawn
 on a layer has to follow it: `vapour_follow(layer)` before, `vapour_follow(0)` after. `vapour_whole(1)` keeps all of a still backdrop in view
 and goes on beside it in the mirror.
+
+Behind Ynt Mines there are three depths of a mine without end, in clusters between the painted columns; round the middle
+of the screen a gorge is left free (`open`). In the
+Castle walls stand one behind the other, down from a horizon that is the same in all parts (`strip`, `rise`); in part 1 of Monkey Shrines and in SNO there
+are the level's own buildings again (seed 0), in SNO by day (`lamps` 3); in Hard Boiler a few platforms with fires. Soar Head and
+Shards have six of them, one behind the other, with clouds that drift between each and the next (`bank`). In Evil Engine #9 rows of its own machines stand
+between the platforms, and the hard light throws the shadows of all of it. In Hard Boiler
+the great balls and in SNO the ice are one painted layer alone (`only`). Ropes, ladders and lifts are for mines (`mine`): only Ynt Mines and Shards have them.
+Another level needs one more row in
+`vapour_halls.cc`. `hide` can take painted layers away; with layer 0 in it, the halls
+have a dark haze of their own behind them. Building them takes one to two seconds the first time; meanwhile
+there is the level's loading picture (`port_loading`, title-menu).
 
 In Ynt Death Garden the sun goes down from part to part: `tone` in `vapour_beams.cc`. From part 4 on there is less pollen, and there are fireflies.
 In the Elevated Structure of Terror a day goes by, with `lighting` (`vapour_beams.cc`): the sun is high in part 1, golden in 3, and sets in 4; 5 is

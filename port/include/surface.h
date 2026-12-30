@@ -17,6 +17,7 @@ typedef struct SurfaceTable {
     const float *bend;                  /* w * h times: to the right and down in pixels, light, how much (0 to 1) */
     int      changed;                   /* set it when bend has new contents        */
     int      exact;                     /* 1 = it has large numbers, of which small parts count */
+    const unsigned char *picture;       /* in place of bend: w * h times red, green, blue, alpha */
 } SurfaceTable;
 
 typedef struct SurfacePacket {
@@ -87,6 +88,7 @@ typedef struct LightPacket {
     int soft;                           /* 1 = one pixel for one of the game's is enough */
     float level, down;                  /* it goes with the level to the sides and down, also between two steps: 1 = as fast */
     float grow, much;                   /* uSize: so many times as large, and so much of it; 0 = 1 */
+    float more[2];                      /* the rest of uSize, for what a shader wants */
     float fit, fitX, fitY;              /* FollowLayer: a place x is seen at fitX + fit * x; fit 0 = where it is */
     SheetBox only;                      /* on screen: there is nothing outside of that, which saves time. All 0 = it can be everywhere */
 } LightPacket;
@@ -119,7 +121,7 @@ typedef struct DotPacket {
     OwnPacket own;
     const Dot *dots;
     int count;
-    float level;                        /* it goes with the level, 1 = as fast */
+    float level, down;                  /* it goes with the level, 1 = as fast; down: up and down, 0 = as `level` */
 } DotPacket;
 void SetDots(DotPacket *p);
 
