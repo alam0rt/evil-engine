@@ -8,6 +8,7 @@ the window or go fullscreen; `wide = 0` in the settings (or F10) keeps to 4:3.
   places. The corner counters move out to the sides.
 - Things are made, and kept, as far out as they can be seen. Timing can differ a
   little from 4:3: a fire that is seen earlier also starts earlier.
+  A monkey that shoots does not: it stands there, and takes aim once the original would have made it.
 - The menus, results pages and recorded demos stay 4:3. Levels narrower than the
   view, such as some boss fights, are shown no wider than they are.
 - Fixed backdrops are only 320 pixels wide. They continue as mirror images, unless

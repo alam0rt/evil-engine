@@ -1,5 +1,9 @@
 # Evil Engine
 
+[![The game as it was in 1998, and the same moment with everything on](https://alam0rt.github.io/evil-engine/swipe.gif)](https://alam0rt.github.io/evil-engine/)
+
+**[Before and after: swipe between the two](https://alam0rt.github.io/evil-engine/)**, and how it is done. (`tools/make_gallery.py` makes that page again.)
+
 <img width="1619" height="725" alt="image" src="https://github.com/user-attachments/assets/fdb5393c-c27b-45f2-b2d3-f055404269db" />
 
 <img width="956" height="944" alt="lighting" src="https://github.com/user-attachments/assets/4beb7038-b2aa-4d6a-a2c9-3b19a300bced" />

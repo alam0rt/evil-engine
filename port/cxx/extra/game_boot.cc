@@ -97,9 +97,9 @@ extern "C" void port_trace_step(void *game) {
         Pad *in = gs->pad;
         step++;
         if (p) {
-            port_log("plr f=%u x=%d y=%d face=%d/%d vx=%d held=%04x prs=%04x tick=%p render=%p size=%d",
+            port_log("plr f=%u x=%d y=%d face=%d/%d vx=%d held=%04x prs=%04x tick=%p render=%p size=%d cam=%d,%d",
                      step, p->x, p->y, p->flipX, p->flipY, p->stepX,
-                     in ? in->held : 0, in ? in->pressed : 0, (void *)p->tick.fn, (void *)p->render.fn, p->scaleX);
+                     in ? in->held : 0, in ? in->pressed : 0, (void *)p->tick.fn, (void *)p->render.fn, p->scaleX, gs->camX, gs->camY);
         }
     }
 }

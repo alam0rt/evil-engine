@@ -707,7 +707,7 @@ static int s_changed;
 int stage_for_game(const char *id, int stage, StageView *view) {
     s_needCount = 0;
     s_sum = 0;
-    s_changed = !evil_classic() && find_for_game(id, stage, view);
+    s_changed = (!evil_classic() || getenv("PORT_START_AT")) && find_for_game(id, stage, view);     /* a test compares both */
     if (!s_changed) s_needCount = 0;
     return s_changed;
 }
