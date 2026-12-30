@@ -567,7 +567,7 @@ static const char k_solid[] = BEAM_PLACES BEAM_LAYERS
     "float is(vec2 p) { return is_near(texture2D(uScene, place(p)).a) ? 1.0 : 0.0; }\n"
     "void main() {\n"
     "  vec2 p = gl_TexCoord[0].xy;\n"
-    "  float all = 0.25 * (is(p + vec2(0.25, 0.25)) + is(p + vec2(-0.25, 0.25)) + is(p + vec2(0.25, -0.25)) + is(p + vec2(-0.25, -0.25)));\n"
+    "  float all = 0.25 * (is(p + uTint.xx) + is(p + vec2(-uTint.x, uTint.x)) + is(p + vec2(uTint.x, -uTint.x)) + is(p - uTint.xx));\n"
     "  for (int i = 0; i < uGlows; i++) { vec2 d = abs(p - uGlow[i].xy) - uGlow[i].zw; if (max(d.x, d.y) < 0.0) all = 0.0; }\n"
     /* How much there is around it: what is small hardly throws a shadow. */
     "  if (all > 0.0) {\n"
@@ -608,9 +608,12 @@ static const char k_beams[] = BEAM_PLACES BEAM_LAYERS
     "  vec4 scene = texture2D(uScene, t), lit = texture2D(uLit, t);\n"
     "  if (uAir.y > 0.0 && !is_near(scene.a)) {\n"        /* only with what is far itself: nothing of what is near gets into it */
     "    vec4 sum = vec4(scene.rgb, 1.0);\n"
-    "    for (float i = 0.5; i < 12.0; i += 1.0) {\n"
+    "    float some = scene.a;\n"           /* the outer ones first: with nothing but backdrop there, which is soft as it is, they are enough */
+    "    for (float i = 11.5; i > 0.0; i -= 1.0) {\n"
+    "      if (i < 7.0 && some < 0.02) break;\n"
     "      vec4 one = texture2D(uScene, place(p + uAir.y * 1.5 * sqrt(i / 12.0) * vec2(cos(i * 2.39996), sin(i * 2.39996))));\n"
     "      if (!is_near(one.a)) sum += vec4(one.rgb, 1.0);\n"
+    "      some = max(some, one.a);\n"
     "    }\n"
     "    scene.rgb = sum.rgb / sum.a;\n"
     "  }\n"
@@ -869,18 +872,20 @@ static void beams_draw(const OwnPacket *own) {
         }
         if (p->day > 0 || p->fans) {
             static OwnTexture flow[2];
-            int now = 0, step;
+            /* The shadows are soft: one point for 2x2 pixels of the game is enough, unless the light is to be as fine as can be. */
+            int now = 0, step, cell = g_lightPixels > 2 ? 1 : 2, flowW = (w / per + cell - 1) / cell, flowH = (h / per + cell - 1) / cell;
             port_budget_draws("beams: soft");
-            for (i = 0; i < 2; i++) own_texture(&flow[i], w / per, h / per, 1);
+            for (i = 0; i < 2; i++) own_texture(&flow[i], flowW, flowH, 1);
             glBindTexture(GL_TEXTURE_2D, at.picture);
-            draw_into(fbo, &flow[0], 0, h / per);
+            draw_into(fbo, &flow[0], 0, flowH);
             beam_program(programs[SOLID], p, &at);
+            set4(programs[SOLID], "uTint", 0.25f * cell, 0, 0, 0);
             glows_out(programs[SOLID], p, &at);
             whole(&at);
             beam_program(programs[FLOW_ON], p, &at);
-            for (step = 1; step <= (p->sky > 0 ? 256 : 128); step *= 2, now ^= 1) {
+            for (step = cell; step <= (p->sky > 0 ? 256 : 128); step *= 2, now ^= 1) {
                 on_unit(UNIT_BLOCKS, flow[now].name);
-                draw_into(fbo, &flow[now ^ 1], 0, h / per);
+                draw_into(fbo, &flow[now ^ 1], 0, flowH);
                 set4(programs[FLOW_ON], "uTint", (float)step, expf(-step / p->fade), 0, 0);
                 whole(&at);
             }

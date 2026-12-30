@@ -166,7 +166,8 @@ static const float heapLine[LAKE_STRIPS] = { 172, 186, 208, 246 }, heapSize[LAKE
     "  vec4 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875));\n" \
     "  int squalls = shade.a > 1.01 ? 4 : 0;\n" \
     "  vec4 all = vec4(0.0);\n" \
-    "  for (int i = 0; i < 2; i++) {\n" \
+    "  for (int i = 1; i >= 0; i--) {\n"          /* the near bank first: behind it there is mostly nothing to do */ \
+    "    if (all.a > 0.999) break;\n" \
     "    float roll = STRIP * 3.0 + 2.0 * float(i), s = (roll + 0.5) / 12.0, line = LINE + float(i) * SIZE * 1.15 + round_ * SIZE * 1.25 * air.z;\n" \
     "    vec2 up_ = vec2(0.0);\n" \
     "    for (int j = 0; j < squalls; j++) {\n" \
@@ -179,8 +180,8 @@ static const float heapLine[LAKE_STRIPS] = { 172, 186, 208, 246 }, heapSize[LAKE
     "    }\n" \
     "    vec2 one = puffs(x + air.x * (5.0 + 30.0 * s), line - y, SIZE * (1.0 + 0.15 * float(i)), roll * 7.0 + 2.0, t, air.y, 1.0);\n" \
     "    float far = 0.62 * (1.0 - s) * (1.0 - s);\n"                                   /* through more air, all is of one colour */ \
-    "    all = mix(all, vec4(shade.rgb + uLight.rgb * mix(one.x, 0.26, far), 1.0), one.y);\n" \
-    "    all = mix(all, vec4(shade.rgb + uLight.rgb * mix(min(up_.x, 1.1), 0.36, far), 1.0), up_.y * 0.90);\n" \
+    "    all += (1.0 - all.a) * up_.y * 0.90 * vec4(shade.rgb + uLight.rgb * mix(min(up_.x, 1.1), 0.36, far), 1.0);\n" \
+    "    all += (1.0 - all.a) * one.y * vec4(shade.rgb + uLight.rgb * mix(one.x, 0.26, far), 1.0);\n" \
     "  }\n" \
     "  gl_FragColor = all;\n" \
     "}\n"

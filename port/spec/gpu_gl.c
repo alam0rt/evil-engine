@@ -180,7 +180,7 @@ static void glBlendEquation_compat(GLenum eq) {
 static GLuint s_clut_prog;          /* CLUT-expansion shader program */
 static GLuint s_tiles_prog, s_tiles_lit;       /* the same for a batch of tiles, or 0; and where there are lamps */
 static int    s_have_shader;        /* 1 once the program links */
-static GLint s_u_bitdepth, s_u_pagebase, s_u_clutbase, s_u_vram, s_u_debugtransp, s_u_stpmode, s_u_smooth, s_u_first, s_u_last;
+static GLint s_u_bitdepth, s_u_pagebase, s_u_clutbase, s_u_vram, s_u_debugtransp, s_u_stpmode, s_u_smooth, s_u_first, s_u_last, s_u_small;
 #endif
 
 void port_gpu_set_window(void *sdl_window) {
@@ -593,6 +593,15 @@ static void quad_tex_ex(short px[4], short py[4], int pu[4], int pv[4],
         pglUniform1i(s_u_smooth, corners && corners->depth > 0);
         pglUniform2i(s_u_last, pu[1] > pu[0] ? pu[1] : pu[0], pv[2] > pv[1] ? pv[2] : pv[1]);
         pglUniform2i(s_u_first, pu[1] > pu[0] ? pu[0] : pu[1], pv[2] > pv[1] ? pv[1] : pv[2]);
+        {   /* Smaller than it is, and not turned? */
+            float perX = 0, perY = 0;
+            if (!corners && !s_exact && px[1] != px[0] && py[3] != py[0] && px[3] == px[0] && py[1] == py[0]) {
+                perX = (float)(pu[1] - pu[0]) / (float)(px[1] - px[0]);
+                perY = (float)(pv[3] - pv[0]) / (float)(py[3] - py[0]);
+                if (fabsf(perX) < 1.2f || fabsf(perY) < 1.2f) perX = perY = 0;
+            }
+            if (pglUniform4f) pglUniform4f(s_u_small, (float)pu[0], (float)pv[0], perX, perY);
+        }
     }
     vram_upload();   /* flush mid-walk writes (grid-distortion capture) */
     glBindTexture(GL_TEXTURE_2D, s_vram_tex);
@@ -1832,13 +1841,13 @@ static const char *k_vs_src =
     "}\n" \
     "void main(){\n" \
     SMOOTH_BODY \
-    "  int color = colorAt(vTexel);\n" \
+    SMALL_BODY \
     "  if (color == 0) { if (uDebugTransp != 0) { oColor = vec4(1.0,0.0,1.0,1.0); return; } discard; }\n" \
     "  int stp = (color >> 15) & 1;\n" \
     "  if (uStpMode == 1 && stp != 0) discard;\n"   /* opaque pass: skip STP texels */ \
     "  if (uStpMode == 2 && stp == 0) discard;\n"   /* blend pass: only STP texels */ \
     "  if (uFaint != 0 && (color & 0x7BDE) == 0) discard;\n"   /* no channel above 1 */ \
-    "  vec3 own = rgbOf(color), tint = vTint.rgb;\n" \
+    "  vec3 own = uSmall.zw != vec2(0.0) ? mean : rgbOf(color), tint = vTint.rgb;\n" \
     /* What is nearly black is meant to be: light would only show the tiles it is made of. */ \
     "  float takes = uLamps != 0 && uNear != 0 ? smoothstep(0.06, 0.22, max(own.r, max(own.g, own.b))) : 0.0;\n" \
     "  vec2 per = uSprite == 0 || uStpMode == 2 ? vec2(0.0) : vec2(dFdx(vTexel.x) / dFdx(vAt.x), dFdy(vTexel.y) / dFdy(vAt.y));\n"     /* must not be in the branch */ \
@@ -1861,6 +1870,22 @@ static const char *k_vs_src =
     "    oColor = vec4(sum / n * vTint.rgb, 1.0);\n" \
     "    return;\n" \
     "  }\n"
+
+/* A picture that is drawn smaller than it is: its pixels are to be as large as all the others, so each is the mean of what it covers.
+ * They are counted from its own corner, so nothing in it changes when it moves. uSmall: that corner, and how many texels go into one; 0 = it is not smaller. */
+#define SMALL_BODY \
+    "  vec3 mean = vec3(0.0);\n" \
+    "  int color;\n" \
+    "  if (uSmall.zw != vec2(0.0)) {\n" \
+    "    vec2 cell = floor((vTexel - uSmall.xy) / uSmall.zw + 0.001);\n" \
+    "    float n = 0.0;\n" \
+    "    for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) {\n" \
+    "      int c = colorAt(clamp(uSmall.xy + (cell + (vec2(float(i), float(j)) + 0.5) / 4.0) * uSmall.zw, vec2(uFirst), vec2(uLast) - 0.01));\n" \
+    "      if (c != 0) { mean += rgbOf(c); n += 1.0; color = c; }\n" \
+    "    }\n" \
+    "    if (n < 6.0) discard;\n" \
+    "    mean /= n;\n" \
+    "  } else color = colorAt(vTexel);\n"
 
 /* The same for many tiles at once: each corner says where the texture is, as
  * the tpage and clut words, with the STP mode in bits 12-13 of the tpage, and
@@ -1904,6 +1929,7 @@ static const char *k_fs_src =
     "uniform int   uSmooth;\n"
     "const int uFaint = 0;\n"
     "const int uSprite = 1, uNear = -1;\n"
+    "uniform vec4 uSmall;\n"
     "uniform ivec2 uFirst, uLast;\n"     /* smooth: the part of the page that is this picture */
     FS_BODY;
 static const char *k_tiles_fs_src =
@@ -1917,6 +1943,7 @@ static const char *k_tiles_fs_src =
     "#define uNear 0\n"
     "#endif\n"
     "const int uSmooth = 0;\n"
+    "const vec4 uSmall = vec4(0.0);\n"
     "const int uSprite = 0;\n"
     "#define uFaint vModes.z\n"
     "const ivec2 uFirst = ivec2(0), uLast = ivec2(0);\n"
@@ -2118,6 +2145,7 @@ static int gpu_init_shader(void) {
     s_u_smooth      = pglGetUniformLocation(s_clut_prog, "uSmooth");
     s_u_first       = pglGetUniformLocation(s_clut_prog, "uFirst");
     s_u_last        = pglGetUniformLocation(s_clut_prog, "uLast");
+    s_u_small       = pglGetUniformLocation(s_clut_prog, "uSmall");
     pglUseProgram(s_clut_prog);
     pglUniform1i(pglGetUniformLocation(s_clut_prog, "uExact"), s_exact);
     pglUseProgram(0);

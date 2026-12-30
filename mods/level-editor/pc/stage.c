@@ -623,14 +623,20 @@ void *stage_needed_sprite(unsigned id) {
 }
 unsigned stage_sum(void) { return s_sum; }
 
-/* PORT_START_AT=n: the stage as it is on the disc, but it begins where thing n is, for tests (tools/play_random.py). */
-static int start_at(const char *id, int stage, int n, StageView *view) {
+/* PORT_START_AT=n: the stage as it is on the disc, but it begins where thing n is, for tests (tools/play_random.py); t28 = the first of type 28. */
+static int start_at(const char *id, int stage, const char *what, StageView *view) {
+    int n = atoi(what + (*what == 't'));
     StageLevel levels[32];
     int i, count = stage_levels(levels, 32);
     enum { NO_TELEPORTER = 0x1000 };
     for (i = 0; i < count; i++) if (strcmp(levels[i].id, id) == 0) {
         Stage *s = stage_open(i, stage);
         if (!s) return 0;
+        if (*what == 't') {
+            int k = 0;
+            while (k < s->objectCount && s->objects[k].type != n) k++;
+            n = k < s->objectCount ? k : -1;
+        }
         if (n >= 0 && s->objectCount) {
             const StageObject *o = &s->objects[n % s->objectCount];
             int x = o->x / 16, y = o->y / 16;
@@ -638,7 +644,7 @@ static int start_at(const char *id, int stage, int n, StageView *view) {
                 s->header.startX = (short)x;
                 s->header.startY = (short)y;
                 s->header.flags |= NO_TELEPORTER;
-                port_log("stage: %s part %d begins at %d %d", id, stage, x, y);
+                port_log("stage: %s part %d begins at %d %d, thing %d", id, stage, x, y, n);
             }
         }
         stage_view(s, view);
@@ -678,7 +684,7 @@ static int find_for_game(const char *id, int stage, StageView *view) {
         stage_view(&map, view);
         return 1;
     }
-    if (getenv("PORT_START_AT")) return start_at(id, stage, atoi(getenv("PORT_START_AT")), view);
+    if (getenv("PORT_START_AT")) return start_at(id, stage, getenv("PORT_START_AT"), view);
     path = stage_file(id, stage);
     if (!path || file_look(path, NULL) == FILE_NONE) return 0;
     count = stage_levels(levels, 32);
