@@ -549,6 +549,11 @@ void stage_view_make(const Stage *s, StageView *view) {
     old.header = header = port_lend(sizeof(*header));
     *header = s->header;
     header->objects = (U16)s->objectCount;
+    if (s->map.on) {                        /* so many secret areas, for the list at the end of the level */
+        unsigned seen = 0;
+        for (i = 0; i < s->zoneCount; i++) if (s->zones[i].kind >= 50 && s->zones[i].kind < 60) seen |= 1u << (s->zones[i].kind - 50);
+        for (header->secrets = 0; seen; seen &= seen - 1) header->secrets++;
+    }
     for (i = 0; i < s->layerCount; i++) size += (U32)(s->layers[i].r * s->layers[i].b * 2 + 3) & ~3u;
     old.tilemaps = maps = port_lend(size);
     old.layers = port_lend(sizeof(StageLayer) * (size_t)(s->layerCount + 1));

@@ -61,6 +61,7 @@ A run driven by a test (`PORT_MAX_FRAMES`, `PORT_AUTOINPUT`, `PORT_CAPTURE`,
 `PORT_TRACE_*`) reads no settings or saves unless `PORT_CONFIG` or `PORT_SAVES` names a file, and never
 freezes for a lost focus, so that it gives the
 same result everywhere. None of the port's own settings may change what the game computes.
+With `PORT_NO_PICTURE=1` it has no window and draws nothing, which is many times faster if only what happens matters.
 
 Settings, saves, records, replays and stages are written to a second file (`.new`) first, which then
 takes the place of the old one (`include/port_files.h`). If that fails, on a full disk or in a folder that cannot be

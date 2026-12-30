@@ -71,10 +71,10 @@ static MapIssue s_issues[24];
 static int s_issueCount;
 static const MapIssue *issues(void) {
     static unsigned of;
-    if (of != editor_rev()) { s_issueCount = map_check(s_now, s_issues, 24); of = editor_rev(); }
+    if (of != editor_rev() && editor_calm()) { s_issueCount = map_check(s_now, s_issues, 24); of = editor_rev(); }
     return s_issues;
 }
-static unsigned issue_colour(int how) { return how == MAP_WRONG ? RED : how == MAP_ODD ? YELLOW : 0x80B0FFFF; }
+static unsigned issue_colour(int how) { return how == MAP_WRONG ? RED : how == MAP_ODD ? YELLOW : how == MAP_FINE ? GREEN : 0x80B0FFFF; }
 
 /* A text in lines of that width; returns where the next one goes. */
 int lines(int x, int y, int w, unsigned c, const char *t) {
@@ -138,7 +138,9 @@ void map_panel(int x, int y, int w) {
     if (!s_issueCount) text(x, y, GREEN, "All is well.");
     else text(x, y, d ? RED : GREEN, d ? "Not finished:" : "It can be played.");
     y += 11 * U;
-    for (i = 0; i < s_issueCount && y < s_map_b - 30 * U; i++) {
+    for (d = 0; d < 2 * s_issueCount && y < s_map_b - 30 * U; d++) {      /* first what can be done here, then what is wrong */
+        i = d % s_issueCount;
+        if ((list[i].how == MAP_FINE) != (d < s_issueCount)) continue;
         start = y;
         y = lines(x + 4 * U, y, w - 4 * U, issue_colour(list[i].how), list[i].text) + 3 * U;
         box(x, start, 2 * U, y - start - 4 * U, issue_colour(list[i].how));
@@ -148,7 +150,7 @@ void map_panel(int x, int y, int w) {
 void map_marks(void) {
     const MapIssue *list;
     int i;
-    if (!s_now->map.on) return;
+    if (!s_now->map.on || jumps_shown()) return;       /* those have frames of their own */
     list = issues();
     for (i = 0; i < s_issueCount; i++) {
         if (list[i].x < 0) continue;
@@ -254,7 +256,7 @@ void platform_use(int here, int tx, int ty) {
         s_pick = IDLE;
         if (r - l < 1) break;                               /* only a click */
         change();
-        s_chosen = platform_add(s_now, j, l, s_row, r - l + 1, s_look++ | JOIN_NEAT);
+        s_chosen = platform_add(s_now, j, l, s_row, r - l + 1, s_look++ | JOIN_NEAT | JOIN_ENDS);
         if (s_chosen >= 0 && abs(s_now->map.platforms[s_chosen].got - s_now->map.platforms[s_chosen].width) > 1) {
             note("The nearest that this stage has is %d wide", s_now->map.platforms[s_chosen].got);
         }
@@ -291,7 +293,7 @@ void platform_use(int here, int tx, int ty) {
 static void another(void) {
     Joiner *j = platform_joiner(s_now);
     if (s_chosen < 0 || s_chosen >= s_now->map.platformCount) { s_look++; return; }
-    if (j) redo(j, s_chosen, s_now->map.platforms[s_chosen].x, s_now->map.platforms[s_chosen].y, s_now->map.platforms[s_chosen].width, (s_look++ * 131 & 0xFFFFFF) | JOIN_NEAT);
+    if (j) redo(j, s_chosen, s_now->map.platforms[s_chosen].x, s_now->map.platforms[s_chosen].y, s_now->map.platforms[s_chosen].width, (s_look++ * 131 & 0xFFFFFF) | JOIN_NEAT | JOIN_ENDS);
 }
 static void away(void) {
     Joiner *j = platform_joiner(s_now);
@@ -492,7 +494,7 @@ void air_panel(int x, int y, int w) {
 
 /* ---- one out of nothing ------------------------------------------------------------ */
 
-static MapRecipe s_recipe = { "SCIE", 2, 160, 40, 1, 0, 1, 2, 2 };
+static MapRecipe s_recipe = { "SCIE", 2, 240, 80, 1, 0, 1, 2, 2, 0, "", 1, FLOW_WINDING, 2, 2, 2 };
 static StageLevel s_levels[32];
 static int s_levelCount;
 static int level_of(const char *id) {
@@ -594,7 +596,7 @@ static int mode_row(int x, int y, int w) {
 }
 
 void make_panel(int x, int y, int w) {
-    static const char *const how[4] = { "none", "few", "some", "many" }, *const rough[4] = { "easy", "some", "more", "wild" };
+    static const char *const how[4] = { "none", "few", "some", "many" }, *const rough[4] = { "easy", "some", "more", "wild" }, *const sparse[4] = { "close", "some", "wide", "far" }, *const ours[4] = { "none", "few", "as there", "many" };
     static char of[17];
     MapRecipe was;
     int d, half = w / 2 - U, again = 0, water;
@@ -633,9 +635,19 @@ void make_panel(int x, int y, int w) {
     else if (water) {
         if (button(x, y, half, !s_recipe.closed, "One way")) s_recipe.closed = 0;
         if (button(x + w / 2, y, half, s_recipe.closed, "Islands")) s_recipe.closed = 1;
-    } else if (button(x, y, half, !s_recipe.closed, "Open") && s_recipe.closed) { s_recipe.closed = 0; s_recipe.height = 40; s_recipe.width = 160; }
+    } else if (button(x, y, half, !s_recipe.closed, "Open") && s_recipe.closed) { s_recipe.closed = 0; s_recipe.flow = FLOW_WINDING; s_recipe.height = 80; s_recipe.width = 240; }
     if (!mode && !water && button(x + w / 2, y, half, s_recipe.closed, "Floors") && !s_recipe.closed) { s_recipe.closed = 1; s_recipe.height = 60; s_recipe.width = 80; }
     if (!mode) y += 15 * U;
+    if (!mode && !water && !s_recipe.closed) {      /* where the way goes; each has a size that suits it, as on the disc */
+        static const char *const flow[FLOWS] = { "along", "up", "down", "winding" };
+        static const short k_size[FLOWS][2] = { { 180, 40 }, { 80, 160 }, { 80, 140 }, { 240, 80 } };
+        d = number_row(x, y, w, "Way", flow[s_recipe.flow]); y += 12 * U;
+        if (d) {
+            s_recipe.flow = (s_recipe.flow + (d > 0 ? 1 : FLOWS - 1)) % FLOWS;
+            s_recipe.width = k_size[s_recipe.flow][0];
+            s_recipe.height = k_size[s_recipe.flow][1];
+        }
+    }
     snprintf(buf, sizeof(buf), "%d", s_recipe.width);
     d = number_row(x, y, w, "Width", buf); y += 12 * U;
     if (!mode) s_recipe.width = (int)limit(s_recipe.width + d * 10, 40, MAP_WIDE);
@@ -643,8 +655,18 @@ void make_panel(int x, int y, int w) {
     d = number_row(x, y, w, "Height", buf); y += 12 * U;
     s_recipe.height = (int)limit(s_recipe.height + d * (mode ? 8 : 2), 26, MAP_HIGH);
     if (s_recipe.width * s_recipe.height > MAP_CELLS) { s_recipe.width = was.width; s_recipe.height = was.height; }
-    d = number_row(x, y, w, water ? "Turns" : "Jumps", rough[s_recipe.rough]); y += 12 * U;
+    d = number_row(x, y, w, water ? "Turns" : "Rough", rough[s_recipe.rough]); y += 12 * U;
     s_recipe.rough = (int)limit(s_recipe.rough + d, 0, 3);
+    if (!water && !mode && !s_recipe.closed) {      /* how much of his jumps the way asks for */
+        d = number_row(x, y, w, "Gaps", sparse[s_recipe.sparse]); y += 12 * U;
+        s_recipe.sparse = (int)limit(s_recipe.sparse + d, 0, 3);
+        d = number_row(x, y, w, "Movers", ours[s_recipe.movers]); y += 12 * U;
+        s_recipe.movers = (int)limit(s_recipe.movers + d, 0, 3);
+        d = number_row(x, y, w, "Clocks", ours[s_recipe.tricks]); y += 12 * U;       /* and switches */
+        s_recipe.tricks = (int)limit(s_recipe.tricks + d, 0, 3);
+        d = number_row(x, y, w, "Secrets", how[s_recipe.secrets]); y += 12 * U;
+        s_recipe.secrets = (int)limit(s_recipe.secrets + d, 0, 3);
+    }
     d = number_row(x, y, w, mode ? "Foes" : water ? "Mines" : "Monkeys", how[s_recipe.enemies]); y += 12 * U;
     s_recipe.enemies = (int)limit(s_recipe.enemies + d, 0, 3);
     d = number_row(x, y, w, "Treats", how[s_recipe.treats]); y += 12 * U;
@@ -661,9 +683,16 @@ void make_panel(int x, int y, int w) {
         s_recipe.closed = roll(4) == 0;
         s_recipe.width = s_recipe.closed ? 60 + roll(5) * 10 : 120 + roll(16) * 10;
         s_recipe.height = s_recipe.closed ? 50 + roll(5) * 10 : 36 + roll(4) * 4;
+        s_recipe.flow = roll(5) % FLOWS;
+        if (!s_recipe.closed && s_recipe.flow == FLOW_WINDING) { s_recipe.width = 200 + roll(12) * 10; s_recipe.height = 70 + roll(4) * 10; }
+        else if (!s_recipe.closed && s_recipe.flow != FLOW_ACROSS) { s_recipe.width = 60 + roll(5) * 10; s_recipe.height = 120 + roll(13) * 10; }
         if (map_play_of(s_recipe.base) == MAP_WATER) { s_recipe.width = 160 + roll(12) * 12; s_recipe.height = 44 + roll(6) * 8; }
         if (mode) { s_recipe.closed = 0; s_recipe.width = mode->width; s_recipe.height = mode->height - 40 + roll(20) * 8; }
         s_recipe.rough = roll(4);
+        s_recipe.sparse = roll(4);
+        s_recipe.movers = 1 + roll(3);
+        s_recipe.tricks = 1 + roll(3);
+        s_recipe.secrets = 1 + roll(2);
         s_recipe.enemies = 1 + roll(3);
         s_recipe.treats = 1 + roll(3);
         s_recipe.seed = 1 + roll(99999);

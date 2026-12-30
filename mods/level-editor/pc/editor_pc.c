@@ -8,6 +8,7 @@
 #include "editor.h"
 #include "evil.h"
 #include "joiner.h"
+#include "lab.h"
 #include "maps.h"
 #include "own_stage.h"
 #include "port_hal.h"
@@ -138,6 +139,16 @@ static void loop(void) {
         port_pad_request_quit();
         return;
     }
+    if (g_portJob == PORT_JOB_MEASURE) {
+        static int begun;
+        if (!begun && port_bios_vblank_count() >= 5) { begun = 1; if (!lab_begin(g_portJobFile)) port_pad_request_quit(); }
+        return;
+    }
+    if (getenv("PORT_TEST_SCENERY") && port_bios_vblank_count() >= 5) {
+        map_scenery_all(getenv("PORT_TEST_SCENERY"));
+        port_pad_request_quit();
+        return;
+    }
     if (getenv("PORT_CUTS") && port_bios_vblank_count() >= 5) {
         map_cuts_all();
         port_pad_request_quit();
@@ -145,6 +156,11 @@ static void loop(void) {
     }
     if (getenv("PORT_TEST_MAPS") && port_bios_vblank_count() >= 60) {
         map_test(getenv("PORT_TEST_MAPS"));
+        port_pad_request_quit();
+        return;
+    }
+    if (getenv("PORT_TEST_REACH") && port_bios_vblank_count() >= 60) {
+        map_reach_test();
         port_pad_request_quit();
         return;
     }

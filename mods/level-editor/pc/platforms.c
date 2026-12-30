@@ -88,7 +88,7 @@ int platform_add(Stage *s, Joiner *j, int x, int y, int width, int look) {
     int i;
     if (s->map.platformCount == STAGE_PLATFORMS || width < 1) return -1;
     if (n.width > WIDEST) n.width = WIDEST;
-    if (n.look < 0) n.look = ((x * 31 + y) & 0xFFFFFF) | JOIN_NEAT;            /* one that was fitted has pieces of its own from now on */
+    if (n.look < 0) n.look = ((x * 31 + y) & 0xFFFFFF) | JOIN_NEAT | JOIN_ENDS;            /* one that was fitted has pieces of its own from now on */
     for (i = 0; i < s->map.platformCount; i++) {
         const MapPlatform *o = &s->map.platforms[i];
         int l = o->x < n.x ? o->x : n.x, r = o->x + o->got > n.x + n.width ? o->x + o->got : n.x + n.width;

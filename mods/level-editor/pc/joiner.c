@@ -24,6 +24,8 @@ typedef struct Strip {
     int bad;                                /* cut off above or below */
     int number;                             /* among those inside */
     int slice;                              /* so many pixels end above or below at the edge of a tile, and went on there */
+    U8 flat[2];                             /* with JOIN_ENDS: so many lines of its floor end straight at the left, right */
+    short stump;                            /* and so many pixels below it end in a straight line */
     U8 open[2][H], near[2][H];              /* left, right: it went on there; there is something within 8 pixels */
 } Strip;
 
@@ -134,6 +136,44 @@ static Column *all_there(const Stage *s, int n, int left, int top) {
     }
     return full;
 }
+/* Does this side of it stand free in the stage? Where mostly something follows, the others are no ends: that was hidden, or left out. */
+static int ends_there(const Joiner *j, const Stage *s, const Strip *t, int right) {
+    int x, y, r, k, any = 0, alone = 0, all = 0;
+    for (r = JOIN_UP; r <= JOIN_UP + 1; r++) for (k = 0; k < j->layers; k++) any |= t->cell[k][r];
+    if (!any) return 0;
+    for (y = 0; y < s->header.height - 1; y++) for (x = 0; x < s->header.width; x++) {
+        int bx = x + (right ? 1 : -1), same = 1, beside = 0;
+        for (r = 0; same && r < 2; r++) for (k = 0; same && k < j->layers; k++) {
+            int own = t->cell[k][JOIN_UP + r];
+            if (own && cell_of(s, j->layer[k], x, y + r) != own) same = 0;
+        }
+        for (r = 0; same && r < 2; r++) for (k = 0; k < s->layerCount; k++)     /* also what is before or behind it there */
+            if (s->layers[k].scrollX == WHOLE && s->layers[k].scrollY == WHOLE && !s->layers[k].skip) beside |= cell_of(s, k, bx, y + r) & 0xFFF;
+        if (!same || bx < 0 || bx >= s->header.width) continue;
+        all++;
+        alone += !beside;
+    }
+    return alone * 2 > all;
+}
+/* A side that is straight and no end, also where something of another colour was beside it, or the stage was over there. And what is cut off flat below it, such as a trunk that stood in something. */
+static void find_flats(const Joiner *j, const Stage *s, Strip *run, int n) {
+    int i, k, r, x, y;
+    for (i = 0; i < n; i++) {
+        Strip *t = &run[i];
+        for (k = 0; k < 2; k++) {
+            int flat = 0;
+            t->flat[k] = 0;
+            for (y = JOIN_UP * 16; y < JOIN_UP * 16 + 32; y++) flat += t->px[y][k ? 15 : 0][3] != 0;
+            if (flat >= 8 && !ends_there(j, s, t, k)) t->flat[k] = (U8)flat;
+        }
+        t->stump = 0;
+        for (r = JOIN_UP + 3; r <= JOIN_ROWS; r++) {
+            int end = 0;
+            for (x = 0; x < 16; x++) end += t->px[r * 16 - 1][x][3] && (r == JOIN_ROWS || !t->px[r * 16][x][3]);
+            if (end >= 12) t->stump = (short)(t->stump + end);
+        }
+    }
+}
 /* Where the strips end and the disc goes on. */
 static void find_slices(Strip *run, int n, Column *full) {
     enum { JOINT = 8 };                     /* two stones may be so far apart */
@@ -190,38 +230,57 @@ static int can_stand(const Strip *s) {
 
 /* ---- joins ------------------------------------------------------------------- */
 
+/* The columns at one edge of a strip. Many strips have the same, so each different one gets a number, and two
+ * numbers are compared once: this is most of the work of a joiner. */
+typedef struct Edges { int count, room; U8 (*px)[H][BAND][4]; } Edges;
+static int edge_of(Edges *e, const Strip *s, int right) {
+    U8 px[H][BAND][4];
+    int x, y, i;
+    memset(px, 0, sizeof(px));
+    for (y = 0; y < H; y++) for (x = 0; x < BAND; x++) {
+        const U8 *from = s->px[y][right ? 15 - x : x];
+        if (from[3]) memcpy(px[y][x], from, 4);
+    }
+    for (i = 0; i < e->count; i++) if (!memcmp(e->px[i], px, sizeof(px))) return i;
+    if (e->count == e->room) e->px = realloc(e->px, sizeof(px) * (size_t)(e->room = e->room * 2 + 64));
+    memcpy(e->px[e->count], px, sizeof(px));
+    return e->count++;
+}
 static int apart(const U8 *a, const U8 *b) {
-    int v;
+    int r = a[0] - b[0], g = a[1] - b[1], l = a[2] - b[2], v;
     if (a[3] != b[3]) return FAR;
-    if (!a[3]) return 0;
-    v = abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]);
+    v = (r < 0 ? -r : r) + (g < 0 ? -g : g) + (l < 0 ? -l : l);
     return v < FAR ? v : FAR;
 }
-/* b beside a, instead of what was there: of all that one sees, and of the worst 12 lines. */
-static int join_cost(const Strip *a, const Strip *b) {
-    int x, y, way;
-    S64 cost[2];
-    if (abs(a->right - b->left) > 2) return NEVER;
-    for (way = 0; way < 2; way++) {
-        const Strip *p = way ? a : a + 1, *q = way ? b - 1 : b;
-        int sum = 0, seen = 0, worst = 0, last[12] = { 0 }, some = 0;
-        for (y = 0; y < H; y++) {
-            int line = 0;
-            for (x = 0; x < BAND; x++) {
-                const U8 *n = p->px[y][way ? 15 - x : x], *m = q->px[y][way ? 15 - x : x];
-                if (!(n[3] | m[3])) continue;
-                line += (BAND - x) * apart(n, m);
-                seen += BAND - x;
-            }
-            sum += line;
-            some += line - last[y % 12];
-            last[y % 12] = line;
-            if (some > worst) worst = some;
+/* One beside the other instead of what was there: of all that one sees, and of the worst 12 lines. */
+static int edge_cost(const Edges *e, int a, int b) {
+    int x, y, sum = 0, seen = 0, worst = 0, last[12] = { 0 }, some = 0;
+    if (a == b) { for (y = 0; y < H; y++) for (x = 0; x < BAND; x++) if (e->px[a][y][x][3]) return 0; return 2 * FAR; }
+    for (y = 0; y < H; y++) {
+        int line = 0;
+        for (x = 0; x < BAND; x++) {
+            const U8 *n = e->px[a][y][x], *m = e->px[b][y][x];
+            if (!(n[3] | m[3])) continue;
+            line += (BAND - x) * apart(n, m);
+            seen += BAND - x;
         }
-        cost[way] = seen ? sum / seen + worst / (12 * 15) : 2 * FAR;
-        if (!cost[way]) return 0;           /* they stood so somewhere */
+        sum += line;
+        some += line - last[y % 12];
+        last[y % 12] = line;
+        if (some > worst) worst = some;
     }
-    return (int)(2 * cost[0] * cost[1] / (cost[0] + cost[1]));
+    return seen ? sum / seen + worst / (12 * 15) : 2 * FAR;
+}
+/* The costs of all pairs of edges, both ways round the same. */
+static int *edge_costs(const Edges *e) {
+    int a, b, *to = malloc(sizeof(int) * (size_t)(e->count * e->count + 1));
+    for (a = 0; a < e->count; a++) for (b = a; b < e->count; b++) to[a * e->count + b] = to[b * e->count + a] = edge_cost(e, a, b);
+    return to;
+}
+/* b beside a: what a stood beside against b, and a against what b stood beside. */
+static int join_cost(S64 left, S64 right) {
+    if (!left || !right) return 0;          /* they stood so somewhere */
+    return (int)(2 * left * right / (left + right));
 }
 /* So many lines are cut through if nothing stands beside it. */
 static int cut(const Strip *s, int right) {
@@ -304,16 +363,16 @@ static int without_sliced(Strip *run, int n, Column *full) {
 }
 
 /* The cheapest end: so many strips beyond the floor. */
-static int end_of(const Strip *s, int right, int neat, S64 *cost) {
+static int end_of(const Strip *s, int right, int neat, int ends, S64 *cost) {
     int way = right ? 1 : -1, k, best = 0;
     S64 sum = 0;
-    *cost = neat ? open_end(s, right) : weight(cut(s, right) * 4);
+    *cost = neat ? open_end(s, right) + (ends ? weight(s->flat[right] * 5) : 0) : weight(cut(s, right) * 4);
     for (k = 1; k <= JOIN_BESIDE; k++) {
         const Strip *n = s + way * k;
         S64 c;
         if (n->inside || (right ? n[-1].last : n[1].first)) break;
         sum += (S64)n->slice * SLICE + (neat ? weight(open_lines(right ? n - 1 : n, right ? n : n + 1) * 4) : 0);
-        c = (neat ? open_end(n, right) + sum : weight(cut(n, right) * 4)) + k * 40 + n->bad;
+        c = (neat ? open_end(n, right) + (ends ? weight(n->flat[right] * 5) : 0) + sum : weight(cut(n, right) * 4)) + k * 40 + n->bad;
         if (c < *cost) { *cost = c; best = k; }
     }
     return best;
@@ -396,6 +455,27 @@ static void find_wall(Joiner *j, const Stage *s) {
     free(all); free(next); free(at); free(in);
 }
 
+/* Is that layer the other half of what the used ones draw above the floor? It fills just what they leave open, as in the clouds. */
+static int other_half(const Joiner *j, const Stage *s, const int *use, int layer, int from, int n, int y) {
+    int i, r, k, q, wide = 0, both = 0, own = 0;
+    for (i = 0; i < n; i++) {
+        int any = 0;
+        for (r = y - JOIN_UP; r <= y; r++) {
+            U8 a[16][16][4], b[16][16][4];
+            int cell = cell_of(s, j->layer[layer], from + i, r);
+            if (!(cell & 0xFFF)) continue;
+            memset(a, 0, sizeof(a));
+            memset(b, 0, sizeof(b));
+            put_tile(s, &s->layers[j->layer[layer]], cell, a);
+            for (k = 0; k < j->layers; k++) if (use[k] == 1) put_tile(s, &s->layers[j->layer[k]], cell_of(s, j->layer[k], from + i, r), b);
+            for (q = 0; q < 256; q++) if (b[q / 16][q % 16][3]) { own++; both += a[q / 16][q % 16][3] != 0; }
+            any = 1;
+        }
+        wide += any;
+    }
+    return wide * 3 >= n && own && both * 50 <= own;
+}
+
 Joiner *joiner_new(const Stage *s) {
     Joiner *j = calloc(1, sizeof(*j));
     int x, y, i, k, r, order[LAYERS], extras = 0;
@@ -421,6 +501,7 @@ Joiner *joiner_new(const Stage *s) {
             for (i = 0; i < n; i++) there += (cell_of(s, j->layer[k], from + i, y) & 0xFFF) != 0;
             use[k] = there * 3 >= n;
         }
+        for (k = 0; k < j->layers; k++) if (!use[k] && other_half(j, s, use, k, from, n, y)) use[k] = 2;
         n += 2 * JOIN_BESIDE + 2;
         memset(run, 0, sizeof(*run) * (size_t)n);
         for (i = 0; i < n; i++) for (r = 0; r < JOIN_ROWS; r++) {
@@ -453,6 +534,7 @@ Joiner *joiner_new(const Stage *s) {
         {
             Column *full = all_there(s, n, from - JOIN_BESIDE - 1, y - JOIN_UP);
             find_slices(run, n, full);
+            find_flats(j, s, run, n);
             if (extras + n <= MOST) {
                 memcpy(extra + extras, run, sizeof(*run) * (size_t)n);
                 if (without_sliced(extra + extras, n, full)) extras += n;
@@ -476,9 +558,22 @@ Joiner *joiner_new(const Stage *s) {
     }
     if (!j->insideCount) { joiner_free(j); return NULL; }
     j->cost = malloc(sizeof(short) * (size_t)(j->insideCount * j->insideCount));
-    for (i = 0; i < j->insideCount; i++) for (k = 0; k < j->insideCount; k++) {
-        int c = j->inside[k] == j->inside[i] + 1 ? 0 : join_cost(&j->strips[j->inside[i]], &j->strips[j->inside[k]]);
-        j->cost[i * j->insideCount + k] = (short)(c > JOIN_SEEN ? NEVER : c);
+    {
+        Edges left = { 0 }, right = { 0 };
+        int (*at)[4] = malloc(sizeof(*at) * (size_t)j->insideCount), *lefts, *rights;
+        for (i = 0; i < j->insideCount; i++) {
+            const Strip *own = &j->strips[j->inside[i]];
+            at[i][0] = edge_of(&left, own, 0); at[i][1] = edge_of(&left, own + 1, 0);
+            at[i][2] = edge_of(&right, own, 1); at[i][3] = edge_of(&right, own - 1, 1);
+        }
+        lefts = edge_costs(&left);
+        rights = edge_costs(&right);
+        for (i = 0; i < j->insideCount; i++) for (k = 0; k < j->insideCount; k++) {
+            int c = j->inside[k] == j->inside[i] + 1 ? 0 : abs(j->strips[j->inside[i]].right - j->strips[j->inside[k]].left) > 2 ? NEVER
+                  : join_cost(lefts[at[i][1] * left.count + at[k][0]], rights[at[i][2] * right.count + at[k][3]]);
+            j->cost[i * j->insideCount + k] = (short)(c > JOIN_SEEN ? NEVER : c);
+        }
+        free(left.px); free(right.px); free(lefts); free(rights); free(at);
     }
     for (i = r = 0; i < j->insideCount * j->insideCount; i++) r += j->cost[i] != NEVER;
     j->next = malloc(sizeof(*j->next) * (size_t)(r + 1));
@@ -506,8 +601,9 @@ void joiner_free(Joiner *j) {
 static U32 s_seed;
 static int roll(int n) { s_seed = s_seed * 1103515245u + 12345u; return (int)((s_seed >> 16 & 0x7FFF) * (U32)n >> 15); }
 
+static int own_slice(const Strip *s, int ends) { return s->slice + (ends ? s->stump / 4 + s->bad / 250 : 0); }
 int joiner_make(Joiner *j, int width, int look, Platform *out) {
-    int neat = look > 0 && look & JOIN_NEAT, n = neat ? j->insideCount : j->plainCount, reach, x, i, k, w, bestW = 0, bestI = -1, *back, *lend, *rend;
+    int neat = look > 0 && look & JOIN_NEAT, ends = neat && look & JOIN_ENDS, n = neat ? j->insideCount : j->plainCount, reach, x, i, k, w, bestW = 0, bestI = -1, *back, *lend, *rend;
     S64 *now, *next, *lcost, *rcost, *all, bestCost = 0;
     const S64 NONE = (S64)1 << 50;
     if (width < 2) width = 2;
@@ -521,9 +617,9 @@ int joiner_make(Joiner *j, int width, int look, Platform *out) {
     rcost = lcost + n;
     s_seed = (U32)look * 7919u + 1;
     for (i = 0; i < n; i++) {
-        lend[i] = end_of(&j->strips[j->inside[i]], 0, neat, &lcost[i]);
-        rend[i] = end_of(&j->strips[j->inside[i]], 1, neat, &rcost[i]);
-        all[i] = lcost[i] + (neat ? (S64)j->strips[j->inside[i]].slice * SLICE : 0) + j->strips[j->inside[i]].bad + roll(1500);
+        lend[i] = end_of(&j->strips[j->inside[i]], 0, neat, ends, &lcost[i]);
+        rend[i] = end_of(&j->strips[j->inside[i]], 1, neat, ends, &rcost[i]);
+        all[i] = lcost[i] + (neat ? (S64)own_slice(&j->strips[j->inside[i]], ends) * SLICE : 0) + j->strips[j->inside[i]].bad + roll(1500);
     }
     for (x = 1; x < reach; x++) {
         now = all + (x - 1) * n;
@@ -535,7 +631,7 @@ int joiner_make(Joiner *j, int width, int look, Platform *out) {
             if (to->to >= n) break;         /* they are in order */
             if (sum < next[to->to]) { next[to->to] = sum; back[x * n + to->to] = i; }
         }
-        for (k = 0; k < n; k++) if (next[k] < NONE) next[k] += (neat ? (S64)j->strips[j->inside[k]].slice * SLICE : 0) + j->strips[j->inside[k]].bad + roll(neat ? 3500 : 1500);
+        for (k = 0; k < n; k++) if (next[k] < NONE) next[k] += (neat ? (S64)own_slice(&j->strips[j->inside[k]], ends) * SLICE : 0) + j->strips[j->inside[k]].bad + roll(neat ? 3500 : 1500);
     }
     for (w = 1; w <= reach; w++) for (i = 0; i < n; i++) {
         S64 sum = all[(w - 1) * n + i];
@@ -558,9 +654,12 @@ int joiner_make(Joiner *j, int width, int look, Platform *out) {
     out->cut = cut(&j->strips[out->strip[0]], 0) > 2 || cut(&j->strips[out->strip[out->count - 1]], 1) > 2;
     if (neat) {
         out->sliced = open_lines(NULL, &j->strips[out->strip[0]]) + open_lines(&j->strips[out->strip[out->count - 1]], NULL);
+        if (ends) out->sliced += j->strips[out->strip[0]].flat[0] + j->strips[out->strip[out->count - 1]].flat[1];
         out->cut = out->sliced > 4;
-        for (k = 0; k < out->count; k++) out->sliced += j->strips[out->strip[k]].slice + (k ? open_lines(&j->strips[out->strip[k - 1]], &j->strips[out->strip[k]]) : 0);
+        for (k = 0; k < out->count; k++) out->sliced += own_slice(&j->strips[out->strip[k]], ends) + (k ? open_lines(&j->strips[out->strip[k - 1]], &j->strips[out->strip[k]]) : 0);
     }
+    out->ends = ends != 0;
+    for (k = 0; k < out->count; k++) out->stump += ends ? j->strips[out->strip[k]].stump : 0;
     for (k = 0; k < out->count; k++) out->torn += j->strips[out->strip[k]].bad > 0;
     for (k = lend[i] + 1; k < lend[i] + bestW; k++) {
         int a = out->strip[k - 1], b = out->strip[k], c = j->cost[j->strips[a].number * j->insideCount + j->strips[b].number];
@@ -593,7 +692,7 @@ int joiner_fit(const Joiner *j, int width, const U8 (*high)[2], const U8 *deep, 
         if (x == 0) {
             sum = 0;
             if (after >= 0) { i = j->cost[j->strips[after].number * all_n + k]; sum = j->inside[k] == after + 1 ? 0 : i == NEVER ? 200000 : weight(i) + 200; }
-            else if (ends & 1) end_of(s, 0, 0, &sum);
+            else if (ends & 1) end_of(s, 0, 0, 0, &sum);
         } else for (i = 0; i < n; i++) {
             int join = j->cost[i * all_n + k];
             /* Rather a join that is seen than ground without a floor. */
@@ -610,17 +709,17 @@ int joiner_fit(const Joiner *j, int width, const U8 (*high)[2], const U8 *deep, 
     }
     for (k = 0; k < n; k++) {
         c = 0;
-        if (ends & 2) end_of(&j->strips[j->inside[k]], 1, 0, &c);
+        if (ends & 2) end_of(&j->strips[j->inside[k]], 1, 0, 0, &c);
         c += all[(width - 1) * n + k];
         if (c < bestCost) { bestCost = c; best = k; }
     }
     out->width = width;
     for (x = width - 1, i = best; ; i = back[x * n + i], x--) { out->strip[JOIN_BESIDE + x] = j->inside[i]; if (!x) break; }
-    k = ends & 1 ? end_of(&j->strips[j->inside[i]], 0, 0, &c) : 0;
+    k = ends & 1 ? end_of(&j->strips[j->inside[i]], 0, 0, 0, &c) : 0;
     memmove(out->strip + k, out->strip + JOIN_BESIDE, sizeof(int) * (size_t)width);
     out->before = k;
     for (x = 0; x < k; x++) out->strip[x] = j->inside[i] - k + x;
-    k = ends & 2 ? end_of(&j->strips[j->inside[best]], 1, 0, &c) : 0;
+    k = ends & 2 ? end_of(&j->strips[j->inside[best]], 1, 0, 0, &c) : 0;
     for (x = 0; x < k; x++) out->strip[out->before + width + x] = j->inside[best] + 1 + x;
     out->count = out->before + width + k;
     free(back); free(all);
@@ -669,6 +768,13 @@ int joiner_clash(const Joiner *j, const Platform *p, const Stage *to, int x, int
     return n;
 }
 
+/* What is solid there. A wall that nobody sees was a part of something that is not copied with it. */
+static int kind_in(const Platform *p, const Strip *s, int r) {
+    int i, n = 0;
+    if (!p->ends || s->kind[r] != 0x65 || (s->inside && r == JOIN_UP)) return s->kind[r];
+    for (i = 0; i < 256; i++) n += s->px[r * 16 + i / 16][i % 16][3] != 0;
+    return n >= 32 ? 0x65 : 0;
+}
 void joiner_take(const Joiner *j, const Platform *p, Stage *from, int x, int y, U8 *gone) {
     int i, k, r;
     for (i = 0; i < p->count; i++) for (r = 0; r < JOIN_ROWS; r++) {
@@ -679,7 +785,7 @@ void joiner_take(const Joiner *j, const Platform *p, Stage *from, int x, int y, 
             U16 *cell = s->cell[k][r] ? cell_in(from, j->layer[k], cx, cy) : NULL;
             if (cell && *cell == s->cell[k][r]) { *cell = 0; gone[cy * from->header.width + cx] = 1; }
         }
-        if (s->kind[r] && stage_kind_at(from, cx, cy) == s->kind[r]) { stage_set_kind(from, cx, cy, 0); gone[cy * from->header.width + cx] = 1; }
+        if (kind_in(p, s, r) && stage_kind_at(from, cx, cy) == kind_in(p, s, r)) { stage_set_kind(from, cx, cy, 0); gone[cy * from->header.width + cx] = 1; }
     }
 }
 static void put(const Joiner *j, const Platform *p, Stage *to, int x, int y, const U8 *only) {
@@ -693,13 +799,13 @@ static void put(const Joiner *j, const Platform *p, Stage *to, int x, int y, con
             if (!in_stage(to, cx, cy)) continue;
             kind = stage_kind_at(to, cx, cy);
             /* What hangs down goes behind what is there already. */
-            if (deep && kind && !(only && kind == s->kind[r])) break;
+            if (deep && kind && !(only && kind == kind_in(p, s, r))) break;
             if (only && !only[cy * to->header.width + cx]) continue;
             for (k = 0; k < j->layers; k++) {
                 U16 *cell = s->cell[k][r] ? cell_in(to, j->layer[k], cx, cy) : NULL;
                 if (cell && (!deep || !*cell)) *cell = s->cell[k][r];
             }
-            if (s->kind[r]) stage_set_kind(to, cx, cy, s->kind[r]);
+            if (kind_in(p, s, r)) stage_set_kind(to, cx, cy, kind_in(p, s, r));
         }
     }
 }

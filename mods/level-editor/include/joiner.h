@@ -16,7 +16,7 @@ extern "C" {
 enum { JOIN_UP = 3, JOIN_DOWN = 21, JOIN_ROWS = JOIN_UP + JOIN_DOWN, JOIN_WIDE = 200, JOIN_SEEN = 75, JOIN_BESIDE = 9 };
 
 /* In `look`: nothing is to end where it went on, if that can be. Those without it come from older maps, and stay as they are. */
-enum { JOIN_NEAT = 1 << 30 };
+enum { JOIN_NEAT = 1 << 30, JOIN_ENDS = 1 << 29 };      /* JOIN_ENDS, with it: rather ends that are made as ends, and nothing cut off flat below */
 
 typedef struct Joiner Joiner;
 struct Stage;
@@ -27,6 +27,7 @@ typedef struct Platform {
     int worst, joins;                       /* 0 = all as on the disc, JOIN_SEEN = one begins to see it */
     int torn;                               /* so many of its strips go on above or below what a strip holds */
     int sliced;                             /* with JOIN_NEAT: so many pixels of it end in a straight line where it went on */
+    int ends, stump;                        /* made with JOIN_ENDS; so many pixels below its floor are cut off flat */
     int cut;                                /* 1 = an end where it went on: this stage has none that fits */
 } Platform;
 

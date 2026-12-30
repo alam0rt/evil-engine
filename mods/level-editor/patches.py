@@ -3,6 +3,8 @@ layers of evil-engine, see pc/editor_pc.c.
 """
 HEADERS = ['own_stage.h']
 PATCHES = [
+    # How far can he jump: include/lab.h.
+    ('gamestate.cc', 'void GameState::Tick() {\n', 'extern "C" void lab_step();\nvoid GameState::Tick() {\n    lab_step();\n', 1),
     ('entity.cc', 'void Entity::SetSprite(u32 sprite, u16 flags) {\n', 'extern "C" u32 g_lastSprite;\nvoid Entity::SetSprite(u32 sprite, u16 flags) {\n    if (!g_lastSprite) g_lastSprite = sprite;\n', 1),
     ('sprite_ref.cc', 's32 SpriteRef::Load(u32 id) {\n', 'extern "C" u32 g_lastSprite;\ns32 SpriteRef::Load(u32 id) {\n    if (!g_lastSprite) g_lastSprite = id;\n', 1),
     # Maps that are not on the disc: include/own_stage.h.

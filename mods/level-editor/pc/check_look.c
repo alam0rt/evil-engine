@@ -250,12 +250,72 @@ void map_picture(const Stage *s, const char *path) {
                 if (x >= 0 && y >= 0 && x < w && y < h) { U8 *p = to + (y * w + x) * 3; p[0] = 255; p[1] = 0; p[2] = 0; }
             }
         }
+        for (y = i = 0; y < s->header.height; y++) for (x = 0; x < s->header.width; x++) {      /* walls that are not seen, in light blue */
+            int there = 0, a, b;
+            if (stage_kind_at(s, x, y) != 0x65) continue;
+            for (q = 0; q < s->layerCount; q++) if (s->layers[q].scrollX == ONE && s->layers[q].scrollY == ONE && !s->layers[q].skip) there |= cell(s, q, x, y) & 0xFFF;
+            if (there) continue;
+            i++;
+            for (a = 0; a < 8; a++) for (b = 0; b < 8; b++) { U8 *p = to + ((y * 8 + a) * w + x * 8 + b) * 3; p[0] = 90; p[1] = 220; p[2] = 255; }
+        }
+        if (i) port_log("maps: %d walls that nobody sees in %s", i, path);
+        for (q = 0; q < s->objectCount; q++) {          /* where platforms go, in yellow; the exits in pink */
+            static short way[600][2];
+            const StageObject *o = &s->objects[q];
+            int layer = o->layer & 15, out = layer == 2 && o->type == 42, c = out ? 1 : layer == 3 ? path_seen(s, o, way, 600) : 0;
+            if (!c && layer == 3) c = 1;    /* hangs still */
+            if (out || (layer == 3 && c == 1)) way[0][0] = way[0][1] = 0;
+            for (i = 0; i < c; i++) for (y = -1; y <= 1; y++) for (x = out ? -3 : -8; x <= (out ? 3 : 8); x++) {
+                int px = (o->x + way[i][0]) / 2 + x, py = (o->y + way[i][1]) / 2 + y;
+                if (px >= 0 && py >= 0 && px < w && py < h) { U8 *p = to + (py * w + px) * 3; p[0] = 240; p[1] = out ? 60 : 210; p[2] = out ? 240 : 0; }
+            }
+        }
         fprintf(f, "P6\n%d %d\n255\n", w, h);
         fwrite(to, 3, (size_t)(w * h), f);
     }
     if (f) fclose(f);
     free(list);
     free(to);
+}
+
+/* PORT_TEST_SCENERY=folder: the layers behind the ground of all stages, half as large, and what ends in a line in red. */
+void map_scenery_all(const char *folder) {
+    StageLevel levels[32];
+    int i, k, q, v, x, y, n = stage_levels(levels, 32);
+    for (i = 0; i < n; i++) for (k = 1; levels[i].number < 26 && k <= levels[i].stages; k++) {
+        Stage *s = getenv("PORT_TEST_MADE") ? map_new(levels[i].id, k, 240, 80) : stage_open(i, k);
+        Look at;
+        static MapCut list[4000];
+        int count;
+        if (s && getenv("PORT_TEST_MADE")) map_scenery(s);
+        count = s ? cuts(s, NULL, list, 4000) : 0;
+        if (s && open_look(&at, s)) for (q = 0; q < s->layerCount; q++) {
+            const StageLayer *l = &s->layers[q];
+            int w = l->r * 8, h = l->b * 8, cut = 0;
+            char path[300];
+            U8 *to;
+            FILE *f;
+            if (l->skip || l->kind == 3 || l->kind == 1 || l->scrollX >= ONE || l->z >= 1000 || !w || !h || !(to = malloc((size_t)(w * h * 3)))) continue;
+            for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+                int own = s->cells[q][y / 8 * l->r + x / 8], c = pixel(&at, own & 0xFFF, x % 8 * 2, y % 8 * 2);
+                for (v = 0; v < 3; v++) { int b = c ? (c >> v * 5 & 31) * l->colours[own >> 12][v] / 8 : 70 + v * 20; to[(y * w + x) * 3 + v] = (U8)(b > 255 ? 255 : b); }
+            }
+            for (v = 0; v < count && v < 4000; v++) if (list[v].layer == q) {
+                int across = list[v].side < LEFT, o;
+                cut++;
+                for (o = 0; o < list[v].tiles * 8; o++) {
+                    x = (list[v].x - l->l) * 8 + (across ? o : list[v].side == RIGHT ? 7 : 0);
+                    y = (list[v].y - l->t) * 8 + (across ? (list[v].side == BELOW ? 7 : 0) : o);
+                    if (x >= 0 && y >= 0 && x < w && y < h) { U8 *p = to + (y * w + x) * 3; p[0] = 255; p[1] = p[2] = 0; }
+                }
+            }
+            port_log("scenery: %s %d layer %d z %d scroll %.2f %.2f at %d,%d size %dx%d repeat %d %d stretch %d: %d lines", levels[i].id, k, q, l->z, l->scrollX / 65536.0, l->scrollY / 65536.0, l->l, l->t, l->r, l->b, l->repeatX, l->repeatY, l->stretchX, cut);
+            snprintf(path, sizeof(path), "%s/%s-%d-L%d.ppm", folder, levels[i].id, k, q);
+            if ((f = fopen(path, "wb"))) { fprintf(f, "P6\n%d %d\n255\n", w, h); fwrite(to, 3, (size_t)(w * h), f); fclose(f); }
+            free(to);
+        }
+        stage_close(s);
+    }
 }
 
 /* PORT_CUTS=1: of all stages, for tests. PORT_CUTS=raw: also what the disc means to be. */
