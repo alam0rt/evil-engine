@@ -47,7 +47,7 @@ def find_ffmpeg():
 
 
 def film(port, scene, look, folder):
-    """folder/LOOK.mkv has the steps of the scene, each as it is; gives back where Klaymen is in them"""
+    """folder/LOOK.mkv has the steps of the scene, each as it is; gives back where Klaymen and the camera are in them"""
     os.makedirs(folder, exist_ok=True)
     with open(f'{folder}/ini', 'w') as f:
         f.write(f'window_scale = {SCALE}\nfire_smoke = 1\n')
@@ -73,8 +73,8 @@ def film(port, scene, look, folder):
         sys.exit(f'{scene["name"]}, {look}: the program ended with {done.returncode}, ffmpeg with {code.returncode}\n{said[-900:]}')
     way, at = [], None
     for line in said.splitlines():
-        if m := re.search(r'plr f=\d+ x=(-?\d+) y=(-?\d+)', line):
-            at = m.groups()
+        if m := re.search(r'plr f=\d+ x=(-?\d+) y=(-?\d+).* cam=(-?\d+),(-?\d+)', line):
+            at = tuple(map(int, m.groups()))
         elif 'captured frame' in line:
             way.append(at)
     return way[first:last]
@@ -85,10 +85,13 @@ def scene_make(port, scene, out):
     with tempfile.TemporaryDirectory(dir=out, prefix='.work-') as folder:
         with ThreadPoolExecutor(2) as pool:
             ways = list(pool.map(lambda look: film(port, scene, look, f'{folder}/{look}'), LOOKS))
-        differ = [i for i, (a, b) in enumerate(zip(*ways)) if a != b]
+        differ = [i for i, (a, b) in enumerate(zip(*ways)) if a is None or b is None or a[:2] != b[:2]]
         steps = scene['to'] - scene['from']
-        if differ or {len(w) for w in ways} != {steps} or None in ways[0]:
+        if differ or {len(w) for w in ways} != {steps}:
             sys.exit(f'{name}: not the same game, from step {scene["from"] + (differ or [0])[0]}: {[w[(differ or [0])[0]:][:3] for w in ways]}')
+        # At the end of a level the wide camera stops earlier, and then nothing is where it is in the other picture: start further in.
+        if any(a[2:] != b[2:] for a, b in zip(*ways)):
+            sys.exit(f'{name}: the cameras differ, {ways[0][0][2:]} and {ways[1][0][2:]}. Give it another "start"')
         films = [f'{folder}/{look}/{look}.mkv' for look in LOOKS]
         for look, path in zip(LOOKS, films):
             ffmpeg('-ss', (scene['still'] - scene['from']) / RATE, '-i', path, '-frames:v', 1, '-c:v', 'libwebp', '-quality', 90, f'{out}/{name}-{look}.webp')
