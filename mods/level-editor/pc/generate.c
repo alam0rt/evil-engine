@@ -11,6 +11,7 @@
 #include "editor.h"
 #include "joiner.h"
 #include "maps.h"
+#include "play_mode.h"
 #include "stage.h"
 
 typedef unsigned U32;
@@ -283,10 +284,11 @@ Stage *map_generate(const MapRecipe *want, Joiner *j) {
     MapRecipe r = *want;
     Stage *best = NULL;
     int tries, k, cuts, least = 1 << 30, worst = 1000, water = map_play_of(want->base) == MAP_WATER;
+    const PlayMode *mode = want->play[0] ? play_mode_named(want->play) : NULL;
     for (tries = 0; tries < 12 && (worst || (least && tries < 3)); tries++, r.seed += 7919) {
         MapCut some;
         MapIssue issues[20];
-        Stage *map = water ? canal_generate(&r) : make_one(&r, j, tries > 7);
+        Stage *map = mode && mode->make ? mode->make(&r) : water ? canal_generate(&r) : make_one(&r, j, tries > 7);
         int count = map ? map_check(map, issues, 20) : 0, bad = 0;
         if (!map) return NULL;
         for (k = 0; k < count; k++) if (!strstr(issues[k].text, MAP_CUT)) bad += issues[k].how == MAP_WRONG ? 100 : strstr(issues[k].text, MAP_LOST) || strstr(issues[k].text, MAP_HARD) ? 50 : issues[k].how;

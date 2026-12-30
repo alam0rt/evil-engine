@@ -38,6 +38,8 @@ struct StageObject;
 const ObjectKind *object_kind(const struct StageObject *o);      /* editor.c; or 0 */
 extern const ObjectKind g_objectKinds[];
 extern const int g_objectKindCount;
+int  kind_count(void);                          /* those, and what the modes add: play_mode.h */
+const ObjectKind *kind_at(int i);
 
 #ifdef __cplusplus
 }

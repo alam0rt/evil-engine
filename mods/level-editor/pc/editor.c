@@ -25,6 +25,7 @@
 #include "host_options.h"
 #include "joiner.h"
 #include "maps.h"
+#include "play_mode.h"
 #include "port_files.h"
 #include "port_hal.h"
 #include "port_runtime.h"
@@ -526,8 +527,8 @@ static void draw_ground(int alpha) {
 const ObjectKind *object_kind(const StageObject *o) {
     const ObjectKind *found = NULL;
     int i;
-    for (i = 0; i < g_objectKindCount; i++) {
-        const ObjectKind *k = &g_objectKinds[i];
+    for (i = 0; i < kind_count(); i++) {
+        const ObjectKind *k = kind_at(i);
         if (k->type != o->type || k->layer != (o->layer & 15)) continue;
         if (k->group == o->group || k->group < 0) return k;
         if (!found) found = k;
@@ -678,6 +679,7 @@ static void place_new(const ObjectKind *k, int x, int y) {
 enum { BOSSES = 141 };                          /* the end of a level hangs on them */
 static int object_offered(const ObjectKind *k) {
     int i;
+    if (k->layer == 3 && k->type >= PLAY_THING) return play_kind_mine(s_now, k->layer, k->type);
     if (canal_map(s_now)) {
         StageObject o = { 0 };
         o.layer = k->layer;
@@ -1190,13 +1192,14 @@ static int s_page;
 /* In the order of k_called; first who lives in the base's level, then all others. */
 static int offer_place(const ObjectKind *k) {
     int i = called(k);
-    if (!s_now->map.on) return 0;
+    if (!s_now->map.on || (k->layer == 3 && k->type >= PLAY_THING)) return 0;
     if (s_page == PAGE_TREATS && i >= 0) return i;
     return (i < 0 ? CALLED : i) + (k->sprite && stage_sprite(s_disc, k->sprite) ? 0 : 200);
 }
 static int on_page(const ObjectKind *k) {
     int i = called(k);
     if (!s_now->map.on || s_page == PAGE_ALL) return 1;
+    if (k->layer == 3 && k->type >= PLAY_THING) return s_page == (k->type >= PLAY_TREAT ? PAGE_TREATS : PAGE_ENEMIES);
     if (s_page == PAGE_MOVING) return k->layer == 3 && i < 0;
     return i >= 0 && k_called[i].page == s_page;
 }
@@ -1226,7 +1229,7 @@ static int on_floor(const ObjectKind *k, int x, int y) {
     return y;
 }
 static int object_row(int i, int x, int y, int w) {
-    const ObjectKind *k = &g_objectKinds[s_offered[i]];
+    const ObjectKind *k = kind_at(s_offered[i]);
     const Picture *p = picture(k->sprite);
     int h = 20 * U;
     if (button_raw(x, y, w, h - U, s_add == s_offered[i], over(x, y, w, h - U), "")) s_add = s_add == s_offered[i] ? -1 : s_offered[i];
@@ -1421,12 +1424,12 @@ static void objects_panel(int x, int y, int w) {
         for (i = 0; i < PAGES; i++) if (button(x + w * i / 4, y, w / 4 - U, s_page == i, pages[i])) { s_page = i; s_list_scroll = 0; s_add = -1; }
         y += 14 * U;
     }
-    for (i = s_offered_count = 0; i < g_objectKindCount && s_offered_count < 400; i++) {
-        if (on_page(&g_objectKinds[i]) && object_offered(&g_objectKinds[i])) s_offered[s_offered_count++] = i;
+    for (i = s_offered_count = 0; i < kind_count() && s_offered_count < 400; i++) {
+        if (on_page(kind_at(i)) && object_offered(kind_at(i))) s_offered[s_offered_count++] = i;
     }
     for (i = 1; i < s_offered_count; i++) {
-        int k, one = s_offered[i], place = offer_place(&g_objectKinds[one]);
-        for (k = i; k > 0 && offer_place(&g_objectKinds[s_offered[k - 1]]) > place; k--) s_offered[k] = s_offered[k - 1];
+        int k, one = s_offered[i], place = offer_place(kind_at(one));
+        for (k = i; k > 0 && offer_place(kind_at(s_offered[k - 1])) > place; k--) s_offered[k] = s_offered[k - 1];
         s_offered[k] = one;
     }
     list(x, y, w, s_map_b - y - 2 * U, s_offered_count, 20 * U, object_row);
@@ -1650,12 +1653,12 @@ static void use_map(void) {
             break;
         }
         if (s_add >= 0) {
-            const Picture *p = picture(g_objectKinds[s_add].sprite);
+            const Picture *p = picture(kind_at(s_add)->sprite);
             int x = in.shift ? (int)wx : ((int)wx & ~7), y = in.shift ? (int)wy : ((int)wy | 15);
             if (!here) break;
-            if (!in.shift) y = on_floor(&g_objectKinds[s_add], x, y);
+            if (!in.shift) y = on_floor(kind_at(s_add), x, y);
             if (p->w) draw_picture(p, to_x(x + p->x), to_y(y + p->y), p->w * s_zoom, p->h * s_zoom, 0xFFFFFFA0);
-            if (in.click) { change(); place_new(&g_objectKinds[s_add], x, y); }
+            if (in.click) { change(); place_new(kind_at(s_add), x, y); }
             break;
         }
         if (here && in.click) {

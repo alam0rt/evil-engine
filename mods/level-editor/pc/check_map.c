@@ -15,6 +15,7 @@
 #include "editor.h"
 #include "joiner.h"
 #include "maps.h"
+#include "play_mode.h"
 #include "port_runtime.h"
 #include "stage.h"
 
@@ -240,7 +241,8 @@ int map_check(const Stage *s, MapIssue *out, int most) {
     s_count = 0;
     s_most = most;
     if (x < 0 || y < 0 || x >= s->header.width || y >= s->header.height) { say(MAP_WRONG, -1, -1, "THE START IS OUTSIDE OF THE MAP"); return s_count; }
-    if (canal_map(s)) check_canal(s, x, y);
+    if (play_mode_of(s) && play_mode_of(s)->check) play_mode_of(s)->check(s, say);
+    else if (canal_map(s)) check_canal(s, x, y);
     else check_foot(s, x, y);
     check_cuts(s);
     map_load_of(s, &load);
@@ -272,6 +274,12 @@ void map_test(const char *folder) {
             strcpy(r.base, levels[i].id);
             r.part = k; r.closed = c; r.height = c ? 60 : 40; r.width = c ? 80 : 180; r.seed = i * 100 + k; r.rough = k % 4; r.enemies = 2; r.treats = 2;
             if (most > 3) { r.closed = c & 1; r.rough = c % 4; r.width = 60 + c * 37; r.height = 16 + c * c % 7 * 13; r.enemies = c / 3; r.seed = c * 991 + 1; }
+            if (getenv("PORT_TEST_PLAY")) {     /* maps of a mode */
+                const PlayMode *m = play_mode_named(getenv("PORT_TEST_PLAY"));
+                if (!m || (m->base && strcmp(m->base, levels[i].id))) break;
+                strcpy(r.play, m->word);
+                r.width = m->width; r.height = m->height + c * 8; r.closed = 0;
+            }
             if (getenv("PORT_TEST_SEED")) { r.seed += atoi(getenv("PORT_TEST_SEED")); r.rough = r.seed % 4; }
             if (look) {
                 for (q = 1; map_play_of(levels[(i + k + q) % n].id) != MAP_FOOT || !map_base_can(levels[(i + k + q) % n].id); q++) { }

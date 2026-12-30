@@ -13,6 +13,7 @@
 #include "Game/asset_ids.h"
 #include "joiner.h"
 #include "maps.h"
+#include "play_mode.h"
 #include "port_files.h"
 
 enum { TILE = 16 };
@@ -114,6 +115,7 @@ void map_panel(int x, int y, int w) {
     MapLoad load;
     char buf[32];
     int i, d, start;
+    if (play_mode_of(s_now)) { text(x, y, YELLOW, "Mode: %s", play_mode_of(s_now)->name); y += 12 * U; }
     word_row(x, y, w, TITLE, "Its name", s_now->map.title); y += 23 * U;
     word_row(x, y, w, AUTHOR, "Made by", s_now->map.author); y += 25 * U;
     snprintf(buf, sizeof(buf), "%d", s_now->header.width);
@@ -523,12 +525,13 @@ static void make(void) {
     Joiner *j = recipe_joiner();
     Stage *m = s_empty || (!j && map_play_of(s_recipe.base) == MAP_FOOT) ? map_new(s_recipe.base, s_recipe.part, s_recipe.width, s_recipe.height) : map_generate(&s_recipe, j);
     if (!m) { note("This part of the level cannot be used"); return; }
+    strcpy(m->map.play, s_recipe.play);
     if (!j && map_play_of(s_recipe.base) == MAP_FOOT) note("This part has no floor that platforms could be made of");
     if (s_now->map.on && s_now->map.look[0]) {              /* it keeps the tileset that was chosen */
         Stage *other = map_switched(m, s_now->map.look, s_now->map.lookPart, NULL);
         if (other) { stage_close(m); m = other; }
     }
-    if (s_now->map.on && !strcmp(s_now->map.base, s_recipe.base) && s_now->map.part == s_recipe.part && !strcmp(s_now->map.look, m->map.look)) editor_put(m);
+    if (s_now->map.on && !strcmp(s_now->map.base, s_recipe.base) && s_now->map.part == s_recipe.part && !strcmp(s_now->map.look, m->map.look) && !strcmp(s_now->map.play, m->map.play)) editor_put(m);
     else {
         if (s_now->map.on) { strcpy(m->map.title, s_now->map.title); strcpy(m->map.author, s_now->map.author); }
         editor_open_map(m, "");
@@ -567,52 +570,82 @@ int tileset_rows(int x, int y, int w) {
     return y;
 }
 
+/* How it is played: like its level, or in one of the modes. */
+static int mode_row(int x, int y, int w) {
+    const PlayMode *m = s_recipe.play[0] ? play_mode_named(s_recipe.play) : NULL;
+    int i, n = play_mode_count(), at = 0, d;
+    if (!n) return y;
+    for (i = 0; i < n; i++) if (play_mode_at(i) == m) at = i + 1;
+    text(x, y, GREY, "Played"); y += 9 * U;
+    d = button(x + w - 10 * U, y, 10 * U, 0, ">") - button(x, y, 10 * U, 0, "<");
+    text_part(x + 13 * U, y + 2 * U, WHITE, m ? m->name : "as its level", (w - 26 * U) / (6 * U));
+    if (d) {
+        at = (at + d + n + 1) % (n + 1);
+        m = play_mode_at(at - 1);
+        snprintf(s_recipe.play, sizeof(s_recipe.play), "%s", m ? m->word : "");
+        if (m) {
+            if (m->base) { strcpy(s_recipe.base, m->base); s_recipe.part = 1; }
+            s_recipe.width = m->width;
+            s_recipe.height = m->height;
+            s_recipe.closed = s_recipe.stage = 0;
+        } else if (map_play_of(s_recipe.base) == MAP_WATER) { s_recipe.width = 200; s_recipe.height = 52; }
+    }
+    return y + 15 * U;
+}
+
 void make_panel(int x, int y, int w) {
     static const char *const how[4] = { "none", "few", "some", "many" }, *const rough[4] = { "easy", "some", "more", "wild" };
     static char of[17];
     MapRecipe was;
     int d, half = w / 2 - U, again = 0, water;
     char buf[32];
+    const PlayMode *mode;
     if (s_now->map.on && strcmp(of, s_now->map.key)) {          /* it goes on from the map that is open */
         strcpy(of, s_now->map.key);
         if (strcmp(s_recipe.base, s_now->map.base)) s_recipe.closed = 0;
         strcpy(s_recipe.base, s_now->map.base);
         s_recipe.part = s_now->map.part;
+        strcpy(s_recipe.play, s_now->map.play);
         s_recipe.width = (int)limit(s_now->header.width, 40, MAP_WIDE);
         s_recipe.height = (int)limit(s_now->header.height, 26, MAP_HIGH);
     }
     was = s_recipe;
-    text(x, y, GREY, "Made of"); y += 9 * U;
-    y = level_rows(x, y, w, s_recipe.base, &s_recipe.part, s_recipe.stage);
-    if (button(x, y, half, !s_recipe.stage, "By chance")) s_recipe.stage = 0;
-    if (button(x + w / 2, y, half, s_recipe.stage, "As it is") && !s_recipe.stage) {
+    y = mode_row(x, y, w);
+    mode = s_recipe.play[0] ? play_mode_named(s_recipe.play) : NULL;
+    if (!mode || !mode->base) {
+        text(x, y, GREY, "Made of"); y += 9 * U;
+        y = level_rows(x, y, w, s_recipe.base, &s_recipe.part, s_recipe.stage);
+    }
+    if (!mode && button(x, y, half, !s_recipe.stage, "By chance")) s_recipe.stage = 0;
+    if (!mode && button(x + w / 2, y, half, s_recipe.stage, "As it is") && !s_recipe.stage) {
         s_recipe.stage = 1;
         if (map_play_of(s_recipe.base) != MAP_FOOT) step_level(s_recipe.base, &s_recipe.part, 1, 1);
     }
-    y += 15 * U;
+    if (!mode) y += 15 * U;
     if (s_recipe.stage) {
         lines(x, y, w, GREY, "This part of the game as it is, to change as you like. 1 Tiles has other tilesets for it.");
         if (memcmp(&was, &s_recipe, sizeof(was))) make_copy();
         return;
     }
     water = map_play_of(s_recipe.base) == MAP_WATER;
-    if (water && map_play_of(was.base) != MAP_WATER) { s_recipe.closed = 0; s_recipe.height = 52; s_recipe.width = 200; }
-    if (water) {
+    if (water && !mode && map_play_of(was.base) != MAP_WATER) { s_recipe.closed = 0; s_recipe.height = 52; s_recipe.width = 200; }
+    if (mode) { }
+    else if (water) {
         if (button(x, y, half, !s_recipe.closed, "One way")) s_recipe.closed = 0;
         if (button(x + w / 2, y, half, s_recipe.closed, "Islands")) s_recipe.closed = 1;
     } else if (button(x, y, half, !s_recipe.closed, "Open") && s_recipe.closed) { s_recipe.closed = 0; s_recipe.height = 40; s_recipe.width = 160; }
-    if (!water && button(x + w / 2, y, half, s_recipe.closed, "Floors") && !s_recipe.closed) { s_recipe.closed = 1; s_recipe.height = 60; s_recipe.width = 80; }
-    y += 15 * U;
+    if (!mode && !water && button(x + w / 2, y, half, s_recipe.closed, "Floors") && !s_recipe.closed) { s_recipe.closed = 1; s_recipe.height = 60; s_recipe.width = 80; }
+    if (!mode) y += 15 * U;
     snprintf(buf, sizeof(buf), "%d", s_recipe.width);
     d = number_row(x, y, w, "Width", buf); y += 12 * U;
-    s_recipe.width = (int)limit(s_recipe.width + d * 10, 40, MAP_WIDE);
+    if (!mode) s_recipe.width = (int)limit(s_recipe.width + d * 10, 40, MAP_WIDE);
     snprintf(buf, sizeof(buf), "%d", s_recipe.height);
     d = number_row(x, y, w, "Height", buf); y += 12 * U;
-    s_recipe.height = (int)limit(s_recipe.height + d * 2, 26, MAP_HIGH);
+    s_recipe.height = (int)limit(s_recipe.height + d * (mode ? 8 : 2), 26, MAP_HIGH);
     if (s_recipe.width * s_recipe.height > MAP_CELLS) { s_recipe.width = was.width; s_recipe.height = was.height; }
     d = number_row(x, y, w, water ? "Turns" : "Jumps", rough[s_recipe.rough]); y += 12 * U;
     s_recipe.rough = (int)limit(s_recipe.rough + d, 0, 3);
-    d = number_row(x, y, w, water ? "Mines" : "Monkeys", how[s_recipe.enemies]); y += 12 * U;
+    d = number_row(x, y, w, mode ? "Foes" : water ? "Mines" : "Monkeys", how[s_recipe.enemies]); y += 12 * U;
     s_recipe.enemies = (int)limit(s_recipe.enemies + d, 0, 3);
     d = number_row(x, y, w, "Treats", how[s_recipe.treats]); y += 12 * U;
     s_recipe.treats = (int)limit(s_recipe.treats + d, 0, 3);
@@ -622,13 +655,14 @@ void make_panel(int x, int y, int w) {
     if (button(x, y, w, 0, "Another one")) { s_recipe.seed = s_recipe.seed % 99999 + 1; again = 1; }
     y += 13 * U;
     if (button(x, y, w, 0, "Surprise me")) {
-        int n = roll(17);
+        int n = mode && mode->base ? -1 : roll(17);
         while (n-- >= 0) step_base(1);
         s_recipe.part = 1 + roll(s_levels[level_of(s_recipe.base)].stages);
         s_recipe.closed = roll(4) == 0;
         s_recipe.width = s_recipe.closed ? 60 + roll(5) * 10 : 120 + roll(16) * 10;
         s_recipe.height = s_recipe.closed ? 50 + roll(5) * 10 : 36 + roll(4) * 4;
         if (map_play_of(s_recipe.base) == MAP_WATER) { s_recipe.width = 160 + roll(12) * 12; s_recipe.height = 44 + roll(6) * 8; }
+        if (mode) { s_recipe.closed = 0; s_recipe.width = mode->width; s_recipe.height = mode->height - 40 + roll(20) * 8; }
         s_recipe.rough = roll(4);
         s_recipe.enemies = 1 + roll(3);
         s_recipe.treats = 1 + roll(3);
@@ -729,7 +763,7 @@ void maps_window(void) {
         if (button_raw(lx, ry, 142 * U, 20 * U, i == s_at, over(lx, ry, 142 * U, 20 * U), "")) choose(i);
         if (i == s_at) ui_picture(SPR_OBJECT_BALL_COLLECT_ONE, lx + 3 * U, ry + 4 * U, 12 * U);
         text_part(lx + 18 * U, ry + 2 * U, WHITE, e->title, 20);
-        text(lx + 18 * U, ry + 11 * U, i == s_at ? WHITE : GREY, "%.14s %dx%d", s_levels[level_of(e->base)].name, e->width, e->height);
+        text(lx + 18 * U, ry + 11 * U, i == s_at ? WHITE : GREY, "%.14s %dx%d", e->play[0] ? play_mode_named(e->play) ? play_mode_named(e->play)->name : e->play : s_levels[level_of(e->base)].name, e->width, e->height);
     }
     if (s_mapCount > rows) box(lx + 143 * U, y + rows * 21 * U * s_scroll / s_mapCount, U, rows * 21 * U * rows / s_mapCount, GREY);
     if (!s_mapCount) lines(lx, y + 4 * U, 140 * U, GREY, "There are none yet. Make one with New map, or drop a file that ends in .smm on this window.");

@@ -8,6 +8,7 @@
 #include "vapour.h"
 
 extern "C" const VapourPlace *vapour_guest(int level, int stage) __attribute__((weak));
+extern "C" const VapourPlace *vapour_guest_mode(int level, int stage) __attribute__((weak));
 
 /* Only remember the last placement. Never follow a saved entity pointer. */
 struct Track {
@@ -73,6 +74,7 @@ extern "C" void vapour_stage(int level, int stage) {
     for (int i = 0; i < vapour_placeCount; i++)
         if ((!vapour_places[i].level || vapour_places[i].level == level) && (!vapour_places[i].stage || vapour_places[i].stage == stage)) place = &vapour_places[i];
     const VapourPlace *guest = vapour_guest ? vapour_guest(level, stage) : 0;
+    if (!guest && vapour_guest_mode) guest = vapour_guest_mode(level, stage);
     if (guest) place = guest;
     if (!place || place->fires || place->fog) {
         const VapourPlace *other = vapour_elsewhere(level, stage);

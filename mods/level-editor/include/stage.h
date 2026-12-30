@@ -63,6 +63,7 @@ typedef struct Stage {
         int  on;
         char key[17], title[41], author[41], base[5];
         int  part;
+        char play[12];                      /* how it is played, if not like its base: play_mode.h */
         char look[5];                       /* its tiles and backdrops are from that level, if there is one: look.c */
         int  lookPart;
         int  copy;                          /* 1 = made of that stage of the disc, and of its size: in its own tileset it has all of its layers */
