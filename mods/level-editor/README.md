@@ -98,6 +98,7 @@ What `stages/*.txt` has, and first:
     map title SCIE 1 FLOORS
     map base SCIE 1              its tiles, backdrops, sprites and music
     map size 80 60               in tiles
+    map play shooter             if it is there, the map is format 2: it has a mode (../modes), and is not played like its base
     map look CSTL 1              if it is there: tiles, backdrops and colours are from this one; ground, sprites and music from the base
     map copy 1                   made of that stage of the disc: in its own tileset it has all of its layers
     map air own 0 fog 90 high 44 what is not named is as usual

@@ -11,6 +11,7 @@
 
 #include "game_ptr.h"
 #include "maps.h"
+#include "play_mode.h"
 #include "stage.h"
 
 typedef unsigned char U8;
@@ -23,6 +24,7 @@ int path_kind(const StageObject *o) {
     case 64: return PATH_CAN;
     default: return PATH_NEVER;
     }
+    if (layer == 3 && o->type >= PLAY_THING) return PATH_CAN;
     if (layer == 3) return o->type == 7 || o->type == 27 || o->type == 47 || o->type == 15 || o->type == 35 || o->type == 55 ? PATH_FLIES : PATH_CAN;
     return layer == 2 && (o->type <= 26 || (o->type >= 27 && o->type <= 31)) ? PATH_CAN : PATH_NEVER;
 }

@@ -11,6 +11,7 @@
 #include "game_ptr.h"
 #include "host_options.h"
 #include "maps.h"
+#include "play_mode.h"
 #include "own_stage.h"
 #include "port_files.h"
 #include "port_runtime.h"
@@ -21,7 +22,7 @@ typedef unsigned char U8;
 typedef unsigned short U16;
 typedef unsigned U32;
 
-enum { WHOLE = 0x10000, SCREEN_W = 320, SCREEN_H = 240, FORMAT = 1 };
+enum { WHOLE = 0x10000, SCREEN_W = 320, SCREEN_H = 240, FORMAT = 1, FORMAT_PLAY = 2 };       /* 2: it has a mode. All others stay as versions before can read them */
 /* LevelData::Flags: what he can do stays that of the base, but not how a stage begins or ends. */
 enum { FLAGS_KEPT = 0x08 | 0x20 | 0x80 | 0x800 | 0x4000 | 0x8000, FROM_ABOVE = 4 };
 
@@ -312,7 +313,8 @@ void map_air_read(const char *at, EvilAir *a) {
 void map_top(void *file, const Stage *s) {
     FILE *f = file;
     int i;
-    fprintf(f, "map format %d\nmap key %s\nmap title %s\n", FORMAT, s->map.key, s->map.title);
+    fprintf(f, "map format %d\nmap key %s\nmap title %s\n", s->map.play[0] ? FORMAT_PLAY : FORMAT, s->map.key, s->map.title);
+    if (s->map.play[0]) fprintf(f, "map play %s\n", s->map.play);
     if (s->map.author[0]) fprintf(f, "map author %s\n", s->map.author);
     fprintf(f, "map base %s %d\nmap size %d %d\nmap back %d %d %d\n", s->map.base, s->map.part, s->header.width, s->header.height,
             s->header.back[0], s->header.back[1], s->header.back[2]);
@@ -385,7 +387,8 @@ int map_thing_ok(const Stage *s, StageObject *o) {
     const ObjectKind *k = object_kind(o);
     if (!k || o->x < 0 || o->y < 0 || o->x >= s->header.width * 16 || o->y >= s->header.height * 16) return 0;
     if (o->layer != k->layer || o->group < 0 || o->group > 4095) return 0;
-    if (canal_map(s) && !canal_thing(o)) return 0;
+    if (o->layer == 3 && o->type >= PLAY_THING) { if (!play_kind_mine(s, o->layer, o->type)) return 0; }
+    else if (canal_map(s) && !canal_thing(o)) return 0;
     if (o->layer == 1 && o->type >= 141 && o->type <= 145) return 0;                /* a boss ends his own level */
     if (path_kind(o) && o->group > path_most(s) && (o->group < PATH_OWN || o->group >= PATH_OWN + s->map.pathCount)) o->group = 0;
     if (o->layer == 2 && o->type >= 27 && o->type <= 31 && !o->group) return 0;     /* it is the shape itself */
@@ -400,7 +403,7 @@ void map_exits(Stage *s) {
 
 Stage *map_load(const char *path, char *why, size_t size) {
     static char line[8192];
-    char base[8] = "", look[8] = "", key[32] = "", title[41] = "", author[41] = "";
+    char base[8] = "", look[8] = "", play[PLAY_WORD] = "", key[32] = "", title[41] = "", author[41] = "";
     int format = 0, part = 0, lookPart = 0, copy = 0, w = 0, h = 0, back[3] = { -1, -1, -1 }, a, b, v[5], i, n, bad = 0, gone = 0;
     long bytes = 0;
     Stage *s;
@@ -418,17 +421,22 @@ Stage *map_load(const char *path, char *why, size_t size) {
         if (!strncmp(line, "map author ", 11)) clean(author, line + 11, sizeof(author));
         sscanf(line, "map base %4s %d", base, &part);
         sscanf(line, "map look %4s %d", look, &lookPart);
+        sscanf(line, "map play %11[a-z0-9-]", play);
         sscanf(line, "map copy %d", &copy);
         sscanf(line, "map size %d %d", &w, &h);
         sscanf(line, "map back %d %d %d", &back[0], &back[1], &back[2]);
     }
     if (format < 1) { fclose(f); snprintf(why, size, "is not a map"); return NULL; }
-    if (format > FORMAT) { fclose(f); snprintf(why, size, "was made with a newer version of this program"); return NULL; }
+    if (format > FORMAT_PLAY) { fclose(f); snprintf(why, size, "was made with a newer version of this program"); return NULL; }
+    if (play[0] && !play_mode_named(play)) { fclose(f); snprintf(why, size, "is played in a way that this version does not have: %s", play); return NULL; }
+    if (format == FORMAT_PLAY && !play[0]) { fclose(f); snprintf(why, size, "does not say how it is played"); return NULL; }
+    if (play[0] && play_mode_named(play)->base && strcmp(play_mode_named(play)->base, base)) { fclose(f); snprintf(why, size, "cannot be played as %s with these tiles", play); return NULL; }
     if (!map_base_can(base)) { fclose(f); snprintf(why, size, "is made of a level that cannot be used"); return NULL; }
     if (w < MAP_NARROW || h < MAP_LOW || w > MAP_WIDE || h > MAP_HIGH || w * h > MAP_CELLS) { fclose(f); snprintf(why, size, "has a size that is not possible"); return NULL; }
     s = make_new(base, part, look, lookPart, w, h, copy == 1);
     if (!s) { fclose(f); snprintf(why, size, "needs a stage that is not on your disc: %s %d %s", base, part, look); return NULL; }
     if (strlen(key) == 16) strcpy(s->map.key, key);
+    strcpy(s->map.play, play);
     strcpy(s->map.title, title[0] ? title : "MAP");
     strcpy(s->map.author, author);
     for (i = 0; i < 3; i++) if (back[i] >= 0 && back[i] < 256) s->header.back[i] = (U8)back[i];
@@ -533,6 +541,7 @@ static unsigned content_sum(const Stage *s) {
     c = crc32_more(c, (const U8 *)s->objects, sizeof(s->objects[0]) * (size_t)s->objectCount);
     c = crc32_more(c, (const U8 *)s->map.paths, sizeof(s->map.paths[0]) * (size_t)s->map.pathCount);
     c = crc32_more(c, (const U8 *)s->zones, sizeof(s->zones[0]) * (size_t)s->zoneCount);
+    if (s->map.play[0]) c = crc32_more(c, (const U8 *)s->map.play, (U32)strlen(s->map.play));
     return c ? c : 1;
 }
 static const OwnData *map_data(void) { return s_used ? &s_data : NULL; }
@@ -606,6 +615,7 @@ int map_peek(const char *path, MapEntry *e) {
         sscanf(line, "map format %d", &format);
         sscanf(line, "map key %16[0-9a-f]", e->key);
         sscanf(line, "map base %4s %d", e->base, &e->part);
+        sscanf(line, "map play %11[a-z0-9-]", e->play);
         sscanf(line, "map size %d %d", &e->width, &e->height);
     }
     fclose(f);

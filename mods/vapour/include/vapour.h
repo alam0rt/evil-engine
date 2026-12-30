@@ -260,6 +260,7 @@ int vapour_test_counters(void);           /* 1 = a test wants the whole HUD to b
 const VapourPlace *vapour_elsewhere(int level, int stage);   /* for a stage without a row, or 0 */
 /* A mod with a map of its own may have this: what is in its air, or 0. It can change r, g, b and depth while it is played. */
 const VapourPlace *vapour_guest(int level, int stage);        /* weak, see game/vapour.cc */
+const VapourPlace *vapour_guest_mode(int level, int stage);   /* the same, for a map with a mode (mods/modes) */
 void vapour_render(const VapourField *field, void *ot, int buffer);
 void vapour_front(const VapourField *field, void *ot, int buffer);  /* before the level's ground */
 void vapour_grid(const VapourField *field, void *ot, int buffer);  /* the console's */

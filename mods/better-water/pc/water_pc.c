@@ -19,9 +19,11 @@ int smooth_bends(void) { return wanted(2, s_bends); }
 int canal_wanted(void) { return wanted(4, s_canal); }
 int canal_push_wanted(void) { return wanted(8, s_push); }
 
+const char *own_play(void) __attribute__((weak));      /* mods/level-editor */
 static void frame(void) {
     BUDGET(BUDGET_FLUID);
-    if (canal_wanted()) canal_frame();
+    /* A map with a mode has something else in its canals. */
+    if (canal_wanted() && !(own_play && own_play()[0])) canal_frame();
     else canal_forget();
     if (!water_wanted()) return;
     water_bodies();

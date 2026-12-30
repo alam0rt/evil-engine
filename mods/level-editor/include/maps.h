@@ -70,7 +70,7 @@ void map_exits(struct Stage *map);          /* they lead out of it */
 void map_top(void *file, const struct Stage *map);          /* for stage_save */
 
 /* ---- the maps that the player has ---- */
-typedef struct MapEntry { char path[1200], title[41], author[41], key[17], base[5]; int part, width, height; } MapEntry;
+typedef struct MapEntry { char path[1200], title[41], author[41], key[17], base[5], play[12]; int part, width, height; } MapEntry;
 int  map_peek(const char *path, MapEntry *out);             /* the first lines of the file; 0 = it is not a map */
 int  map_list(MapEntry *out, int most);
 int  map_save_own(const struct Stage *map, char *path, size_t size);    /* path: where it was read from, or empty: named by its title */
@@ -98,6 +98,7 @@ typedef struct MapRecipe {
     int  closed;                            /* 0 = platforms over a pit; 1 = floors above each other, no pit */
     int  rough, enemies, treats;            /* 0 to 3 */
     int  stage;                             /* 1 = no map by chance: this part itself */
+    char play[12];                          /* a mode of play_mode.h, or empty */
 } MapRecipe;
 struct Joiner;
 struct Stage *map_generate(const MapRecipe *r, struct Joiner *j);   /* j: of the base; 0 = it has no floor that can be used */

@@ -12,8 +12,9 @@ static s32 count;
 static const OwnStage *here;
 
 extern "C" void own_remember(const OwnStage *s) { if (count < MOST) stages[count++] = s; }
-extern "C" int own_stage_here() { return here ? here->number : 0; }
 static const OwnStage *Playing(LevelData *level) { return here && level->Level() == here->number ? here : 0; }
+/* After it the game goes on to a level of the disc, without own_seek(). */
+extern "C" int own_stage_here() { return g_pGameState && Playing(&g_pGameState->level) ? here->number : 0; }
 
 extern "C" void own_seek(u8 *level, u8 *oneBack, u8 *withMovie) {
     here = 0;

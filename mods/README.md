@@ -36,6 +36,7 @@ keys and a say in each frame (`evil-engine/include/evil.h`).
 | [`network`](network/README.md) | lobbies in the same network or over the internet, with chat, and watching each other play; a ranked leaderboard. Nothing goes out before a page is opened or SEND MY RUNS is set | |
 | `phantoms` | white phantoms of how you died, and messages left in the levels; off by default, in Klassic too | |
 | `title-menu` | one menu, over a ride through the levels and when a level is paused | |
+| [`modes`](modes/README.md) | other ways to play a map of one's own: a shooter seen from above | |
 | `arena` | SPACE ARENA, a map of its own in Custom Game, made from the disc's pictures | |
 | `atmosphere` | FREE FALL, a map from space down through the clouds, in Custom Game | |
 

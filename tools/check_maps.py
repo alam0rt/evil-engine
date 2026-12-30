@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Can maps be made, saved, read again and played, and can a broken one do no harm?
 
-    tools/check_maps.py build/skullmonkeys [--jobs N] [--broken N] [--first N] [--levels "SCIE SNOW"] [--out DIR]
+    tools/check_maps.py build/skullmonkeys [--jobs N] [--broken N] [--first N] [--levels "SCIE SNOW"] [--play MODE] [--out DIR]
 
 1. The program makes maps of all kinds of some levels, saves them, reads them again and compares (map_test).
 2. Some of those are played.
 3. Their files are damaged, each in another way (--first is the seed of the first), and played: whatever a file from a
    stranger says, the game has to go on or say why it does not open the map, and never crash or hang.
 SKULLMONKEYS_BLB names the game's data. With --out the damaged files and what was said stay there.
+--play makes maps with a mode (mods/modes): --play shooter --levels FINN.
 """
 import argparse
 import glob
@@ -24,6 +25,8 @@ ODD = ['-1', '0', '1', '255', '1000', '1001', '1128', '4095', '4096', '32767', '
 WHOLE = ['map canal 3 ffffffffffff', 'map canal 99999 0', 'map canal -1 ffffffffffffffffffff', 'map canal', 'map base FINN 1', 'add zone : 0 5 -99 -99 32000 32000',
          'map path 99 9999 -5 0', 'map path 6 1 1 1 ' + '9999,-9999 ' * 60, 'map path 5 0 0 1', 'map path', 'map look CSTL 1', 'map look FINN 1', 'map look XXXX 1', 'map look SNOW 99', 'map look SCIE -1', 'map look', 'map platform 0 0 99999 9 1',
          'map size 99999 99999', 'map size 1 1', 'map size 0 0', 'map base XXXX 1', 'map base SCIE 99', 'map base ../../etc 1', 'map format 9',
+         'map play shooter', 'map play', 'map play ' + 'x' * 5000, 'map play ../..', 'map format 2', 'add : 103 3  300 300  77  280 280 320 320  0 0 0 0',
+         'add : 199 3  300 300  0  280 280 320 320  0 0 0 0', 'add : 108 3  300 300  0  280 280 320 320  0 0 0 0', 'add : 303 3  300 300  0  280 280 320 320  0 0 0 0',
          'map air own 1 fog 99999 fogsize 0 count 99999999 every 0', 'add : 141 1  300 100  0  200 0 400 200  0 0 0 0',
          'add : 23 1  300 100  5000  200 0 400 200  0 0 0 0', 'add : 23 1  300 100  77  200 0 400 200  0 0 0 0',
          'add : 27 2  300 100  0  200 0 400 200  0 0 0 0', 'add : 28 1  300 100  200  200 0 400 200  0 0 0 0',
@@ -93,6 +96,7 @@ def main():
     ap.add_argument('--broken', type=int, default=100)
     ap.add_argument('--first', type=int, default=1)
     ap.add_argument('--levels', default='PHRO SCIE SNOW WEED FINN')
+    ap.add_argument('--play', default='')
     ap.add_argument('--out')
     a = ap.parse_args()
     blb = os.environ.get('SKULLMONKEYS_BLB') or sys.exit('SKULLMONKEYS_BLB has to name the game\'s data')
@@ -106,7 +110,7 @@ def main():
         level, part = job
         home = f'{out}/home-{level}-{part}'
         os.makedirs(home, exist_ok=True)
-        return level, *start(program, settings(blb, home, PORT_TEST_MAPS=f'{out}/made', PORT_TEST_ONLY=level, PORT_TEST_PART=str(part)), 300)
+        return level, *start(program, settings(blb, home, PORT_TEST_MAPS=f'{out}/made', PORT_TEST_ONLY=level, PORT_TEST_PART=str(part), **({'PORT_TEST_PLAY': a.play} if a.play else {})), 300)
 
     def play(name, path):
         home = f'{out}/{name}'
