@@ -45,6 +45,24 @@ PATCHES = [
     ('entity.cc', 'return TransformX(r.l) - cam > SCREEN->w + 0x10;',
      f'return TransformX(r.l) - cam > SCREEN->w + 0x10 + {M};', 1),
     ('enemies.cc', 'return TransformX(r.r) - cam < -0x140;', f'return TransformX(r.r) - cam < -0x140 - {M};', 1),
+    # A monkey that shoots is seen earlier, but takes no aim before it would be there in the original: it shot
+    # Klaymen at the start of Sno, from outside the old picture. 16 is how far out the game makes and keeps things.
+    ('enemies.cc', 'void SnoBlo::WaitHigh30() {\n', '''struct WideSnoBlo : SnoBlo {
+    void Wait() {
+        if ((g_playMargin || g_playMarginY) && Beyond()) Tick();
+        else TimerTick();
+    }
+    u8 Beyond() {
+        Rect r;
+        GetDrawnBox(&r);
+        s16 cx = (u32)(g_pGameState->camX * (parallax >> 8)) >> 8, cy = (u32)(g_pGameState->camY * (parallax >> 8)) >> 8;
+        return TransformX(r.r) - cx < -16 || TransformX(r.l) - cx > SCREEN->w + 16 || TransformY(r.b) - cy < -16 ||
+               TransformY(r.t) - cy > SCREEN->h + 16;
+    }
+};
+void SnoBlo::WaitHigh30() {
+''', 1),
+    ('enemies.cc', 'SetTick((TickFn)&SnoBlo::TimerTick);', 'SetTick((TickFn)&WideSnoBlo::Wait);', 4),
     ('gamestate.cc', 'r.l = sx - 16;', f'r.l = sx - 16 - {M};', 1),
     ('gamestate.cc', 'r.r = w + sx + 16;', f'r.r = w + sx + 16 + {M};', 1),
     ('effects.cc', 'def->area.r < sx - 16 || sx + SCREEN->w + 16 < def->area.l',
