@@ -757,13 +757,14 @@ int joiner_clash(const Joiner *j, const Platform *p, const Stage *to, int x, int
         const Strip *s = &j->strips[p->strip[i]];
         int cx = x - p->before + i, cy = y - JOIN_UP + r, mine = s->kind[r] != 0, there;
         if (!in_stage(to, cx, cy)) continue;
+        for (k = 0; k < j->layers; k++) mine |= s->cell[k][r] != 0;
+        if (!mine) continue;
         there = stage_kind_at(to, cx, cy) != 0;
-        for (k = 0; k < j->layers; k++) {
+        for (k = 0; k < j->layers && !there; k++) {
             const U16 *cell = cell_in((Stage *)to, j->layer[k], cx, cy);
-            mine |= s->cell[k][r] != 0;
-            there |= cell && *cell;
+            there = cell && *cell;
         }
-        n += mine && there;
+        n += there;
     }
     return n;
 }

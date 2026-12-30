@@ -2,6 +2,9 @@
 """
 HEADERS = ['clean.h']
 PATCHES = [
+    # The game moves a BigLayer on before it places it, and the other kinds after. Two that belong together were a pixel apart every other step.
+    ('entity.cc', '        pos += driftX >> 3;\n    }\n    grid->drawX', '        pos += clean_drift(driftX, speedX) >> 3;\n    }\n    grid->drawX', 1),
+    ('entity.cc', '        pos += driftY >> 3;\n    }\n    grid->drawY', '        pos += clean_drift(driftY, speedY) >> 3;\n    }\n    grid->drawY', 1),
     ('player.cc', '        ctx->ghost = 0;\n        SetTint(savedR, savedG, savedB);\n    }\n    if (afterimages',
      '        ctx->ghost = 0;\n        SetTint(savedR, savedG, savedB);\n        clean_tint_player(this);\n    }\n    if (afterimages', 1),
     ('effects.cc', '    if (isRope) {\n        ((Rope *)ctx)->backX = ',

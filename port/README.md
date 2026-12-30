@@ -69,6 +69,9 @@ written to, the old file stays as it was, the log says why, and the game goes on
 
 ### Laptops with two graphics chips
 
+PICTURE DETAIL under Options, Picture (`picture_detail`, `PORT_DETAIL` in tests) is how many pixels are drawn for one of the game's before the picture is enlarged with
+sharp edges: 2 by default, which is much less work; 0 = as many as the window has.
+
 The game is drawn by the chip that has the screen. STRONG GRAPHICS CHIP under Options, Picture (`strong_gpu = 1`) asks for the other
 one from the next start on: several times as quick, but it uses more battery. The log says which one it is. With NVIDIA's own driver the
 window is one of X11 then, also on Wayland (that needs Xwayland), and files may not be dropped on it from every file manager.

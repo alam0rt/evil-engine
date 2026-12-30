@@ -136,7 +136,8 @@ static unsigned blow(int kind, int count, int steps) {
     CHECK(!in);
     CHECK(!far);
     CHECK(!twice && n == lying);        /* each has a place of its own */
-    CHECK(most > 0 && most <= count * (grain_kinds[kind].lie + 1) / 100);
+    /* Of some kinds a share is dust, which may always lie. */
+    CHECK(most > 0 && most <= count * (grain_kinds[kind].lie + grain_kinds[kind].dust + 1) / 100);
     return h;
 }
 

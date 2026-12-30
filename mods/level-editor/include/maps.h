@@ -30,6 +30,7 @@ enum { MAP_FOOT, MAP_WATER };
 int  map_play_of(const char *base);
 struct Stage *map_base(const char *base, int part);     /* the stage of the disc; to be closed. 0 = not one that can be a base */
 struct Stage *map_new(const char *base, int part, int width, int height);       /* empty; 0 = no such stage */
+struct Stage *map_new_far(const char *id, int part, int width, int height);      /* of any level, also one that he falls through: only to be looked at */
 struct Stage *map_blank(const struct Stage *map);   /* the same without what was put into it */
 /* The same with the tiles, backdrops and colours of another level (look.c); what he can do and what lives there stays
  * that of the base. look: 0 or "" = none. */
@@ -109,6 +110,18 @@ struct Joiner;
 struct Lab; struct LabThing;
 int map_bounce_gap(struct Stage *s, const struct Lab *lab, const struct LabThing *t, int x, int row, int part, int dir);     /* puts it into a gap that begins at tile x and goes to that side; how wide that is to be */
 struct Stage *map_generate(const MapRecipe *r, struct Joiner *j);   /* j: of the base; 0 = it has no floor that can be used */
+
+/* One to be seen from far away (mods/vapour/pc/far_halls.c): the same platforms by the same rules, but many ways
+ * over and under each other, in clusters that climb and fall, with great dark holes between them. Nothing is in it to play with, and nothing is measured, so it is quick. */
+typedef struct MapFar {
+    const char *base;
+    int part, width, height, seed;
+    int empty;                              /* 0 to 255 */
+    int open;                               /* round that row a gorge winds through it, 0 = none */
+    int strip;                              /* not 0: only one long line of platforms, its floors within so many rows from MAP_STRIP on */
+} MapFar;
+enum { MAP_STRIP = 8 };
+struct Stage *map_far(const MapFar *want);
 
 /* ---- canal.c: maps with MAP_WATER ---------------------------------------------
  * Drawn on a grid of cells of 4 x 4 tiles: each is water or land, and its tiles, slopes and

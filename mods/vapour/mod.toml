@@ -1,4 +1,5 @@
 description = "Caustic light in the mist of Soar Head"
 builds = ["pc", "psx"]
 needs = ["evil-engine"]
-needs_pc = ["title-menu"]                    # the panel is written in its letters
+# Missing on the PlayStation, to be resolved where it can be (mods/README.md, evil-8zj): the letters and the loading picture; the tiles on the disc and the map generator.
+needs_pc = ["title-menu", "level-editor"]

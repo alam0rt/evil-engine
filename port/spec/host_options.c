@@ -19,7 +19,7 @@
 #include <SDL2/SDL.h>
 
 HostOptions g_host_options = {
-    .window_scale = 2, .vsync = 1, .pause_unfocused = 1, .films = 1, .volume = 100,
+    .window_scale = 2, .picture_detail = 2, .vsync = 1, .pause_unfocused = 1, .films = 1, .volume = 100,
 };
 
 static int  move_fullscreen(int by) { (void)by; port_window_toggle_fullscreen(); return 1; }
@@ -33,12 +33,19 @@ static void about_gpu(char *out, unsigned size) {
 }
 static void set_volume(void) { port_spu_set_volume(g_host_options.volume); }
 
+static void detail_text(char *out, unsigned size) {
+    if (g_host_options.picture_detail) snprintf(out, size, "%d X %d", g_host_options.picture_detail, g_host_options.picture_detail);
+    else snprintf(out, size, "FULL");
+}
+
 static const PortSetting k_settings[] = {
     { "fullscreen", &g_host_options.fullscreen, 0, 1, "start in fullscreen (F11 or Alt+Enter while playing)",
       SETTING_PICTURE, "FULL SCREEN", "FILLS THE SCREEN", "F11", .move = move_fullscreen },
     { "window_scale", &g_host_options.window_scale, 1, 16, "window size, in multiples of 320x240" },
     { "integer_scale", &g_host_options.integer_scale, 0, 1, "only whole multiples of 320x240: even pixels, wider bars",
       SETTING_PICTURE, "EVEN PIXELS", "ONLY WHOLE MULTIPLES OF THE ORIGINAL PICTURE. BARS MAY BE WIDER" },
+    { "picture_detail", &g_host_options.picture_detail, 0, 4, "pixels drawn for one of the game's, which are then enlarged: 0 = as many as the window has; 2 is much less work, and what moves goes in larger steps",
+      SETTING_PICTURE, "PICTURE DETAIL", "PIXELS DRAWN FOR ONE OF THE GAME'S. FEWER ARE QUICKER, BUT WHAT MOVES IS LESS SMOOTH", .text = detail_text, .looks = 1 },
     { "vsync", &g_host_options.vsync, 0, 1, "wait for the monitor, which prevents tearing",
       SETTING_PICTURE, "WAIT FOR MONITOR", "PREVENTS TEARING", .changed = set_vsync },
     { "strong_gpu", &g_host_options.strong_gpu, 0, 1, "laptops with two graphics chips: draw with the quicker one, which uses more battery",
@@ -102,6 +109,12 @@ int port_view_forced(void) {
 int port_view_exact(void) {
     const char *env = getenv("PORT_EXACT");
     return env && atoi(env);
+}
+
+int port_picture_detail(void) {
+    static int forced = -2;
+    if (forced == -2) forced = getenv("PORT_DETAIL") ? atoi(getenv("PORT_DETAIL")) : -1;
+    return forced >= 0 ? forced : g_host_options.picture_detail;
 }
 
 int host_options_scripted(void) {

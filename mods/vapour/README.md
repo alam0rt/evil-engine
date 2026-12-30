@@ -85,6 +85,14 @@ Nothing is worked out while no fire and no smoke is near the picture. Heat and s
 | `psx/vapour_psx.cc` | the PlayStation, with fixed settings |
 | `pc/air.c`, `pc/air.h` | what all of it shares: the noise of every shader, and the one wind |
 | `pc/lake.c` | what is only drawn, far behind the level: strips of mist, tendrils, water, smoke, falls |
+| `pc/shroud.c`, `pc/clouds.h` | the cumulus clouds and the dark lid of Monk Rushmore; the billows and swirls they share with `lake.c` |
+| `pc/moon.c` | the moon of Soar Head, read from the disc and made smaller, for the sky of another level |
+| `pc/fireflies.c` | fireflies of Ynt Death Garden in the evening: points among the far plants, and near the level a light on what is around them |
+| `game/vapour_halls.cc` | which levels go on far behind what is painted: a row for each, with whose platforms, how small, how far, what colours, who lives there |
+| `pc/far_halls.c` | builds those halls with the map generator (`map_far`), shrinks and lights them once while the level loads, and draws them |
+| `pc/far_folk.c` | who lives in them: runners, workers and lifts, drawn as points from the level's own sprites |
+| `pc/disc_tiles.h` | the colours of a level's tiles on the disc |
+| `pc/streams.c` | a little of the lake of clouds that goes through a tower: over the floor, up a wall, out of a window |
 | `pc/flow.c` | the PC's solver. It knows no screen, level or sprite |
 | `pc/mist.c` | lays the solver's grid over the picture, or among the walls of the level, and turns pushes into its cells |
 | `pc/ground.c` | where in the level there is no air |
@@ -185,14 +193,79 @@ way, which bends the steam and tears wisps out of it. In part 2 there is rain in
 at the first thing in its way: the level's ground, or a sprite, for which its picture's box is taken as an ellipse. There it bursts
 into drops that fly on with the wind, and behind it is dry.
 
+Shards has a layer of flat blue wedges between its crystals, in all parts but the fourth. With `lighting` they are shafts of the same
+light as in Evil Engine #9 (`k_shafts` in `gpu_light.c`, `vapour_beamsOf`), which comes in from above here: they go with the camera as the
+wedges did, crystals, ground and sprites throw a faint blue shadow in them, and dust is only seen in them.
+
+Ynt Death Garden is full of life: streams of pollen wind along between the rows of plants and before the level, each at its own distance (`pc/pollen.c`), and a little lies on the
+platforms until somebody runs past (`POLLEN` in `pc/grains.c`), all with `deep_places`; `lighting` adds a faint hard light the way of the rays,
+and with `far_birds` the green flying Ynts pass (`birdsAt`, `nearBirdsAt`, `ynts` = 1) and swarms of bees stay (`beesAt`, `ynts` = 2). The bees
+are the game's own at their own size, dim and behind the plants, as those that sting look the same. All of them lose pollen on their way.
+
+Part 4 of Monk Rushmore has the rain of Ynt Weeds part 2, in its own colour (`woodsAt`), with `deep_places`.
+
+Monk Rushmore, with `lighting`: in part 5 the low sun of the backdrop shines towards us (`fans`), so shadows go out from it to all sides, and
+sprites, which the original left at half the brightness of the clouds, get their tint (`spritesAt`, `TonePacket.sprites`). In the other parts, but
+for the one in the rain, the sun is high above (`day`). Both have soft shadows: they flow through the picture in steps of 1, 2, 4 pixels and so on
+(`k_flow` in `gpu_light.c`), a little wider and weaker each time, so that only large things throw long ones.
+
+Monk Rushmore (parts 1, 2, 3, 5 and 6) has a sea of clouds in place of the painted strips (`ALSO_HEAPS` in `vapour_lake.cc`, `HEAPS` in `lake.c`).
+The nearest bank is before the level and drawn after the light, so no shadow falls on it. Fat clouds drift behind and before the mountain, which
+looks far away because of what is in between, not because of haze; `shroudAt` says where, `lidAt` where dark clouds hang at the top. They go with
+the camera and the wind, never with a layer that drifts by itself: that starts over after its length, and all of them would leap.
+
+When more than 240 lines are in view the port enlarges and moves each layer of a backdrop by its own amount (`wide_layers.cc`). What is drawn
+on a layer has to follow it: `vapour_follow(layer)` before, `vapour_follow(0)` after. `vapour_whole(1)` keeps all of a still backdrop in view
+and goes on beside it in the mirror.
+
+Behind Ynt Mines there are three depths of a mine without end, in clusters between the painted columns; round the middle
+of the screen a gorge is left free (`open`). In the
+Castle walls stand one behind the other, down from a horizon that is the same in all parts (`strip`, `rise`); in part 1 of Monkey Shrines and in SNO there
+are the level's own buildings again (seed 0), in SNO by day (`lamps` 3); in Hard Boiler a few platforms with fires. Soar Head and
+Shards have six of them, one behind the other, with clouds that drift between each and the next (`bank`). In Evil Engine #9 rows of its own machines stand
+between the platforms, and the hard light throws the shadows of all of it. In Hard Boiler
+the great balls and in SNO the ice are one painted layer alone (`only`). Ropes, ladders and lifts are for mines (`mine`): only Ynt Mines and Shards have them.
+Another level needs one more row in
+`vapour_halls.cc`. `hide` can take painted layers away; with layer 0 in it, the halls
+have a dark haze of their own behind them. Building them takes one to two seconds the first time; meanwhile
+there is the level's loading picture (`port_loading`, title-menu).
+
+In Ynt Death Garden the sun goes down from part to part: `tone` in `vapour_beams.cc`. From part 4 on there is less pollen, and there are fireflies.
+In the Elevated Structure of Terror a day goes by, with `lighting` (`vapour_beams.cc`): the sun is high in part 1, golden in 3, and sets in 4; 5 is
+night. `sky` says that a light is in the open air: shade is cool, only a thin line of light is on edges, and tiles before Klaymen do not count as
+sprites. `tone` is what the evening leaves of the painted colours; sprites keep more. Shadows go out from the sun to all sides (`fans`).
+With `deep_places` parts 2 and 5 have a lake of clouds at the height of its platforms (`InLevel` in `vapour_lake.cc`): the near bank goes with the level, the
+furthest hardly moves, and the moon stands on that one. The near banks go round what stands in them (`FindStands`), and a little of the lake goes through each tower (`streamsAt`):
+strands of it bow over and come down into it again, and one that has gone up a wall now and then pours back into itself (`sometimes`). The way of part 2 goes
+down to its lake, which is far below at first (`LakeCamera`).
+
 Ynt Death Garden has haze between its three rows of plants (`HAZE` in `lake.c`): thicker at the back, rising very slowly, with
 light that comes in aslant from above.
+
+All its tints are 64, half of what is painted, in every version of the game, but for the ground of part 1, which is at 102. With `lighting` 64
+counts as 102 everywhere there: tiles, sprites, haze, and the colour behind all layers, which is the sky and has to stay lighter than the plants
+far away. What is nearly at full brightness already gets hardly any more. The renderer does it (`TonePacket`), so the game knows nothing of it.
+
+Its columns of steam, which lift him, are painted on two layers that add up, and burn out to white once the level is brighter. With
+`deep_places` or `lighting` `vapour_steams` (`woods.c`) draws them where they are painted (`steamsAt`, `FindSteams`) with the flow of the
+other mists: they part around who goes through, and whirl behind him. Without the two the painted ones are shown.
 
 In Soar Head, where Klaymen falls, long clouds come up behind the moon, before it, and faintly before everything, each row at a
 speed of its own (`fallSpeeds` in `vapour_lake.cc`; part of `lake_also`, the setting for the other levels).
 
+The Castle looks as on its loading picture. With `lighting` a pale light stands somewhere behind the fog (`vapour_beams.cc`; in part 2 the great painted moon
+shines instead): what stands before it has a warm edge, the red sky is a little brighter (`bright`), what is far is blurred by the haze (`blur`), and the walls'
+darkest grey, which ends in a straight line in the original, is black like the rest (`black`). With `castle_fog` fog swirls between the far walls and the
+level (`murk` in `vapour_halls.cc`, `pc/murk.c`), and on its floors.
+
+The dust of Evil Engine #9 (`VAPOUR_FINE`) is half a pixel of the game large and is only seen in the air: what lies on something is not drawn until somebody stirs it up.
+
+`light_detail` says how finely light and shadows are worked out: 1, 2 or 3 pixels for one of the game's (low, medium, high; `PORT_LIGHT`=0 to 2
+in tests), never more than the picture has: the port's `picture_detail` (`PORT_DETAIL`) can make that smaller, too.
+
 Now and then a flock of the game's own flamingos, read from the player's disc, passes far away as dark shapes (`far_birds`, off by default): over the falls of the Shrines, before the
-Castle's moon, between the houses of Sno. In the Ynt Eggs a few circle the great egg. `birdsAt` in `vapour_lake.cc` says where.
+Castle's moon, between the houses of Sno. In the Ynt Eggs a few circle the great egg. `birdsAt` in `vapour_lake.cc` says where. In Monk Rushmore
+a second flock (`nearBirdsAt`) passes nearer, in the birds' own colours; before the sun of part 5 it is dark too.
 
 Every level that has no weather of its own gets a little haze between its far layers (`depth_haze`, on by default, never in
 Klassic). Nothing is set by hand: the layers' speed says how far away they are, and the colour is that of what stands furthest
