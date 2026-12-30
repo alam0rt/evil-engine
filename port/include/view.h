@@ -51,6 +51,11 @@ void port_gpu_note_source(void *packet, int x, int y);
 void *port_view_packet(unsigned bytes);
 /* 1 = what is far away belongs to a height of this level (a deep shaft): zoomed out, layers that repeat sideways are not made bigger. */
 extern int g_viewTied;
+/* 1 = this scene is only made as much bigger as its height needs, and goes on sideways: all of it stays in view, from its sky to its ground. */
+extern int g_viewWhole;
+/* Zoomed out, a layer behind the level is made bigger and moved. What was at x, y on the screen for it is now at toX + size * x,
+ * toY + size * y. All that is drawn with a layer has to follow it: FollowLayer in surface.h. 0 = it is as in the original. */
+int  port_view_fit(void *grid, float *size, float *toX, float *toY);
 int  port_view_forced(void);        /* PORT_VIEW=<width>, for tests; else 0    */
 int  port_view_exact(void);         /* PORT_EXACT=1: draw as the console, 256 lines and 5 bits for a colour */
 

@@ -45,12 +45,14 @@ extern "C" const VapourLake vapour_lakes[] = {
     { 13, 3, { 0, 1, 2, 4 }, 0, 16, 34, 42, 0, 0, 0, { 9, 24, 38 }, ALSO_WOODS, 0, 0, 0, 1 << 6 },
     { 13, 4, { 0, 1, 2, 4 }, 0, 16, 34, 42, 0, 0, 0, { 9, 24, 38 }, ALSO_WOODS, 0, 0, 0, 1 << 6 },
     /* Monk Rushmore: a sea of clouds. */
-    { 16, 1, { 2, 3, 9, 10 }, -6, 40, 45, 50, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST, 0 },
-    { 16, 2, { 2, 4, 10, 11 }, -6, 36, 62, 30, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST, 0 },
-    { 16, 3, { 2, 4, 10, 11 }, -6, 70, 44, 52, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST, 0 },
+    { 16, 1, { 2, 4, 4, 10 }, 0, 80, 70, 48, 0, 0, 0, { 44, 66, 112 }, ALSO_HEAPS, 0, 0, 0, 1 << 2 | 1 << 3 | 1 << 4 | 1 << 9 | 1 << 10 },
+    { 16, 2, { 2, 5, 5, 11 }, 0, 70, 84, 34, 0, 0, 0, { 10, 58, 34 }, ALSO_HEAPS, 0, 0, 0, 1 << 2 | 1 << 4 | 1 << 5 | 1 << 10 | 1 << 11 },
+    { 16, 3, { 2, 5, 5, 11 }, 0, 86, 56, 42, 0, 0, 0, { 52, 32, 58 }, ALSO_HEAPS, 0, 0, 0, 1 << 2 | 1 << 4 | 1 << 5 | 1 << 10 | 1 << 11 },
     /* and one in the rain, which is painted on two layers */
     { 16, 4, { NO_STRIP, NO_STRIP, NO_STRIP, NO_STRIP }, 0, 30, 30, 18, 0, 0, 0, { 0, 0, 0 }, ALSO_WOODS, 0, 0, 0, 1 << 0 | 1 << 7 },
-    { 16, 6, { 2, 3, 9, 10 }, -6, 40, 45, 50, 0, 0, 0, { 0, 0, 0 }, ALSO_MIST, 0 },
+    /* and one with its mountain in the still picture: all of them lie before that, only a few and low, so that it is seen */
+    { 16, 5, { NO_STRIP, 0, 0, 0 }, 16, 76, 50, 24, 0, 0, 0, { 42, 26, 38 }, ALSO_HEAPS, 0, 0, 0, 0 },
+    { 16, 6, { 2, 4, 4, 10 }, 0, 80, 70, 48, 0, 0, 0, { 44, 66, 112 }, ALSO_HEAPS, 0, 0, 0, 1 << 2 | 1 << 3 | 1 << 4 | 1 << 9 | 1 << 10 },
     /* The hot dog factory: sludge, with crusts that drift on it and a smog that smells. */
     { 8, 1, { 1, 3, 7, 8 }, -10, 8, 7, 3, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER, 0, 0, 1 },
     { 8, 3, { 1, 3, 6, 7 }, -10, 8, 7, 3, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER, 0, 0, 1 },
@@ -95,6 +97,13 @@ static struct { s16 x, y; } pours[POURS];
 static int pourCount;
 static const VapourFalls *falls;
 static void *fallsGrid;
+static const VapourShroud shroudAt[] = { { 16, 1, 2, 1 }, { 16, 2, 3, 0 }, { 16, 3, 3, 0 }, { 16, 5, 0, 1 }, { 16, 6, 2, 1 } };
+static const VapourShroud *shroud;
+static const VapourShroud lidAt[] = { { 16, 1, 0 }, { 16, 2, 0 }, { 16, 3, 0 }, { 16, 6, 0 } };
+static const VapourShroud *lid;
+static void *lidGrid;
+static void *shroudGrids[2];            /* the layer behind the mountain, and the mountain */
+static int shroudX, shroudY;
 static struct { void *layer; const VapourWisps *how; } ribbons[WISPS];
 static void *hiddenGrids[16], *woodGrids[16];
 static int deepCount, ribbonCount, levelNow, stageNow;
@@ -252,6 +261,7 @@ extern "C" void lake_stage(int level, int stage, const EvilAirMap *map) {
     steamGrids[0] = steamGrids[1] = 0;
     steamCount[0] = steamCount[1] = 0;
     still = fallsGrid = 0;
+    shroudGrids[0] = shroudGrids[1] = lidGrid = 0;
     birdGrid = nearBirdGrid = beeGrid = 0;
     vapour_no_flakes();
     liftCount = 0;
@@ -266,6 +276,8 @@ extern "C" void lake_stage(int level, int stage, const EvilAirMap *map) {
     FIND(snow, snowAt);
     FIND(woods, woodsAt);
     FIND(falls, fallsAt);
+    FIND(shroud, shroudAt);
+    FIND(lid, lidAt);
     FIND(lake, vapour_lakes);
     if (map && map->air->own) {             /* only with all that it needs */
         if (birds && In(birds->layer) < 0) birds = 0;
@@ -274,9 +286,11 @@ extern "C" void lake_stage(int level, int stage, const EvilAirMap *map) {
         if (snow && (In(snow->far) < 0 || In(snow->near) < 0)) snow = 0;
         if (woods && ((woods->rainFar && In(woods->rainFar) < 0) || (woods->rainNear && In(woods->rainNear) < 0))) woods = 0;
         if (falls && In(falls->at) < 0) falls = 0;
+        if (shroud && (In(shroud->layer) < 0 || In(shroud->layer - 1) < 0)) shroud = 0;
+        if (lid && In(lid->layer) < 0) lid = 0;
         for (int i = 0; lake && i < LAKE_STRIPS; i++) if (lake->strips[i] != NO_STRIP && In(lake->strips[i]) < 0) lake = 0;
     } else if (map) {
-        birds = nearBirds = bees = 0; snow = 0; woods = 0; falls = 0; lake = 0;
+        birds = nearBirds = bees = 0; snow = 0; woods = 0; falls = 0; shroud = lid = 0; lake = 0;
         OwnSky(map->air);
         vapour_own = 1;
         return;
@@ -381,6 +395,8 @@ extern "C" void lake_layer(int number, void *grid) {
     }
     if (lake && number == lake->at) still = grid;
     if (falls && number == falls->at) fallsGrid = grid;
+    if (lid && number == lid->layer) lidGrid = grid;
+    if (shroud && (number == shroud->layer || number == shroud->layer - 1)) shroudGrids[number == shroud->layer] = grid;
     if (birds && number == birds->layer) birdGrid = grid;
     if (nearBirds && number == nearBirds->layer) nearBirdGrid = grid;
     if (bees && number == bees->layer) beeGrid = grid;
@@ -405,7 +421,10 @@ extern "C" int lake_hides(void *grid) {
 
 /* Its backdrop stands still, so they have speeds of their own: so many percent of the camera's, to the side and down. */
 static const short fallSpeeds[LAKE_STRIPS][2] = { { 6, 12 }, { 20, 32 }, { 55, 68 }, { 130, 150 } };
-static int Side(int i) { return lake->also == ALSO_SKY && lake->sky ? fallSpeeds[i][0] * 65536 / 100 : LayerIn(lake->strips[i])->scrollX; }
+static int Side(int i) {
+    static const short paces[2][LAKE_STRIPS] = { { 30, 60, 130, 330 }, { 12, 30, 60, 130 } };       /* thousandths; and for those that lie before the still picture */
+    if (lake->also == ALSO_HEAPS) return paces[lake->strips[i] == 0][i] * 65536 / 1000;
+    return lake->also == ALSO_SKY && lake->sky ? fallSpeeds[i][0] * 65536 / 100 : LayerIn(lake->strips[i])->scrollX; }
 static int Sink(int i) { return lake->also == ALSO_SKY && lake->sky ? fallSpeeds[i][1] * 65536 / 100 : LayerIn(lake->strips[i])->scrollY; }
 
 /* The lake of Ynt Eggs does not go up and down with the camera. The others do, each strip as the layer whose
@@ -628,7 +647,9 @@ static void Before(void *grid);
 /* What is before a layer. The birds are behind all of that, for they are far away. */
 extern "C" void lake_draw(void *grid) {
     if (!grid || !Here()) return;
+    vapour_follow(grid);
     Before(grid);
+    vapour_follow(0);
     if (!vapour_birds_wanted()) return;
     if (grid == nearBirdGrid) Birds(1);
     if (grid == beeGrid) Birds(2);
@@ -638,11 +659,21 @@ static int Blooms() { return levelNow == GARDEN && lake && lake->also == ALSO_HA
 static void Pollen(int row) {
     vapour_pollen(row, vapour_garden_light(), g_pGameState->camX, g_pGameState->camY, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
+static void Strip(const VapourLake *how, int i) {
+    vapour_follow(strips[i]);
+    vapour_lake(how, i, StripDown(i), lake->also ? Sink(i) : 0, Side(i), g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+}
+static int Nearer(int i) { return lake->also == ALSO_HEAPS && i == LAKE_STRIPS - 1 && lake->strips[i] && strips[i]; }
 extern "C" void lake_front(void *item) {
     static u8 done;
     if (!item) done = 0;
     if (!item || done || ((Drawable *)item)->z >= BEFORE_ALL) return;
     done = 1;
+    /* A sea of clouds is one scene, with its sky and its mountain. */
+    int whole = Here() && lake && lake->also == ALSO_HEAPS && Shown();
+    vapour_whole(whole);
+    /* Its nearest bank is before the level, and so before the shadows that it throws. */
+    if (whole && Nearer(LAKE_STRIPS - 1)) Strip(lake, LAKE_STRIPS - 1);
     if (Here() && Blooms() && Shown()) Pollen(POLLEN_FRONT);
 }
 static void Before(void *grid) {
@@ -654,6 +685,18 @@ static void Before(void *grid) {
     }
     for (i = 0; i < 2; i++) if (steamGrids[i] == grid && Steams()) Steam(i);
     if (falls && grid == fallsGrid && vapour_also_wanted()) Falls();
+    if (lid && lake && grid == lidGrid && vapour_also_wanted())
+        vapour_lid(lake, LayerIn(lid->layer)->area.t * 16 + ((Drawable *)grid)->drawY, g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+    if (shroud && lake && (grid == shroudGrids[0] || grid == shroudGrids[1]) && vapour_also_wanted()) {
+        int front = grid == shroudGrids[1];
+        LayerDef *d = LayerIn(shroud->layer);
+        if (front) {                            /* the mountain is drawn first, from front to back */
+            /* Not where a layer is that drifts by itself: that starts over after its length, and all of them would leap. */
+            shroudX = shroud->alone ? -((g_pGameState->camX * Side(0)) >> 16) : d->area.l * 16 + ((Drawable *)grid)->drawX;
+            shroudY = (shroud->alone ? 144 + lake->down : d->area.t * 16) + ((Drawable *)grid)->drawY;
+        }
+        vapour_shroud(lake, front, shroud->alone, shroudX, shroudY, g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+    }
     if (!lake) return;
     if (grid == still && lake->also >= ALSO_WATER && lake->also < ALSO_WOODS && vapour_also_wanted()) Water();
     if (!Shown()) return;
@@ -674,11 +717,12 @@ static void Before(void *grid) {
         lit.b = Lit(lit.b);
         how = &lit;
     }
+    vapour_follow(0);                           /* the weather is here, not far away */
     if (woods) Woods(grid);
     if (snow && (grid == woodGrids[snow->far] || grid == woodGrids[snow->near])) Snow(grid == woodGrids[snow->near]);
     for (i = LAKE_STRIPS - 1; i >= 0; i--)     /* the last that is added is behind the others */
-        if (strips[i] == grid) {
+        if (strips[i] == grid && !Nearer(i)) {
             if (Blooms()) Pollen(i);
-            vapour_lake(how, i, StripDown(i), lake->also ? Sink(i) : 0, Side(i), g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+            Strip(how, i);
         }
 }

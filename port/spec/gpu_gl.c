@@ -1079,8 +1079,8 @@ static void repeat_place(void) {
     glLoadIdentity();
     if (fitted()) {            /* the corner stays where the draw offset puts it */
         float size = s_repeat.size, x = s_draw_off_x + s_move_x, y = s_draw_off_y + s_move_y;
-        glTranslatef(x + s_repeat.moveX + size * (moveX - x), y + s_repeat.moveY + size * (moveY - y), 0.0f);
-        glScalef(size, size, 1.0f);
+        glTranslatef(x + s_repeat.moveX + size * (turnX ? moveX + s_repeat.stepX + x : moveX - x), y + s_repeat.moveY + size * (moveY - y), 0.0f);
+        glScalef(turnX ? -size : size, size, 1.0f);
         return;
     }
     glTranslatef(turnX ? 2 * (s_draw_off_x + s_move_x) + (float)(moveX + s_repeat.stepX) : (float)moveX,
@@ -1218,7 +1218,7 @@ static void tile_add(const SPRT_16 *s, int raw, int abe) {
 static int tile_hidden(const SPRT_16 *s) {
     int x = s->x0 + s_draw_off_x, y = s->y0 + s_draw_off_y;
     /* A mirrored picture ends where its image begins: a tile after that was never to be seen. */
-    if (s_repeat.state == REPEATING) return (s_repeat.mirror & REPEAT_MIRROR_X) && s_repeat.size == 1.0f && s->x0 >= s_repeat.stepX;
+    if (s_repeat.state == REPEATING) return (s_repeat.mirror & REPEAT_MIRROR_X) && s->x0 >= s_repeat.stepX;
     return x + s_move_x + 16 <= -s_margin || x + s_move_x >= DISP_W + s_margin ||
            y + s_move_y + 16 <= -s_margin_y || y + s_move_y >= DISP_H + s_margin_y;
 }

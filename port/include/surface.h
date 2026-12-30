@@ -86,9 +86,13 @@ typedef struct LightPacket {
     int soft;                           /* 1 = one pixel for one of the game's is enough */
     float level, down;                  /* it goes with the level to the sides and down, also between two steps: 1 = as fast */
     float grow, much;                   /* uSize: so many times as large, and so much of it; 0 = 1 */
+    float fit, fitX, fitY;              /* FollowLayer: a place x is seen at fitX + fit * x; fit 0 = where it is */
     SheetBox only;                      /* on screen: there is nothing outside of that, which saves time. All 0 = it can be everywhere */
 } LightPacket;
 void SetLightField(LightPacket *p);
+/* Until the next call all that SetLightField and SetHaze begin is drawn with this layer (view.h): it keeps the places it has in the
+ * original's 320x240 picture, however far the player has zoomed out. 0 = with none. */
+void FollowLayer(void *grid);
 
 /* What has been drawn so far, once more, through a fragment shader: hot air in front of it.
  * uScene is the picture, uFumes the table. gl_TexCoord[0] is the place in game pixels on the screen and
@@ -104,6 +108,7 @@ typedef struct HazePacket {
     float slowX, slowY, pace;           /* between two steps: how much slower than the level it goes, 0 = with it; seconds in a step */
     int seen;                           /* not 0: it reads the picture from this line on; and two pixels for one of
                                          * the game's are enough, all of l, t, r, b is covered */
+    float fit, fitX, fitY;              /* as in LightPacket */
 } HazePacket;
 void SetHaze(HazePacket *p);
 

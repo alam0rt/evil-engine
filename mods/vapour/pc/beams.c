@@ -4,6 +4,7 @@
 #include "budget.h"
 #include "surface.h"
 #include "vapour.h"
+#include "view.h"
 #include <math.h>
 
 extern void AddPrim(void *ot, void *p);
@@ -15,26 +16,27 @@ void beams_motes(const Dot *dots, int count, int buffer) {
     packets[buffer][BEAMS_DRAW].moteCount = count;
 }
 
-void vapour_beams(const VapourBeam *b, const VapourGlow *glows, int count, int what, void *ot, int buffer) {
+void vapour_beams(const VapourBeam *b, void *backdrop, const VapourGlow *glows, int count, int what, void *ot, int buffer) {
     static BeamGlow lists[2][MAX_GLOWS];
     BeamPacket *p = &packets[buffer][what];
-    float long_, air = 1;               /* in little light things shine little, too */
+    float fit, fitX, fitY, long_, air = 1;               /* in little light things shine little, too */
     int i;
     SetBeams(p);
     p->what = what;
-    p->x = b->x;
-    p->y = b->y;
+    port_view_fit(backdrop, &fit, &fitX, &fitY);
+    p->x = b->x * fit + fitX;
+    p->y = b->y * fit + fitY;
     long_ = sqrtf((float)(b->wayX * b->wayX + b->wayY * b->wayY));
     p->wayX = b->wayX / long_;
     p->wayY = b->wayY / long_;
     p->size = b->size / 100.0f;
     p->fade = b->fade;
     p->sun = b->sun / 100.0f;
-    p->body = b->body;
+    p->body = b->body * fit;
     p->r = b->r / 100.0f;
     p->g = b->g / 100.0f;
     p->b = b->b / 100.0f;
-    p->reach = b->reach;
+    p->reach = b->reach * fit;
     p->dark = b->dark / 100.0f;
     p->hazeR = b->hazeR / 100.0f;
     p->hazeG = b->hazeG / 100.0f;

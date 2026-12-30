@@ -85,6 +85,7 @@ Nothing is worked out while no fire and no smoke is near the picture. Heat and s
 | `psx/vapour_psx.cc` | the PlayStation, with fixed settings |
 | `pc/air.c`, `pc/air.h` | what all of it shares: the noise of every shader, and the one wind |
 | `pc/lake.c` | what is only drawn, far behind the level: strips of mist, tendrils, water, smoke, falls |
+| `pc/shroud.c`, `pc/clouds.h` | the cumulus clouds and the dark lid of Monk Rushmore; the billows and swirls they share with `lake.c` |
 | `pc/flow.c` | the PC's solver. It knows no screen, level or sprite |
 | `pc/mist.c` | lays the solver's grid over the picture, or among the walls of the level, and turns pushes into its cells |
 | `pc/ground.c` | where in the level there is no air |
@@ -200,6 +201,15 @@ Monk Rushmore, with `lighting`: in part 5 the low sun of the backdrop shines tow
 sprites, which the original left at half the brightness of the clouds, get their tint (`spritesAt`, `TonePacket.sprites`). In the other parts, but
 for the one in the rain, the sun is high above (`day`). Both have soft shadows: they flow through the picture in steps of 1, 2, 4 pixels and so on
 (`k_flow` in `gpu_light.c`), a little wider and weaker each time, so that only large things throw long ones.
+
+Monk Rushmore (parts 1, 2, 3, 5 and 6) has a sea of clouds in place of the painted strips (`ALSO_HEAPS` in `vapour_lake.cc`, `HEAPS` in `lake.c`).
+The nearest bank is before the level and drawn after the light, so no shadow falls on it. Fat clouds drift behind and before the mountain, which
+looks far away because of what is in between, not because of haze; `shroudAt` says where, `lidAt` where dark clouds hang at the top. They go with
+the camera and the wind, never with a layer that drifts by itself: that starts over after its length, and all of them would leap.
+
+When more than 240 lines are in view the port enlarges and moves each layer of a backdrop by its own amount (`wide_layers.cc`). What is drawn
+on a layer has to follow it: `vapour_follow(layer)` before, `vapour_follow(0)` after. `vapour_whole(1)` keeps all of a still backdrop in view
+and goes on beside it in the mirror.
 
 Ynt Death Garden has haze between its three rows of plants (`HAZE` in `lake.c`): thicker at the back, rising very slowly, with
 light that comes in aslant from above.

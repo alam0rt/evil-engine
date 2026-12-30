@@ -25,7 +25,7 @@
 extern "C" {
 char *getenv(const char *name);
 int g_viewMargin, g_viewMarginY, g_viewEdge, g_viewAround, g_viewFree;
-int g_viewAdaptive, g_viewTransition, g_viewTied;
+int g_viewAdaptive, g_viewTransition, g_viewTied, g_viewWhole;
 int g_playMargin, g_playMarginY, g_playEdge, g_viewKept;
 int (*g_viewFar)(void);
 }
@@ -192,7 +192,7 @@ static int fit_layer(const LayerNote *n, s16 drawX, s16 drawY, Fit *f) {
     isY = made_for(high, n->levelH, n->scrollY);
     x = isX / wasX;
     y = isY / wasY;
-    f->size = x > y ? x : y;
+    f->size = x > y && !g_viewWhole ? x : y;
     f->moveX = -g_viewMargin * (1.0f - share(n->scrollX)) - (f->size * wasX - isX) / 2;
     f->moveY = -g_viewMarginY * (1.0f - share(n->scrollY)) - (f->size * wasY - isY) / 2;
     /* What it moves by itself grows too, as it starts again after one of its lengths. */
@@ -216,13 +216,28 @@ int port_view_layer_out(void *grid, int firstX, int columns, int firstY, int row
     return 0;
 }
 
+int port_view_fit(void *grid, float *size, float *toX, float *toY) {
+    Drawable *layer = (Drawable *)grid;
+    Fit f;
+    *size = 1;
+    *toX = *toY = 0;
+    if (!grid || !fit_layer(find_note(grid), layer->drawX, layer->drawY, &f)) return 0;
+    *size = f.size;
+    *toX = f.moveX + (1 - f.size) * layer->drawX;
+    *toY = f.moveY + (1 - f.size) * layer->drawY;
+    return 1;
+}
+
+/* A still picture as wide as the original's screen: in a whole scene it goes on as its mirror image. */
+static int goes_on(const LayerNote *n) { return g_viewWhole && !n->wrapX && (n->mirror & REPEAT_MIRROR_X); }
+
 static int add_fit(const LayerNote *n, s16 drawX, s16 drawY, s32 stepX, s32 stepY) {
     Fit f;
     u8 *p;
     if (!fit_layer(n, drawX, drawY, &f)) return 0;
     p = take(REPEAT_PACKET_SIZE);
     if (!p) return 0;
-    SetRepeat(p, stepX, stepY, 0);
+    SetRepeat(p, goes_on(n) ? n->stepX : stepX, stepY, goes_on(n) ? REPEAT_MIRROR_X : 0);
     SetRepeatSize(p, f.size, f.moveX, f.moveY);
     ADD(p);
     return 1;
@@ -295,6 +310,7 @@ int port_view_wide_grid(void *grid) {
         /* One that is said to repeat, but was never seen to. */
         if (!n->wrapX) wrapX = 0;
         if (!n->wrapY) wrapY = 0;
+        mirror = goes_on(n);
     }
     if (mirror) {               /* the other copies show columns this one does not */
         x0 = left;

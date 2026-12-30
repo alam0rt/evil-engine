@@ -165,7 +165,9 @@ typedef struct VapourLake {
 enum { ALSO_MIST = 1, ALSO_WATER, ALSO_POOL,     /* a pool: its mirror image is painted */
        ALSO_WOODS,                             /* no water: mist between the rows of trees, each strip before its layer */
        ALSO_SKY,                              /* clouds as in Ynt Eggs at every height, each strip before its layer */
-       ALSO_HAZE };                             /* damp air between rows of plants, the thicker the further back */
+       ALSO_HAZE,
+       ALSO_HEAPS };                            /* round heaps of cloud to the horizon, as Ynt Eggs' clouds in the wind */
+/*                           /* damp air between rows of plants, the thicker the further back */
 enum { NO_STRIP = 255 };
 /* A wood, or another place in the rain: the lifts, which are a layer of its own (NO_STRIP = none), and rain, before two of its layers. 0 = none.
  * The layers they take the place of are in `hide` of its VapourLake. */
@@ -192,6 +194,8 @@ typedef struct VapourSnow { unsigned char level, stage, far, near; } VapourSnow;
 /* Ynt Death Garden: pollen before row 0, 1 or 2 of its plants, or before everything. light: as that of vapour_garden_light. */
 enum { POLLEN_FRONT = 3 };
 void vapour_pollen(int row, int light, int camX, int camY, unsigned time, void *ot, int buffer);
+void vapour_follow(void *grid);             /* what is drawn next belongs to that layer, also when the player has zoomed out; 0 = to none */
+void vapour_whole(int whole);               /* zoomed out, all of this scene stays in view, from its sky to its ground */
 void lake_front(void *item);                /* it is drawn next, from front to back; at last 0 */
 void vapour_no_flakes(void);
 unsigned *vapour_flakes_room(int dots);     /* for the picture they are cut out of; the console has none */
@@ -226,6 +230,12 @@ void lake_tone(void *item);                 /* it is drawn next, from front to b
 int  vapour_gusts_wanted(void);              /* in Worm Graveyard; Ynt Eggs always has them */
 /* x, down: where its layer is; slowX, slowY: how much slower than the level that goes, 0 = with it, 1 = it stands still. */
 /* goX, goY: how fast its layer goes with the camera, 0x10000 = as it does. No floats here: the console has none. */
+/* Monk Rushmore: large clouds that drift past the far mountain, which is that layer; alone = there is none. Their colour and wind are those of the sea.
+ * front: those before it, or those behind. x, y: where on the screen it is. */
+typedef struct VapourShroud { unsigned char level, stage, layer, alone; } VapourShroud;
+/* A lid of clouds over the painted sky, which ends at y; its layer is the sky. */
+void vapour_lid(const VapourLake *sea, int y, int camX, unsigned time, void *ot, int buffer);
+void vapour_shroud(const VapourLake *sea, int front, int alone, int x, int y, int camX, unsigned time, void *ot, int buffer);
 void vapour_falls(const VapourFalls *f, int camX, int camY, int goX, int goY, unsigned time, void *ot, int buffer);
 void vapour_wisps(const VapourWisps *w, int x, int y, unsigned time, void *ot, int buffer);
 void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int side, int camX, unsigned time, void *ot, int buffer);
@@ -263,7 +273,8 @@ int  beams_here(void);
 int  vapour_beams_wanted(void);
 typedef struct VapourGlow { short x, y, w, h, reach, r, g, b; } VapourGlow;   /* on screen; percent */
 enum { MAX_GLOWS = 24 };
-void vapour_beams(const VapourBeam *b, const VapourGlow *glows, int count, int what, void *ot, int buffer);     /* what has been drawn: BEAMS_... in surface.h */
+/* backdrop: the layer that the light is painted on. */
+void vapour_beams(const VapourBeam *b, void *backdrop, const VapourGlow *glows, int count, int what, void *ot, int buffer);     /* what has been drawn: BEAMS_... in surface.h */
 /* After the last of them: where in the layer the screen begins, how far apart they are; goX, goY as for vapour_falls. */
 void vapour_shafts(int x, int y, int apart, int goX, int goY, unsigned time, int buffer);
 

@@ -7,17 +7,24 @@
 
 enum { ADDED = 1 << 5, PER_PIXEL = 2, HAZE_REACH = 6 };
 
+/* From where a layer has it in the original's picture to where it is on the screen (FollowLayer), rounded outwards. */
+static SheetBox box_fit(SheetBox c, float fit, float x, float y, float moveX, float moveY) {
+    if (!fit) fit = 1, x = y = 0;
+    return (SheetBox){ (int)floorf(c.l * fit + x + moveX), (int)floorf(c.t * fit + y + moveY), (int)ceilf(c.r * fit + x + moveX), (int)ceilf(c.b * fit + y + moveY) };
+}
+
 static void sheet(const GpuPlace *at, const LightPacket *p) {
     int i;
     float fromX = p ? p->x - gpu_back() * p->paceX : 0;
-    float moveX = p ? at->moveX * p->level : 0, moveY = p ? at->moveY * p->down : 0;
+    float moveX = p ? at->moveX * p->level : 0, moveY = p ? at->moveY * p->down : 0, fit = p && p->fit ? p->fit : 1;
+    if (p && p->fit) moveX += p->fitX, moveY += p->fitY;
     glBegin(GL_TRIANGLE_STRIP);
     for (i = 0; i < 4; i++) {
         int x = (i & 1) ? VIEW_W + at->marginX : -at->marginX;
         int y = (i & 2) ? VIEW_H + at->marginY : -at->marginY;
         if (p) {
-            float u = (x - moveX - VIEW_W / 2) / p->cell, v = (y - moveY - VIEW_H / 2) / p->cell;
-            glTexCoord4f(x - moveX + fromX, y - moveY + p->y, 0.5f + (u + 0.5f + p->offX) / p->flow->w, 0.5f + (v + 0.5f + p->offY) / p->flow->h);
+            float px = (x - moveX) / fit, py = (y - moveY) / fit, u = (px - VIEW_W / 2) / p->cell, v = (py - VIEW_H / 2) / p->cell;
+            glTexCoord4f(px + fromX, py + p->y, 0.5f + (u + 0.5f + p->offX) / p->flow->w, 0.5f + (v + 0.5f + p->offY) / p->flow->h);
         } else {
             glTexCoord2f((float)(i & 1), (float)!(i & 2));
         }
@@ -159,7 +166,7 @@ static void light_draw(const OwnPacket *own) {
     GpuPlace at = gpu_place();
     int per = p->soft ? 1 : PER_PIXEL, w = per * (VIEW_W + 2 * at.marginX), h = per * (VIEW_H + 2 * at.marginY);
     float moveX = at.moveX * p->level, moveY = at.moveY * p->down;
-    SheetBox c = { p->only.l + (int)floorf(moveX), p->only.t + (int)floorf(moveY), p->only.r + (int)ceilf(moveX), p->only.b + (int)ceilf(moveY) };
+    SheetBox c = box_fit(p->only, p->fit, p->fitX, p->fitY, moveX, moveY);
     GLuint texture = 0;
     if (!at.haveShader || !pglUniform4f) return;
     if (!(p->only.l | p->only.t | p->only.r | p->only.b)) c = (SheetBox){ -9999, -9999, 9999, 9999 };
@@ -207,12 +214,14 @@ static void haze_draw(const OwnPacket *own) {
     GpuPlace at = gpu_place();
     int fullW = VIEW_W + 2 * at.marginX, fullH = VIEW_H + 2 * at.marginY, i;
     /* Between two steps the level has gone on by so much, and it with the level. */
-    SheetBox c = { p->l + (int)floorf(at.moveX), p->t + (int)floorf(at.moveY), p->r + (int)ceilf(at.moveX), p->b + (int)ceilf(at.moveY) };
+    SheetBox c = box_fit((SheetBox){ p->l, p->t, p->r, p->b }, p->fit, p->fitX, p->fitY, at.moveX, at.moveY);
+    float fit = p->fit ? p->fit : 1, fitX = p->fit ? p->fitX : 0, fitY = p->fit ? p->fitY : 0;
+    int seen = p->seen ? (int)floorf(p->seen * fit + fitY) : 0;
     GLuint small = 0;
     if (!at.haveShader || !pglUniform4f || !pglActiveTexture || !box_cut(&c, &at) || !program_use(s)) return;
     port_budget_draws(s->name);
     {   /* That part, and what may be bent into it. */
-        int from = p->seen && p->seen < c.t ? p->seen : c.t;
+        int from = p->seen && seen < c.t ? seen : c.t;
         bind_scene((c.l + at.marginX - HAZE_REACH) * at.w / fullW, (VIEW_H + at.marginY - c.b - HAZE_REACH) * at.h / fullH,
                    (c.r + at.marginX + HAZE_REACH) * at.w / fullW, (VIEW_H + at.marginY - from + HAZE_REACH) * at.h / fullH);
     }
@@ -231,16 +240,16 @@ static void haze_draw(const OwnPacket *own) {
     pglActiveTexture(0x84C0);
     pglUniform1i(s->places[SCENE], 0);
     pglUniform1i(s->places[FUMES], 1);
-    pglUniform4f(s->places[SHOWN], (float)at.marginX, (float)at.marginY, (float)fullW, (float)fullH);
-    pglUniform4f(s->places[FROM], p->x - at.moveX * (1 - p->slowX), p->y - at.moveY * (1 - p->slowY), p->time - gpu_back() * p->pace, 0);
+    pglUniform4f(s->places[SHOWN], (at.marginX + fitX) / fit, (at.marginY + fitY) / fit, fullW / fit, fullH / fit);
+    pglUniform4f(s->places[FROM], p->x - at.moveX / fit * (1 - p->slowX), p->y - at.moveY / fit * (1 - p->slowY), p->time - gpu_back() * p->pace, 0);
     pglUniform4f(s->places[TINT], (float)p->fumes->w, (float)p->fumes->h, p->cell, 0);
     blend_for_abe(0, 0);
     glColor4f(1, 1, 1, 1);
     glBegin(GL_TRIANGLE_STRIP);
     for (i = 0; i < 4; i++) {
         int x = (i & 1) ? c.r : c.l, y = (i & 2) ? c.b : small ? c.t - 2 : c.t;     /* a little more, for the edge is smoothed */
-        float u = (x - at.moveX - VIEW_W / 2) / p->cell, v = (y - at.moveY - VIEW_H / 2) / p->cell;
-        glTexCoord4f(x, y, 0.5f + (u + 0.5f + p->offX) / p->fumes->w, 0.5f + (v + 0.5f + p->offY) / p->fumes->h);
+        float u = ((x - at.moveX - fitX) / fit - VIEW_W / 2) / p->cell, v = ((y - at.moveY - fitY) / fit - VIEW_H / 2) / p->cell;
+        glTexCoord4f((x - fitX) / fit, (y - fitY) / fit, 0.5f + (u + 0.5f + p->offX) / p->fumes->w, 0.5f + (v + 0.5f + p->offY) / p->fumes->h);
         glVertex2i(x, y);
     }
     glEnd();
@@ -833,6 +842,18 @@ void SetTone(TonePacket *p) { SetOwn(&p->own, tone_draw); }
 void SetBeams(BeamPacket *p) { SetOwn(&p->own, beams_draw); }
 void SetLamps(LampPacket *p) { SetOwn(&p->own, lamps_set); }
 void SetLines(LinePacket *p) { SetOwn(&p->own, lines_draw); }
-void SetLightField(LightPacket *p) { SetOwn(&p->own, light_draw); }
+static float s_fit = 1, s_fitX, s_fitY;
+void FollowLayer(void *grid) { port_view_fit(grid, &s_fit, &s_fitX, &s_fitY); }
+void SetLightField(LightPacket *p) {
+    SetOwn(&p->own, light_draw);
+    p->fit = s_fit;
+    p->fitX = s_fitX;
+    p->fitY = s_fitY;
+}
 void SetDots(DotPacket *p) { SetOwn(&p->own, dots_draw); }
-void SetHaze(HazePacket *p) { SetOwn(&p->own, haze_draw); }
+void SetHaze(HazePacket *p) {
+    SetOwn(&p->own, haze_draw);
+    p->fit = s_fit;
+    p->fitX = s_fitX;
+    p->fitY = s_fitY;
+}

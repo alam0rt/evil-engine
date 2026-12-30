@@ -8,9 +8,11 @@
 #include <string.h>
 
 #include "air.h"
+#include "clouds.h"
 #include "evil.h"
 #include "lake.h"
 #include "surface.h"
+#include "view.h"
 #include "vapour.h"
 
 extern void AddPrim(void *ot, void *p);
@@ -61,33 +63,6 @@ extern void AddPrim(void *ot, void *p);
     "  if (edge <= 0.0) return vec2(0.0);\n" \
     "  float inside = 0.72 + 0.38 * cloud(vec2(a * 0.30 + v * 0.4, up / high * 1.3 + seed)) + 0.22 * cloud(vec2(a * 0.9, up / high * 2.6 + seed));\n" \
     "  return vec2(inside * (0.10 + 1.15 * smoothstep(-0.75, 0.85, v)), edge * smoothstep(0.0, 0.45, there) * (0.55 + 0.45 * smoothstep(0.62, 1.05, inside)));\n" \
-    "}\n"
-/* A squall has caught a roll there: it bends up out of its bed, is drawn out, and whirls into the sky, two strands
- * round each other. dx from where it is caught, leans[] from row 2 of the table; grown = so far up it has got, let = so
- * far up it has let go again. As roll(): how light, and how much it covers. */
-#define WHIRL \
-    "float leans(float slot, float n) {\n" \
-    "  float at = n * 7.0, one = floor(at);\n" \
-    "  return mix(texture2D(uFlow, vec2((slot * 8.0 + one + 0.5) / 32.0, 0.625)).x,\n" \
-    "             texture2D(uFlow, vec2((slot * 8.0 + min(one + 1.0, 7.0) + 0.5) / 32.0, 0.625)).x, at - one);\n" \
-    "}\n" \
-    "vec2 whirl(float dx, float up, float high, float w, float thin, float slot, float seed, float t, float grown, float let) {\n" \
-    "  float n = up / high;\n" \
-    "  if (n > 1.0 || n > grown || up < -thin * 2.0 || abs(dx) > high * 1.1 + w * 5.0) return vec2(0.0);\n" \
-    "  float m = max(n, 0.0), u = max(up, 0.0), foot = 3.6 * exp(-u / (w * 0.8));\n"          /* it comes from the right, all but level */ \
-    "  float mid = high * 0.5 * (leans(slot, clamp(m - 0.08, 0.0, 1.0)) + leans(slot, clamp(m + 0.08, 0.0, 1.0))) + w * foot;\n" \
-    "  mid += w * (1.0 - exp(-u / (w * 1.5))) * ((0.35 + 1.35 * m) * sin(u / w * 0.60 - t * 1.7 + seed) + 1.2 * (cloud(vec2(u / w * 0.5 - t * 0.5, seed)) - 0.5));\n" \
-    "  float steep = foot / 0.8, d = (dx - mid) / sqrt(1.0 + steep * steep);\n" \
-    "  float wide = mix(thin, w * 1.10, smoothstep(0.0, 0.75, m));\n" \
-    "  vec2 p = vec2(d / w * 1.6, (u - t * 20.0) / w * 0.60);\n" \
-    "  vec2 curl = vec2(cloud(p * 0.8 + seed), cloud(p * 0.8 + vec2(seed, 7.7))) - 0.5;\n" \
-    "  d += wide * curl.x * (0.4 + 0.8 * m);\n" \
-    "  float puff = 0.6 * cloud(p * 1.1 + 1.6 * curl) + 0.4 * cloud(p * 2.6 + 1.6 * curl);\n" \
-    "  float a = u / w * 0.85 - t * 2.0 + seed * 1.7;\n" \
-    "  float d1 = (d - wide * 0.52 * sin(a)) / (wide * 0.50), d2 = (d + wide * 0.58 * sin(a)) / (wide * 0.36), d3 = d / (wide * 1.05);\n" \
-    "  float strands = (0.85 * exp(-d1 * d1) + 0.65 * exp(-d2 * d2)) * mix(1.0, smoothstep(0.20, 0.70, puff), smoothstep(0.0, 0.35, m));\n" \
-    "  float there = smoothstep(grown, grown - 0.25, n) * smoothstep(let - 0.25, let, n) * smoothstep(1.0, 0.62, n) * smoothstep(-thin * 1.4, 0.0, up);\n" \
-    "  return vec2((0.25 + 0.95 * puff) * (0.95 + 0.55 * clamp(-d / wide, -1.0, 1.0) + 0.30 * cos(a)), clamp(0.42 * exp(-d3 * d3) + strands, 0.0, 1.0) * there);\n" \
     "}\n"
 /* woods = 1: a wood at night. Each strip is the mist between two rows of trees: a bank on the ground, and three rolls above it. */
 #define STRIPS(strip, woods) \
@@ -175,6 +150,38 @@ extern void AddPrim(void *ot, void *p);
     "  }\n" \
     "  gl_FragColor = all * uSize.y;\n" \
     "}\n"
+/* Monk Rushmore's sea of clouds: two banks of heaps to a strip. The wind goes over all of them, and a squall draws one up. */
+static const float heapLine[LAKE_STRIPS] = { 172, 186, 208, 246 }, heapSize[LAKE_STRIPS] = { 7, 12, 18, 29 };
+#define HEAPS(strip, line, size) \
+    "#version 120\n" \
+    "uniform vec4 uLight;\n" \
+    "uniform sampler2D uFlow;\n" \
+    "const float STRIP = " strip ", LINE = " line ", SIZE = " size ";\n" \
+    AIR_NOISE WHIRL PUFFS \
+    "void main() {\n" \
+    "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125)).xy;\n" \
+    "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, x = gl_TexCoord[0].x, y = gl_TexCoord[0].y, t = uLight.w;\n" \
+    "  vec4 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875));\n" \
+    "  int squalls = shade.a > 1.01 ? 4 : 0;\n" \
+    "  vec4 all = vec4(0.0);\n" \
+    "  for (int i = 0; i < 2; i++) {\n" \
+    "    float roll = STRIP * 3.0 + 2.0 * float(i), s = (roll + 0.5) / 12.0, line = LINE + float(i) * SIZE * 1.15;\n" \
+    "    vec2 up_ = vec2(0.0);\n" \
+    "    for (int j = 0; j < squalls; j++) {\n" \
+    "      vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375));\n" \
+    "      if (abs(c.x - roll) > 0.4) continue;\n" \
+    "      vec4 d = texture2D(uFlow, vec2((float(j) + 4.5) / 32.0, 0.375));\n" \
+    "      float dx = sx - c.y, w = 10.0 + 17.0 * s, from = (dx - w * 5.0) / (w * 4.0), gap = (dx + w * 1.5) / (w * 3.2);\n" \
+    "      up_ = whirl(dx, line - y, line * 0.86, w, SIZE * 0.6, float(j), c.w, t, c.z, d.x);\n" \
+    "      line += d.y * SIZE * (0.9 * exp(-gap * gap) - 0.8 * exp(-from * from));\n"          /* it feeds on the right side, and leaves a gap on the left */ \
+    "    }\n" \
+    "    vec2 one = puffs(x + air.x * (5.0 + 30.0 * s), line - y, SIZE * (1.0 + 0.15 * float(i)), roll * 7.0 + 2.0, t, air.y, 1.0);\n" \
+    "    float far = 0.62 * (1.0 - s) * (1.0 - s);\n"                                   /* through more air, all is of one colour */ \
+    "    all = mix(all, vec4(shade.rgb + uLight.rgb * mix(one.x, 0.26, far), 1.0), one.y);\n" \
+    "    all = mix(all, vec4(shade.rgb + uLight.rgb * mix(min(up_.x, 1.1), 0.36, far), 1.0), up_.y * 0.90);\n" \
+    "  }\n" \
+    "  gl_FragColor = all;\n" \
+    "}\n"
 static float bed(int n, int strip, float size) { return size * (n + 0.5f + 0.34f * sinf(n * 2.4f + strip * 1.7f)) * 124; }
 
 /* Damp air in a jungle: it covers what stands behind it, all of it a little and more here than there, and rises very slowly.
@@ -234,6 +241,7 @@ static void catch_some(float before, float t, float gone, int camX, const Vapour
         if (!s) return;
         k = i & 1 ? 2 + (any >> 24) % 5 : 6 + (any >> 24) % 6;       /* first a large one that is near */
         for (j = 0; j < SQUALLS; j++) if (t - squalls[j].from <= LASTS && abs(squalls[j].roll - k) < 2) k = (k + 3) % ROLLS, j = -1;
+        if (lake->also == ALSO_HEAPS) k = k % 9 / 3 * 3 + (k % 3 ? 2 : 0);       /* none from the nearest: that is before the level */
         if (lake->also == ALSO_SKY) {           /* the lowest that is well in the picture */
             k = lake->strips[k / 3] == NO_STRIP ? 0 : k / 3;
             j = (int)floorf((tops[k] + 235) / (124 * size_of(lake))) - 1;
@@ -306,6 +314,11 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
     tables[now] = (SurfaceTable){ .bend = row, .w = ACROSS, .h = 4, .changed = 1, .exact = 1, .texture = tables[now].texture };
     return &tables[now];
 }
+SurfaceTable *lake_breeze(const VapourLake *lake, unsigned time, int camX, const SurfaceTable **before) {
+    SurfaceTable *now = breeze(lake, time, camX);
+    *before = was.before;
+    return now;
+}
 int vapour_also_wanted(void) { return (vapour_own && !evil_classic()) || wanted(4, lake_also); }
 int vapour_fog_wanted(int level) { return level == 20 ? wanted(16, castle_fog) : vapour_also_wanted(); }
 int vapour_birds_wanted(void) { return (vapour_own && !evil_classic()) || wanted(128, far_birds); }
@@ -326,6 +339,8 @@ void vapour_tone(int half, const unsigned char *sprites, int back, int r, int g,
     p->b = b;
     AddPrim(ot, p);
 }
+void vapour_follow(void *grid) { FollowLayer(grid); }
+void vapour_whole(int whole) { g_viewWhole = whole; }
 int vapour_gusts_wanted(void) { return wanted(8, 0); }
 
 /* A roll, a bank of mist lies in a few lines of the picture, and with a large window it takes long to go over all the others.
@@ -339,6 +354,10 @@ static void rows(LightPacket *p, const VapourLake *lake, int strip) {
         int at = (ACROSS + i) * 4;
         if (p->flow->bend[at] >= 0 && (int)p->flow->bend[at] / 3 == strip) return;
         if (p->before && p->before->bend[at] >= 0 && (int)p->before->bend[at] / 3 == strip) return;
+    }
+    if (lake->also == ALSO_HEAPS) {
+        p->only = (SheetBox){ -9999, (int)floorf(heapLine[strip] - heapSize[strip] * 5.0f - p->y) - 1, 9999, 9999 };
+        return;
     }
     for (i = 0; i < 3; i++) {
         float s = (strip + (i + 0.5f) / 3) / 4, base, up, below;
@@ -383,10 +402,13 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
         { .fragment = HAZE("1.0", "0.34"), .name = "depth haze" },
         { .fragment = HAZE("2.0", "0.20"), .name = "depth haze" },
         { .fragment = HAZE("3.0", "0.10"), .name = "depth haze" } };
+    static LightProgram heaps[LAKE_STRIPS] = {
+        { .fragment = HEAPS("0.0", "172.0", "7.0"), .name = "heaps" }, { .fragment = HEAPS("1.0", "186.0", "12.0"), .name = "heaps" },
+        { .fragment = HEAPS("2.0", "208.0", "18.0"), .name = "heaps" }, { .fragment = HEAPS("3.0", "246.0", "29.0"), .name = "heaps" } };
     int woods = lake->also >= ALSO_WOODS, covers = woods || !lake->also;
     static LightPacket packets[2][LAKE_STRIPS];
     LightPacket *p = &packets[buffer][strip];
-    LightProgram *shader = lake->also == ALSO_HAZE ? &haze[strip] : lake->also == ALSO_SKY ? lake->sky && strip == 3 ? &thin : &sky[strip] : covers ? &clouds[woods][strip] : &shaders[lake->thick][strip];
+    LightProgram *shader = lake->also == ALSO_HEAPS ? &heaps[strip] : lake->also == ALSO_HAZE ? &haze[strip] : lake->also == ALSO_SKY ? lake->sky && strip == 3 ? &thin : &sky[strip] : covers ? &clouds[woods][strip] : &shaders[lake->thick][strip];
     nears[strip] = side / 65536.0f;
     tops[strip] = -down;
     air_sheet(p, shader, covers ? breeze(lake, time, camX) : 0, woods ? camX * nears[strip] : camX, -lake->down - down, time);

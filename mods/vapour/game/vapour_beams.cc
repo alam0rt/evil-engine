@@ -96,7 +96,7 @@ extern "C" void beams_begin() { glowCount = 0; }
 enum { BEHIND, FAR, GROUND, ALL };      /* as in the port's surface.h */
 static void Add(int what) {
     GameState *g = g_pGameState;
-    vapour_beams(beam, glowList, glowCount, what, SCREEN->frame->ot, SCREEN->buffer);
+    vapour_beams(beam, backdrop, glowList, glowCount, what, SCREEN->frame->ot, SCREEN->buffer);
     if (what != ALL || !flat) return;
     LayerDef *d = g->level.Layer(flatNumber);
     vapour_shafts(((g->camX * d->scrollX) >> 16) - d->area.l * 16, ((g->camY * d->scrollY) >> 16) - d->area.t * 16, d->w * 16, d->scrollX, d->scrollY, g->frame, SCREEN->buffer);

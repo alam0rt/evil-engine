@@ -14,6 +14,10 @@ extern "C" unsigned *vapour_flakes_room(int) { return 0; }
 extern "C" int vapour_has_flakes(int) { return 1; }
 extern "C" void vapour_flakes(int, unsigned *, int, int) { }
 extern "C" void vapour_snow(int, int, int, int, unsigned, void *, int) { }
+extern "C" void vapour_follow(void *) { }
+extern "C" void vapour_whole(int) { }
+extern "C" void vapour_lid(const VapourLake *, int, int, unsigned, void *, int) { }
+extern "C" void vapour_shroud(const VapourLake *, int, int, int, int, int, unsigned, void *, int) { }
 extern "C" void vapour_falls(const VapourFalls *, int, int, int, int, unsigned, void *, int) { }
 extern "C" void vapour_wisps(const VapourWisps *, int, int, unsigned, void *, int) { }
 extern "C" void vapour_water(const VapourLake *, const VapourWater *, int, int, unsigned, void *, int) { }
@@ -22,7 +26,7 @@ extern "C" int vapour_lamps_wanted() { return 0; }
 extern "C" int vapour_beams_wanted() { return 0; }
 extern "C" void vapour_steams(int, int, const VapourField *, const short *, int, int, int, unsigned, void *, int) { }
 extern "C" void vapour_shafts(int, int, int, int, int, unsigned, int) { }
-extern "C" void vapour_beams(const VapourBeam *, const VapourGlow *, int, int, void *, int) { }
+extern "C" void vapour_beams(const VapourBeam *, void *, const VapourGlow *, int, int, void *, int) { }
 extern "C" int vapour_garden_light() { return 64; }
 extern "C" void vapour_tone(int, const unsigned char *, int, int, int, int, void *, int) { }
 extern "C" int vapour_haze_wanted() { return 0; }
