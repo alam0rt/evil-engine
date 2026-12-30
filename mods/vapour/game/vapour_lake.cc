@@ -692,8 +692,13 @@ extern "C" void lake_draw(void *grid) {
     if (grid == birdGrid) Birds(0);
 }
 static int Blooms() { return levelNow == GARDEN && lake && lake->also == ALSO_HAZE; }
+/* The later it is, the less pollen there is, and the more fireflies: for each part, in percent. */
 static void Pollen(int row) {
-    vapour_pollen(row, vapour_garden_light(), g_pGameState->camX, g_pGameState->camY, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
+    static const u8 flies[7] = { 0, 0, 0, 0, 25, 80, 100 }, pollen[7] = { 100, 100, 100, 100, 80, 0, 0 };
+    GameState *g = g_pGameState;
+    int part = beams_here() && stageNow < 7 ? stageNow : 0;
+    if (flies[part]) vapour_fireflies(row, flies[part], g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+    if (pollen[part]) vapour_pollen(row, vapour_garden_light() * pollen[part] / 100, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
 static void Strip(const VapourLake *how, int i) {
     vapour_follow(strips[i]);

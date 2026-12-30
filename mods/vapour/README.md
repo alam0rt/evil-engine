@@ -87,6 +87,7 @@ Nothing is worked out while no fire and no smoke is near the picture. Heat and s
 | `pc/lake.c` | what is only drawn, far behind the level: strips of mist, tendrils, water, smoke, falls |
 | `pc/shroud.c`, `pc/clouds.h` | the cumulus clouds and the dark lid of Monk Rushmore; the billows and swirls they share with `lake.c` |
 | `pc/moon.c` | the moon of Soar Head, read from the disc and made smaller, for the sky of another level |
+| `pc/fireflies.c` | fireflies of Ynt Death Garden in the evening: points among the far plants, and near the level a light on what is around them |
 | `pc/streams.c` | a little of the lake of clouds that goes through a tower: over the floor, up a wall, out of a window |
 | `pc/flow.c` | the PC's solver. It knows no screen, level or sprite |
 | `pc/mist.c` | lays the solver's grid over the picture, or among the walls of the level, and turns pushes into its cells |
@@ -213,6 +214,7 @@ When more than 240 lines are in view the port enlarges and moves each layer of a
 on a layer has to follow it: `vapour_follow(layer)` before, `vapour_follow(0)` after. `vapour_whole(1)` keeps all of a still backdrop in view
 and goes on beside it in the mirror.
 
+In Ynt Death Garden the sun goes down from part to part: `tone` in `vapour_beams.cc`. From part 4 on there is less pollen, and there are fireflies.
 In the Elevated Structure of Terror a day goes by, with `lighting` (`vapour_beams.cc`): the sun is high in part 1, golden in 3, and sets in 4; 5 is
 night. `sky` says that a light is in the open air: shade is cool, only a thin line of light is on edges, and tiles before Klaymen do not count as
 sprites. `tone` is what the evening leaves of the painted colours; sprites keep more. Shadows go out from the sun to all sides (`fans`).

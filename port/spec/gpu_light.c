@@ -592,7 +592,7 @@ static const char k_day[] = BEAM_PLACES BEAM_LAYERS
     "void main() {\n"
     "  vec2 t = place(gl_TexCoord[0].xy);\n"
     "  vec4 scene = texture2D(uScene, t), lit = texture2D(uLit, t);\n"
-    "  vec3 now = scene.rgb, dark = mix(vec3(1.0), uHaze.x * vec3(0.82, 0.95, 1.30), uDay.x);\n"
+    "  vec3 now = scene.rgb * mix(uTone.rgb, vec3(1.0), scene.a > 0.85 ? 0.40 : 0.0), dark = mix(vec3(1.0), uHaze.x * vec3(0.82, 0.95, 1.30), uDay.x);\n"
     "  if (is_near(scene.a)) {\n"
     "    float edge = scene.a > 0.85 ? 0.25 * lit.b * lit.b : lit.b;\n"
     "    now = 1.0 - (1.0 - now) * exp(-uLight.rgb * uDay.x * edge * (0.10 + 1.1 * now));\n"

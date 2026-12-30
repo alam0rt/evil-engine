@@ -195,6 +195,7 @@ typedef struct VapourSnow { unsigned char level, stage, far, near; } VapourSnow;
 /* Ynt Death Garden: pollen before row 0, 1 or 2 of its plants, or before everything. light: as that of vapour_garden_light. */
 enum { POLLEN_FRONT = 3 };
 void vapour_pollen(int row, int light, int camX, int camY, unsigned time, void *ot, int buffer);
+void vapour_fireflies(int row, int much, int camX, int camY, unsigned time, void *ot, int buffer);         /* the same rows; much: in percent */
 void vapour_follow(void *grid);             /* what is drawn next belongs to that layer, also when the player has zoomed out; 0 = to none */
 void vapour_whole(int whole);               /* zoomed out, all of this scene stays in view, from its sky to its ground */
 void lake_front(void *item);                /* it is drawn next, from front to back; at last 0 */

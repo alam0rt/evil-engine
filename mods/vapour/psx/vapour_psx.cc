@@ -30,6 +30,7 @@ extern "C" void vapour_stands(const unsigned char *, int) { }
 extern "C" void vapour_moon(void *, int, int, int, void *, int) { }
 extern "C" void vapour_shafts(int, int, int, int, int, unsigned, int) { }
 extern "C" void vapour_beams(const VapourBeam *, void *, const VapourGlow *, int, int, void *, int) { }
+extern "C" void vapour_fireflies(int, int, int, int, unsigned, void *, int) { }
 extern "C" int vapour_garden_light() { return 64; }
 extern "C" void vapour_tone(int, const unsigned char *, int, int, int, int, void *, int) { }
 extern "C" int vapour_haze_wanted() { return 0; }

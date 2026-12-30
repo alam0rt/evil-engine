@@ -17,7 +17,7 @@ void beams_motes(const Dot *dots, int count, int buffer) {
 }
 
 void vapour_beams(const VapourBeam *b, void *backdrop, const VapourGlow *glows, int count, int what, void *ot, int buffer) {
-    static BeamGlow lists[2][MAX_GLOWS];
+    static BeamGlow lists[2][MAX_GLOWS + MOST_FLIES];
     BeamPacket *p = &packets[buffer][what];
     float fit, fitX, fitY, long_, air = 1;               /* in little light things shine little, too */
     int i;
@@ -54,6 +54,7 @@ void vapour_beams(const VapourBeam *b, void *backdrop, const VapourGlow *glows, 
     if (b->day) air = b->day / 100.0f;
     for (i = 0; i < p->glowCount; i++)
         lists[buffer][i] = (BeamGlow){ glows[i].x, glows[i].y, glows[i].w, glows[i].h, glows[i].reach, glows[i].r * air / 100, glows[i].g * air / 100, glows[i].b * air / 100 };
+    if (what == BEAMS_DRAW) p->glowCount += fireflies_glows(lists[buffer] + p->glowCount, MOST_FLIES);
     AddPrim(ot, p);
 }
 
