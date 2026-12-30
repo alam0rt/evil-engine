@@ -13,6 +13,7 @@ const GrainKind grain_kinds[GRAIN_KINDS] = {
     { "EMBERS", -0.012f, 0.060f, 0.9f, 2,    10, 10,   260, 0,  { { 236, 150, 44 }, { 204, 88, 24 }, { 142, 42, 16 }, { 66, 34, 28 } } },
     { "MOTES", 0.0006f, 0.045f, 0.55f, 6,   0,  0,    700, 45, { { 0 } } },   /* they hang in the air: grains_motes */
     { "POLLEN", 0.0030f, 0.065f, 0.60f, 6,   100, 0,   700, 100, { { 252, 230, 122 }, { 238, 212, 98 }, { 222, 196, 84 }, { 204, 184, 80 } } },     /* it lies thinly, until someone comes by */
+    { "FINE", 0.0006f, 0.045f, 0.55f, 6,   0,  0,    700, 30, { { 0 } } },   /* motes that are seen in the air only */
 };
 
 /* Which pixels are taken. It repeats, but is larger than any picture. */
@@ -232,6 +233,7 @@ static void lie(Grain *g) {
     v = sqrtf(ax * ax + ay * ay);
     if (v < kind->lift || part() * 12 > v / kind->lift) return;
     rise(g);
+    if (kindNow == GRAIN_FINE) g->age = 0;
     g->y -= 1 + above(g);
     g->dx = ax * (0.4f + 0.4f * part());
     g->dy = LESS(ay, 0) - v * (0.15f + 0.35f * part()) * (dusty(g) ? 2.5f : 1);
@@ -289,13 +291,20 @@ void grains_step(const GrainAir *now, int which, int count) {
 }
 
 int grains_motes(Dot *out, int most, int l, int t) {
-    int i, n = 0;
+    int i, n = 0, fine = kindNow == GRAIN_FINE;
     for (i = 0; i < have && n < most && kind->life; i++) {
         const Grain *g = &grains[i];
         float own = (g->any & 255) / 255.0f, turn = 0.03f + 0.05f * (g->any >> 8 & 255) / 255.0f;
         /* It comes and goes softly, and turns: now and then it catches the light. */
         float bright = sinf(3.1416f * g->age / kind->life) * (0.25f + 0.75f * own * own), flash = 0.5f + 0.5f * sinf(g->age * turn + (g->any >> 16 & 63));
         bright *= 0.35f + 0.65f * flash * flash;
+        if (fine) {
+            enum { SEEN = 80 };             /* what was stirred up is gone again before it has come down, or soon after */
+            if (g->lies) continue;
+            if (dusty(g)) bright = g->age < SEEN ? sinf(3.1416f * g->age / SEEN) * (0.25f + 0.45f * own) : 0;
+            out[n++] = (Dot){ g->x - l, g->y - t, g->dx, g->dy, 1, (unsigned char)(255 * bright), 0, 1 };
+            continue;
+        }
         if (g->lies) bright = sinf(3.1416f * g->age / kind->life) * (0.35f + 0.65f * own);
         out[n++] = (Dot){ g->x - l, g->y - t - (g->lies ? above(g) : 0), g->lies ? 0 : g->dx, g->lies ? 0 : g->dy, 1, (unsigned char)(255 * bright), g->lies, 0 };
     }

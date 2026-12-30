@@ -97,6 +97,8 @@ typedef struct LightPacket {
     SheetBox only;                      /* on screen: there is nothing outside of that, which saves time. All 0 = it can be everywhere */
 } LightPacket;
 void SetLightField(LightPacket *p);
+/* How finely light and shadows are worked out: so many pixels for one of the game's, 1 to 3; all that is not `soft`. */
+extern int g_lightPixels;
 /* Until the next call all that SetLightField and SetHaze begin is drawn with this layer (view.h): it keeps the places it has in the
  * original's 320x240 picture, however far the player has zoomed out. 0 = with none. */
 void FollowLayer(void *grid);
@@ -196,6 +198,9 @@ typedef struct BeamPacket {
     int fans;                           /* it comes towards us: its rays go out from x, y to all sides, not along `way` */
     float sky;                          /* 0 to 1: in the open air. Shade is cool, from the light of the sky, not red from haze; what is far keeps its shape in the light */
     float toneR, toneG, toneB;          /* so much is left of what is painted, 0 to 1: evening and night. Sprites keep more. All 0 = all */
+    float bright;                       /* so much brighter is the backdrop, 1 = as it is painted */
+    float blur;                         /* backdrop and what is far: blurred by so many pixels of the game */
+    float black;                        /* near things: what is no lighter than that is black, 0 to 1 */
 } BeamPacket;
 void SetBeams(BeamPacket *p);
 

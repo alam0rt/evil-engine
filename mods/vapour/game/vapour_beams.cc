@@ -30,6 +30,13 @@ extern "C" const VapourBeam vapour_beamsOf[] = {
     { 10, 4, 296, 112, -100, 40, 3, 240, 42, 142, 54, 20, 330, 50, 9, 5, 12, 100, 0, 0, 1, 100, 78, 58, 62 },
     /* and at last there is the moon, over a lake of clouds. */
     { 10, 5, 246, 121, -100, 62, 3, 200, 32, 40, 52, 82, 300, 62, 2, 3, 7, 55, 0, 0, 1, 100, 26, 30, 47, 72 },
+    /* The Castle: a small pale light somewhere behind the fog, as on its loading picture. It shines towards us, and all that stands before it has a warm edge.
+     * In part 2 the great red one is painted, and it is that which shines. */
+    { 20, 1, 186, 44, -100, 62, 3, 220, 11, 56, 27, 13, 170, 88, 5, 0, 0, 100, 0, 0, 1, 100, 0, 0, 0, 0, 116, 14, 9 },
+    { 20, 2, 160, 96, -100, 62, 3, 220, 60, 52, 17, 10, 170, 88, 5, 0, 0, 5, 0, 0, 1, 100, 0, 0, 0, 0, 116, 14, 9 },
+    { 20, 3, 226, 40, -100, 62, 3, 220, 11, 56, 27, 13, 170, 88, 5, 0, 0, 100, 0, 0, 1, 100, 0, 0, 0, 0, 116, 14, 9 },
+    { 20, 4, 206, 50, -100, 62, 3, 220, 11, 56, 27, 13, 170, 88, 5, 0, 0, 100, 0, 0, 1, 100, 0, 0, 0, 0, 116, 14, 9 },
+    { 20, 5, 250, 46, -100, 62, 3, 220, 11, 56, 27, 13, 170, 88, 5, 0, 0, 100, 0, 0, 1, 100, 0, 0, 0, 0, 116, 14, 9 },
     /* Ynt Death Garden: only a little, the way of the rays that its haze has. The sun goes down from part to part, and 5 and 6 are dusk and night. */
     { 11, 1, 0, 0, -62, 100, 9, 170, 0, 74, 78, 26, 0, 80, 0, 0, 0, 0, 0, 35 },
     { 11, 2, 0, 0, -62, 100, 9, 170, 0, 82, 74, 26, 0, 78, 0, 0, 0, 0, 0, 38, 0, 0, 96, 86, 72 },

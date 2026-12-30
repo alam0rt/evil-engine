@@ -55,6 +55,7 @@ extern "C" const VapourLake vapour_lakes[] = {
     { 16, 6, { 2, 4, 4, 10 }, 0, 80, 70, 48, 0, 0, 0, { 44, 66, 112 }, ALSO_HEAPS, 0, 0, 0, 1 << 2 | 1 << 3 | 1 << 4 | 1 << 9 | 1 << 10 },
     /* Elevated Structure of Terror, the night: a lake of clouds, whose near edge laps at the platforms and goes round them. The painted clouds are left out: before the moon they were a smudge. */
     { 10, 5, { 0, 1, 1, 2 }, 0, 84, 84, 84, 0, 0, 0, { 62, 68, 82 }, ALSO_HEAPS, 1, 0, 0, 1 << 0 | 1 << 1 },
+    { 10, 2, { 0, 1, 1, 2 }, 0, 112, 98, 72, 0, 0, 0, { 122, 104, 98 }, ALSO_HEAPS, 1, 0, 0, 1 << 0 | 1 << 1 },       /* by day, far below at first */
     /* The hot dog factory: sludge, with crusts that drift on it and a smog that smells. */
     { 8, 1, { 1, 3, 7, 8 }, -10, 8, 7, 3, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER, 0, 0, 1 },
     { 8, 3, { 1, 3, 6, 7 }, -10, 8, 7, 3, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER, 0, 0, 1 },
@@ -255,9 +256,12 @@ static void OwnSky(const EvilAir *a) {
     lake = &ownLake;
 }
 
+/* Where the camera is when the lake of clouds lies as it was made to: low down in part 2 of the Elevated Structure, whose way goes down to it. */
+static int LakeCamera() { return stageNow == 2 ? 545 : 352; }
 /* What stands in the lake of clouds: for each column of tiles, how much of it is where the near bank is, in percent. */
 static void FindStands() {
-    enum { FROM = 510 / 16, TO = 620 / 16, MOST = 256 };
+    enum { MOST = 256 };
+    int from = (158 + LakeCamera()) / 16, to = (268 + LakeCamera()) / 16;
     static u8 much[MOST];
     GameState *g = g_pGameState;
     int count = 0;
@@ -268,7 +272,7 @@ static void FindStands() {
         u16 *map = g->level.Tilemap(i);
         for (int x = 0; x < d->area.r && d->area.l + x < MOST; x++) {
             int at = d->area.l + x, n = 0;
-            for (int y = FROM; y <= TO; y++) if (y >= d->area.t && y < d->area.t + d->area.b) n += (map[(y - d->area.t) * d->area.r + x] & 0xFFF) != 0;
+            for (int y = from; y <= to; y++) if (y >= d->area.t && y < d->area.t + d->area.b) n += (map[(y - d->area.t) * d->area.r + x] & 0xFFF) != 0;
             n = n > 1 ? 100 : n * 65;
             if (n > much[at]) much[at] = n;
             if (at >= count) count = at + 1;
@@ -450,10 +454,9 @@ extern "C" int lake_hides(void *grid) {
 static const short fallSpeeds[LAKE_STRIPS][2] = { { 6, 12 }, { 20, 32 }, { 55, 68 }, { 130, 150 } };
 /* A lake of clouds (ALSO_HEAPS with `sky`) lies in the level, not in its backdrop: its far shore hardly moves, and its near one goes with the platforms.
  * Where each bank is when the camera is at lakeCamera, from its own line in lake.c; and thousandths of the camera's speed. */
-enum { LAKE_CAMERA = 352 };
 static const short lakeLines[LAKE_STRIPS] = { -30, -22, -14, -15 }, lakePaces[LAKE_STRIPS] = { 62, 200, 550, 1000 };
 static int InLevel() { return lake && lake->also == ALSO_HEAPS && lake->sky; }
-static int Risen(int i) { return ((LAKE_CAMERA - g_pGameState->camY) * lakePaces[i]) / 1000; }
+static int Risen(int i) { return ((LakeCamera() - g_pGameState->camY) * lakePaces[i]) / 1000; }
 extern "C" int lake_shore() { return InLevel() ? Risen(0) : 0; }
 static int Side(int i) {
     if (InLevel()) return lakePaces[i] * 65536 / 1000;
@@ -705,14 +708,25 @@ static void Strip(const VapourLake *how, int i) {
     vapour_lake(how, i, StripDown(i), lake->also ? Sink(i) : 0, Side(i), g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
 static int Nearer(int i) { return lake->also == ALSO_HEAPS && i == LAKE_STRIPS - 1 && lake->strips[i] && strips[i]; }
-/* Through the three towers, from the right to the left as the wind goes. */
+/* Through the towers, from the right to the left as the wind goes. The same three stand in both parts: x, y is how much further one is. */
+#define AT(px, py, wide) { (short)(px), (short)(py), wide }
+/* in over the ledge, along the floor, and down over the sill */
+#define OVER(x, y) 10, 6, 0, { AT(x + 196, y + 462, 9), AT(x + 184, y + 432, 10), AT(x + 170, y + 414, 9), AT(x + 148, y + 409, 8), AT(x + 124, y + 408, 7), \
+    AT(x + 98, y + 410, 8), AT(x + 80, y + 413, 8), AT(x + 70, y + 424, 8), AT(x + 72, y + 448, 9), AT(x + 80, y + 480, 11) }
+/* in at the door, up the wall at the back, and out of the window */
+#define THROUGH(x, y) 11, 8, 0, { AT(x + 660, y + 540, 9), AT(x + 640, y + 517, 10), AT(x + 612, y + 508, 9), AT(x + 580, y + 507, 8), AT(x + 554, y + 502, 8), \
+    AT(x + 541, y + 484, 8), AT(x + 526, y + 474, 7), AT(x + 502, y + 476, 7), AT(x + 480, y + 476, 7), AT(x + 464, y + 462, 8), AT(x + 456, y + 428, 11) }
+/* in over the ledge, along the floor, up the wall and along under the ceiling */
+#define UP(x, y) 11, 0, 0, { AT(x + 1096, y + 548, 9), AT(x + 1088, y + 520, 10), AT(x + 1070, y + 508, 9), AT(x + 1046, y + 507, 8), AT(x + 1010, y + 508, 8), \
+    AT(x + 976, y + 507, 8), AT(x + 950, y + 500, 9), AT(x + 942, y + 474, 9), AT(x + 946, y + 444, 8), AT(x + 966, y + 430, 8), AT(x + 1004, y + 428, 9) }
+/* and now and then from there down again, into where it came from */
+#define AGAIN(x, y) 8, 0, 1, { AT(x + 952, y + 438, 6), AT(x + 966, y + 431, 6), AT(x + 988, y + 435, 6), AT(x + 1001, y + 453, 5), \
+    AT(x + 999, y + 476, 5), AT(x + 986, y + 494, 6), AT(x + 966, y + 503, 6), AT(x + 948, y + 497, 6) }
 static const VapourStream streamsAt[] = {
-    /* in over the ledge, along the floor, and down over the sill */
-    { 10, 5, 100, 112, 132, 10, 6, { { 196, 462, 9 }, { 184, 432, 10 }, { 170, 414, 9 }, { 148, 409, 8 }, { 124, 408, 7 }, { 98, 410, 8 }, { 80, 413, 8 }, { 70, 424, 8 }, { 72, 448, 9 }, { 80, 480, 11 } } },
-    /* in at the door, up the wall at the back, and out of the window */
-    { 10, 5, 100, 112, 132, 11, 8, { { 660, 540, 9 }, { 640, 517, 10 }, { 612, 508, 9 }, { 580, 507, 8 }, { 554, 502, 8 }, { 541, 484, 8 }, { 526, 474, 7 }, { 502, 476, 7 }, { 480, 476, 7 }, { 464, 462, 8 }, { 456, 428, 11 } } },
-    /* in over the ledge, along the floor, up the wall and along under the ceiling */
-    { 10, 5, 100, 112, 132, 11, 0, { { 1096, 548, 9 }, { 1088, 520, 10 }, { 1070, 508, 9 }, { 1046, 507, 8 }, { 1010, 508, 8 }, { 976, 507, 8 }, { 950, 500, 9 }, { 942, 474, 9 }, { 946, 444, 8 }, { 966, 430, 8 }, { 1004, 428, 9 } } },
+    { 10, 5, 100, 112, 132, OVER(0, 0) }, { 10, 5, 100, 112, 132, THROUGH(0, 0) }, { 10, 5, 100, 112, 132, UP(0, 0) },
+    { 10, 5, 100, 112, 132, AGAIN(0, 0) },
+    { 10, 2, 66, 60, 56, THROUGH(-352, -144) }, { 10, 2, 66, 60, 56, OVER(480, 0) }, { 10, 2, 66, 60, 56, THROUGH(1776, -32) }, { 10, 2, 66, 60, 56, UP(2592, 206) },
+    { 10, 2, 66, 60, 56, AGAIN(2592, 206) },
 };
 static void Streams(int outside) {
     GameState *g = g_pGameState;

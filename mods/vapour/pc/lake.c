@@ -210,7 +210,7 @@ static float bed(int n, int strip, float size) { return size * (n + 0.5f + 0.34f
     "  gl_FragColor = vec4(colour, 1.0) * thick;\n" \
     "}\n"
 
-int lake_on = 1, lake_also, castle_fog, fire_light, light_strength = 100, depth_haze = 1, far_birds, lighting = 1;
+int lake_on = 1, lake_also, castle_fog = 1, fire_light, light_strength = 100, depth_haze = 1, far_birds, lighting = 1, light_detail = 1;
 
 /* The numbers are those of PORT_LAKE, for tests. */
 static int wanted(int bit, int setting) {

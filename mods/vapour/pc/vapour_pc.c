@@ -12,6 +12,7 @@
 #include "lake.h"
 #include "mist.h"
 #include "beams.h"
+#include "clouds.h"
 #include "panel.h"
 
 extern void AddPrim(void *ot, void *p);
@@ -92,6 +93,24 @@ static const char k_fog[] =
     "  float puffs = 0.52*cloud(p-vec2(t*0.6,0)) + 0.30*cloud(p*2.2+t*vec2(0.3,0.4)) + 0.18*cloud(p*4.9-vec2(t,0));\n"
     "  float thick = smoothstep(0.05, 0.95, max(air.z, 0.0) * (0.35 + 1.5*puffs));\n"
     "  gl_FragColor = vec4(uLight.rgb * thick * (0.72 + 0.55*puffs + 0.25*abs(air.w)), 1.0);\n"
+    "}\n";
+
+/* That of the Castle: thicker, in folds that curl into each other and slowly turn. */
+static const char k_swirling[] =
+    "#version 120\n"
+    "uniform vec4 uLight;\n"
+    "uniform sampler2D uFlow;\n"
+    "uniform vec4 uSize;\n"
+    AIR_NOISE SWIRL
+    "void main() {\n"
+    "  vec4 air = texture2D(uFlow, gl_TexCoord[0].zw);\n"
+    "  if (air.z < 0.02) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
+    "  float t = uLight.w;\n"
+    "  vec2 p = gl_TexCoord[0].xy * vec2(0.022,0.044) / uSize.x - clamp(air.xy*0.20, -0.12, 0.12);\n"
+    "  vec3 fold = swirl(p + vec2(t*0.10, 0.0), t*1.8);\n"
+    "  vec2 fine = p * 3.1 + 1.5 * fold.yz + vec2(t*0.12, 0.0);\n"
+    "  float puff = smoothstep(0.20, 0.78, 0.64*fold.x + 0.24*cloud(fine) + 0.12*cloud(fine*2.3)), thick = smoothstep(0.04, 0.80, max(air.z, 0.0) * (0.45 + 1.5*puff));\n"
+    "  gl_FragColor = vec4(uLight.rgb * thick * (0.55 + 1.05*puff + 0.5*max(-fold.y, 0.0) + 0.25*abs(air.w)), 1.0);\n"
     "}\n";
 
 /* Hot air bends the light that goes through it, by how much its heat changes from here to there. Smoke covers
@@ -284,7 +303,7 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
         if (place->flakes) flakes_step(field.time);
         mist_area(&air.l, &air.t, &air.r, &air.b);
         if (step + 1 != field.time) grains_reset();
-        grains_step(&air, place->grains, (place->grains != VAPOUR_MOTES || vapour_beams_wanted()) && (place->grains != VAPOUR_POLLEN || vapour_also_wanted()) ? place->grainCount : 0);
+        grains_step(&air, place->grains, ((place->grains != VAPOUR_MOTES && place->grains != VAPOUR_FINE) || vapour_beams_wanted()) && (place->grains != VAPOUR_POLLEN || vapour_also_wanted()) ? place->grainCount : 0);
         panel_time(air_took, (SDL_GetPerformanceCounter() - from) * 1000.0f / SDL_GetPerformanceFrequency());
         step = field.time;
     }
@@ -292,7 +311,7 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
     SetDots(p);
     p->count = 0;
     p->dots = dots[buffer];
-    if (place->grains == VAPOUR_MOTES) beams_motes(dots[buffer], grains_motes(dots[buffer], GRAINS_MOST, field.x, field.y), buffer);
+    if (place->grains == VAPOUR_MOTES || place->grains == VAPOUR_FINE) beams_motes(dots[buffer], grains_motes(dots[buffer], GRAINS_MOST, field.x, field.y), buffer);
     else p->count = grains_dots(dots[buffer], GRAINS_MOST * 2, field.x, field.y, field.lit, place->flakes);
     p->level = 1;
     if (p->count) AddPrim(ot, p);
@@ -311,11 +330,11 @@ void vapour_render(const VapourField *source, void *ot, int buffer) {
         return;
     }
     if (!(f->r | f->g | f->b)) return;
-    static LightProgram shader = { .fragment = k_mist, .name = "mist" }, on_floors = { .fragment = k_fog, .name = "fog" };
+    static LightProgram shader = { .fragment = k_mist, .name = "mist" }, on_floors = { .fragment = k_fog, .name = "fog" }, swirling = { .fragment = k_swirling, .name = "swirling fog" };
     static LightPacket packets[2];
     LightPacket *p = &packets[buffer];
     SetLightField(p);
-    p->shader = f->foggy ? &on_floors : &shader;
+    p->shader = f->foggy ? f->place->level == 20 ? &swirling : &on_floors : &shader;
     p->level = p->down = f->place->among;
     mist = air_now(f);
     if (!mist) return;
@@ -349,6 +368,10 @@ void vapour_render(const VapourField *source, void *ot, int buffer) {
 static void style_text(char *out, unsigned size) {
     snprintf(out, size, "%s", s_psx ? "PSX" : "PC");
 }
+static void light_text(char *out, unsigned size) {
+    static const char *const names[] = { "LOW", "MEDIUM", "HIGH" };
+    snprintf(out, size, "%s", names[light_detail]);
+}
 static void grid_text(char *out, unsigned size) {
     int w = 64 << mist_settings.resolution;
     snprintf(out, size, "%dX%d", w, w / 2);
@@ -373,6 +396,8 @@ static const PortSetting k_settings[] = {
     { "lighting", &lighting, 0, 1, "better light: Evil Engine #9 and Shards have light that throws real shadows, and Ynt Death Garden is brighter",
       SETTING_PICTURE, "BETTER LIGHT", "LIGHT WITH REAL SHADOWS, AND A BRIGHTER GARDEN",
       .looks = 1, .locked = evil_locked, .play = EVIL_PART },
+    { "light_detail", &light_detail, 0, 2, "how finely light and shadows are worked out: 0 = low, 1 = medium, 2 = high",
+      SETTING_PICTURE, "LIGHT DETAIL", "HOW FINE LIGHT AND SHADOWS ARE. LOW IS QUICKER", .text = light_text, .looks = 1, .locked = evil_classic },
     { "far_birds", &far_birds, 0, 1, "now and then a flock of birds passes, far away",
       SETTING_PICTURE, "FAR BIRDS", "NOW AND THEN A FLOCK OF BIRDS PASSES, FAR AWAY",
       .looks = 1, .locked = evil_locked, .play = EVIL_PART },
@@ -413,6 +438,11 @@ static int key(int sym) {
     if (host_setting_move(mist_style(), 1)) port_log("mist: %s", s_psx ? "PSX" : "PC");
     return 1;
 }
+static void frame(void) {
+    static int forced = -2;                 /* PORT_LIGHT, for tests */
+    if (forced == -2) forced = getenv("PORT_LIGHT") ? atoi(getenv("PORT_LIGHT")) : -1;
+    g_lightPixels = 1 + (forced >= 0 && forced <= 2 ? forced : light_detail);
+}
 static void event(const EvilEvent *e) {
     if (e->what == EVIL_STAGE_START) {
         mist_reset();
@@ -423,5 +453,5 @@ static void event(const EvilEvent *e) {
 }
 const EvilMod evil_vapour = {
     .name = "vapour", .settings = k_settings, .settingCount = sizeof k_settings / sizeof *k_settings,
-    .key = key, .event = event, .draw_over = panel_draw,
+    .key = key, .frame = frame, .event = event, .draw_over = panel_draw,
 };

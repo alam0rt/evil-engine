@@ -165,7 +165,7 @@ extern "C" void vapour_begin(void *world) {
     if (enabled) {
         fog.burning = place->fires && vapour_fire_wanted();
         fog.foggy = place->fog && vapour_fog_wanted(place->level);
-        enabled = fog.burning || fog.foggy || (place->grains == VAPOUR_MOTES && beams_here()) || (place->grains == VAPOUR_POLLEN && vapour_also_wanted()) || (place == &own ? place->grains && vapour_also_wanted() : place->flakes ? vapour_also_wanted() : !place->fires && !place->fog && vapour_wanted());
+        enabled = fog.burning || fog.foggy || ((place->grains == VAPOUR_MOTES || place->grains == VAPOUR_FINE) && beams_here()) || (place->grains == VAPOUR_POLLEN && vapour_also_wanted()) || (place == &own ? place->grains && vapour_also_wanted() : place->flakes ? vapour_also_wanted() : !place->fires && !place->fog && vapour_wanted());
         if (!g->paused) fog.liftCount = place->among ? lake_lifts(fog.lifts, &fog.liftWide) : 0;
         enabled |= fog.liftCount > 0;
     }

@@ -7,7 +7,7 @@
 #include "air.h"
 
 extern void AddPrim(void *ot, void *p);
-enum { MOST = 4, CELL = 2, SIDE = 112, ROOM = 26, STEPS = 12 };     /* one cell of the table is so many pixels, and it has so many to a side; so far beside the line; pieces between two points */
+enum { MOST = 12, CELL = 2, SIDE = 112, ROOM = 26, STEPS = 12 };     /* one cell of the table is so many pixels, and it has so many to a side; so far beside the line; pieces between two points */
 typedef struct Way { SurfaceTable table; int x, y; float turn; } Way;
 
 /* A smooth line through all of its points. */
@@ -71,7 +71,8 @@ static int make(Way *way, const VapourStream *s) {
     way->table = (SurfaceTable){ .bend = cells, .w = SIDE, .h = SIDE, .changed = 1, .exact = 1 };
     return 1;
 }
-/* uSize.x: 1 and after what part of its way it is outside; uSize.y: 1 = what is inside, 2 = what is outside. */
+/* It arches off itself, too: a strand leaves it, bows over what is below and comes down into it again further on.
+ * uSize.z: 1 = it only gets on its way now and then. uSize.x: 1 and after what part of its way it is outside; uSize.y: 1 = what is inside, 2 = what is outside. */
 static const char k_stream[] =
     "#version 120\n"
     "uniform vec4 uLight, uSize;\n"
@@ -89,10 +90,21 @@ static const char k_stream[] =
     "  float puff = 0.62 * cloud(q * vec2(0.9, 1.5) + 1.3 * curl) + 0.38 * cloud(q * vec2(2.1, 3.4) + 1.9 * curl + 3.1);\n"
     "  float turn = s * 0.085 + 3.0 * curl.x, d1 = (d - 0.45 * sin(turn)) / 0.34, d2 = (d - 0.20 + 0.45 * sin(turn)) / 0.26;\n"
     "  float body = d < 0.0 ? exp(-d * d * 5.0) : exp(-d * d * 1.25);\n"                    /* it lies on what it goes along */
+    "  float arch = 0.0;\n"
+    "  for (float i = 0.0; i < 2.0; i += 1.0) {\n"
+    "    float u = s / 66.0 + 0.5 * i, id = floor(u) + 31.0 * i, own = hash(vec2(id, 5.0)), life = 0.5 + 0.5 * sin(t * (0.30 + 0.20 * own) + own * 40.0);\n"
+    "    if (own < 0.55) continue;\n"
+    "    float along = (fract(u) - 0.5) / 0.42, high = (0.7 + 1.1 * hash(vec2(id, 9.0))) * life;\n"
+    "    if (abs(along) > 1.0) continue;\n"
+    "    float bow = way.y / 1.45 + 0.70 * curl.y - high * sqrt(1.0 - along * along), thin = 0.24 + 0.16 * abs(along) + 0.10 * puff;\n"      /* round, so that it goes down into the stream, not along it */
+    "    arch = max(arch, exp(-bow * bow / (thin * thin)) * smoothstep(0.10, 0.55, life) * smoothstep(0.22, 0.70, puff));\n"
+    "  }\n"
     "  float there = 0.55 + 0.45 * smoothstep(0.25, 0.60, cloud(vec2(s * 0.017, 8.0)));\n"          /* sometimes more comes, sometimes less */
     "  float much = there * (body * (0.30 + 0.75 * smoothstep(0.25, 0.62, puff)) + (0.36 * exp(-d1 * d1) + 0.26 * exp(-d2 * d2)) * smoothstep(0.20, 0.60, puff));\n"
+    "  much += 0.55 * arch * (1.0 - much);\n"
     "  much *= mix(1.0 - smoothstep(-0.02, 0.02, way.w + 1.0 - uSize.x), smoothstep(-0.02, 0.02, way.w + 1.0 - uSize.x), uSize.y - 1.0);\n"
-    "  much *= smoothstep(0.0, 0.08, way.w) * smoothstep(1.0, 0.80, way.w);\n"
+    "  float ends = uSize.z > 0.5 ? mix(-0.1, 1.0, smoothstep(0.36, 0.60, cloud(vec2(t * 0.055, 4.0)))) : 1.0;\n"
+    "  much *= smoothstep(0.0, 0.08, way.w) * smoothstep(ends, ends - 0.20, way.w);\n"
     "  much = min(much, 0.88) * way.z;\n"
     "  gl_FragColor = vec4(uLight.rgb * (0.62 + 1.05 * puff + 0.35 * clamp(d, -1.0, 1.0)) * much, much);\n"
     "}\n";
@@ -116,6 +128,7 @@ void vapour_stream(int n, const VapourStream *from, int outside, int camX, int c
     p->level = p->down = 1;
     p->grow = 1 + way->turn;
     p->much = 1 + outside;
+    p->more[0] = from->sometimes;
     p->r = from->r / 100.0f;
     p->g = from->g / 100.0f;
     p->b = from->b / 100.0f;

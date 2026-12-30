@@ -16,6 +16,7 @@ typedef struct HostOptions {
     int fullscreen;         /* start in fullscreen                             */
     int window_scale;       /* window size, in multiples of 320x240            */
     int integer_scale;      /* only whole multiples: even pixels, wider bars   */
+    int picture_detail;     /* so many pixels drawn for one of the game's, then enlarged; 0 = as many as the window has */
     int vsync;
     int strong_gpu;         /* laptops with two graphics chips: the quicker one */
     int pause_unfocused;    /* freeze while another window has the focus       */
@@ -54,6 +55,7 @@ void host_setting_text(const PortSetting *s, char *out, unsigned size);
  * a trace). Such a run ignores the settings file, so that it gives the same
  * result on every machine, and never stops for a lost focus. */
 int  host_options_scripted(void);
+int  port_picture_detail(void);             /* the setting, or PORT_DETAIL for tests */
 /* 0 in a test, and when there is something to do without a player (g_portJob): saves, records and
  * replays are left alone then. */
 int  host_options_keeps(void);

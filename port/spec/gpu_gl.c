@@ -2195,6 +2195,43 @@ static int bind_offscreen(int w, int h) {
     return 1;
 }
 
+/* Pixels stay squares with sharp edges, and all look equally large, also where the window is no whole multiple: only the pixel of the
+ * window that an edge goes through is a mean of both. */
+static int show_enlarged(void) {
+    static const char k_flat[] =
+        "#version 120\n"
+        "void main() { gl_TexCoord[0] = gl_Vertex * 0.5 + 0.5; gl_Position = gl_Vertex; }\n";
+    static const char k_sharp[] =
+        "#version 120\n"
+        "uniform sampler2D uScene;\n"
+        "uniform vec4 uSize;\n"             /* of the picture; and how many pixels of the window one of it has */
+        "void main() {\n"
+        "  vec2 at = gl_TexCoord[0].xy * uSize.xy, edge = floor(at + 0.5);\n"
+        "  gl_FragColor = vec4(texture2D(uScene, (edge + clamp((at - edge) * uSize.zw, -0.5, 0.5)) / uSize.xy).rgb, 1.0);\n"
+        "}\n";
+    static GLuint prog;
+    static int tried, size;
+    int i;
+    if (!tried) {
+        tried = 1;
+        if (s_have_shader && pglUniform4f) prog = gpu_program(k_flat, k_sharp);
+        if (prog) size = pglGetUniformLocation(prog, "uSize");
+    }
+    if (!prog) return 0;
+    glViewport(s_view_x, s_view_y, s_view_w, s_view_h);
+    glDisable(GL_BLEND);
+    pglUseProgram(prog);
+    pglUniform1i(pglGetUniformLocation(prog, "uScene"), 0);
+    pglUniform4f(size, (float)s_draw_w, (float)s_draw_h, (float)s_view_w / s_draw_w, (float)s_view_h / s_draw_h);
+    glBindTexture(GL_TEXTURE_2D, s_fbo_tex);
+    glBegin(GL_TRIANGLE_STRIP);
+    for (i = 0; i < 4; i++) glVertex2i(i & 1 ? 1 : -1, i & 2 ? 1 : -1);
+    glEnd();
+    glEnable(GL_BLEND);
+    pglUseProgram(0);
+    return 1;
+}
+
 /* Put the finished picture in the window, with black around it. */
 static void show_offscreen(void) {
     if (!s_have_fbo || !s_fbo) return;
@@ -2207,6 +2244,7 @@ static void show_offscreen(void) {
         glViewport(s_view_x, s_view_y, s_view_w, s_view_h);
         if (g_portHooks.finish(&p)) return;
     }
+    if (s_draw_h < s_view_h && show_enlarged()) return;
     pglBindFramebuffer(GL_READ_FRAMEBUFFER, s_fbo);
     pglBlitFramebuffer(0, 0, s_draw_w, s_draw_h,
                        s_view_x, s_view_y, s_view_x + s_view_w, s_view_y + s_view_h,
@@ -2242,7 +2280,8 @@ void port_gpu_begin_frame(void) {
 
     {
         /* The next whole multiple up, so that scaling only ever shrinks it. */
-        int n = (s_view_h + SHOWN_H - 1) / SHOWN_H;
+        int n = (s_view_h + SHOWN_H - 1) / SHOWN_H, most = port_picture_detail();
+        if (most && n > most) n = most;     /* show_offscreen() enlarges it */
         s_draw_x = s_draw_y = 0;
         s_draw_w = SHOWN_W * n;
         s_draw_h = SHOWN_H * n;

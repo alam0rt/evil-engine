@@ -22,7 +22,7 @@ extern "C" const int vapour_shownCount = COUNT(vapour_shown);
 #define FIRES(level) { level, 0, 0, 0, 0, 0, 0, 0, 0, 1, VAPOUR_NOTHING, 0, { 0, 0, 0, 0, 0, 25 }, 1, 0, 0 }
 
 /* The Castle: fog in front of Klaymen (1000) and behind the ramparts (1050 and more), and its burning skulls. */
-#define CASTLE(stage, thick, high) { 20, stage, 60, 30, 27, 1040, 0, 0, 0, 1, VAPOUR_NOTHING, 0, { 0, 0, 0, 0, 0, 15 }, 1, thick, high }
+#define CASTLE(stage, thick, high) { 20, stage, 42, 13, 11, 1040, 0, 0, 0, 1, VAPOUR_NOTHING, 0, { 0, 0, 0, 0, 0, 15 }, 1, thick, high }
 
 /* Monkey Shrines: mist from the pool and the falls, which the wind takes over the floors and off the blocks. */
 #define SHRINE(stage, r, g, b, thick, high) { 3, stage, r, g, b, 1040, 0, 0, 0, 1, VAPOUR_NOTHING, 0, { 14, 0, 0, VAPOUR_WEATHER, 0, 20 }, 1, thick, high }
@@ -44,11 +44,11 @@ extern "C" const VapourPlace vapour_places[] = {
     CASTLE(4, 115, 52),
     CASTLE(5, 115, 52),
     /* Evil Engine #9: motes of dust in the hard light, and air that hardly moves. */
-    { 25, 1, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_MOTES, 1300, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
-    { 25, 2, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_MOTES, 1300, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
-    { 25, 3, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_MOTES, 1300, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
-    { 25, 4, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_MOTES, 1300, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
-    { 25, 5, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_MOTES, 1300, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
+    { 25, 1, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_FINE, 700, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
+    { 25, 2, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_FINE, 700, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
+    { 25, 3, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_FINE, 700, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
+    { 25, 4, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_FINE, 700, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
+    { 25, 5, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_FINE, 700, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
     /* Shards: in its shafts. */
     { 19, 1, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_MOTES, 1300, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
     { 19, 2, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_MOTES, 1300, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },

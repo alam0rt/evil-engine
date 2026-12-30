@@ -234,8 +234,10 @@ In Ynt Death Garden the sun goes down from part to part: `tone` in `vapour_beams
 In the Elevated Structure of Terror a day goes by, with `lighting` (`vapour_beams.cc`): the sun is high in part 1, golden in 3, and sets in 4; 5 is
 night. `sky` says that a light is in the open air: shade is cool, only a thin line of light is on edges, and tiles before Klaymen do not count as
 sprites. `tone` is what the evening leaves of the painted colours; sprites keep more. Shadows go out from the sun to all sides (`fans`).
-With `deep_places` part 5 has a lake of clouds at the height of its platforms (`InLevel` in `vapour_lake.cc`): the near bank goes with the level, the
-furthest hardly moves, and the moon stands on that one. The near banks go round what stands in them (`FindStands`), and a little of the lake goes through each tower (`streamsAt`).
+With `deep_places` parts 2 and 5 have a lake of clouds at the height of its platforms (`InLevel` in `vapour_lake.cc`): the near bank goes with the level, the
+furthest hardly moves, and the moon stands on that one. The near banks go round what stands in them (`FindStands`), and a little of the lake goes through each tower (`streamsAt`):
+strands of it bow over and come down into it again, and one that has gone up a wall now and then pours back into itself (`sometimes`). The way of part 2 goes
+down to its lake, which is far below at first (`LakeCamera`).
 
 Ynt Death Garden has haze between its three rows of plants (`HAZE` in `lake.c`): thicker at the back, rising very slowly, with
 light that comes in aslant from above.
@@ -250,6 +252,16 @@ other mists: they part around who goes through, and whirl behind him. Without th
 
 In Soar Head, where Klaymen falls, long clouds come up behind the moon, before it, and faintly before everything, each row at a
 speed of its own (`fallSpeeds` in `vapour_lake.cc`; part of `lake_also`, the setting for the other levels).
+
+The Castle looks as on its loading picture. With `lighting` a pale light stands somewhere behind the fog (`vapour_beams.cc`; in part 2 the great painted moon
+shines instead): what stands before it has a warm edge, the red sky is a little brighter (`bright`), what is far is blurred by the haze (`blur`), and the walls'
+darkest grey, which ends in a straight line in the original, is black like the rest (`black`). With `castle_fog` fog swirls between the far walls and the
+level (`murk` in `vapour_halls.cc`, `pc/murk.c`), and on its floors.
+
+The dust of Evil Engine #9 (`VAPOUR_FINE`) is half a pixel of the game large and is only seen in the air: what lies on something is not drawn until somebody stirs it up.
+
+`light_detail` says how finely light and shadows are worked out: 1, 2 or 3 pixels for one of the game's (low, medium, high; `PORT_LIGHT`=0 to 2
+in tests), never more than the picture has: the port's `picture_detail` (`PORT_DETAIL`) can make that smaller, too.
 
 Now and then a flock of the game's own flamingos, read from the player's disc, passes far away as dark shapes (`far_birds`, off by default): over the falls of the Shrines, before the
 Castle's moon, between the houses of Sno. In the Ynt Eggs a few circle the great egg. `birdsAt` in `vapour_lake.cc` says where. In Monk Rushmore

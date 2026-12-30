@@ -5,7 +5,12 @@
 #include "view.h"
 #include "budget.h"
 
-enum { ADDED = 1 << 5, PER_PIXEL = 2, HAZE_REACH = 6 };
+enum { ADDED = 1 << 5, HAZE_PIXELS = 2, HAZE_REACH = 6 };
+int g_lightPixels = 2;
+static int light_pixels(const GpuPlace *at) {       /* no finer than the picture is */
+    int most = at->h / (VIEW_H + 2 * at->marginY);
+    return most < 1 ? 1 : g_lightPixels < most ? g_lightPixels : most;
+}
 
 /* From where a layer has it in the original's picture to where it is on the screen (FollowLayer), rounded outwards. */
 static SheetBox box_fit(SheetBox c, float fit, float x, float y, float moveX, float moveY) {
@@ -117,7 +122,7 @@ static void shine(const GpuPlace *at, const LightPacket *p) {
     pglUseProgram(0);
 }
 
-/* The light is soft, and its shader has a lot to do for each pixel: two for one of the game's
+/* The light is soft, and its shader has a lot to do for each pixel: g_lightPixels for one of the game's
  * are enough. All of the picture is covered, so nothing has an edge that could show. */
 static GLuint small_picture(int w, int h, GLuint *texture) {
     static struct Small { GLuint fbo, tex; int w, h, bad; } sizes[2];
@@ -211,7 +216,7 @@ static void pile_end(const GpuPlace *at, int pile, int air) {
 static void light_draw(const OwnPacket *own) {
     const LightPacket *p = (const LightPacket *)own;
     GpuPlace at = gpu_place();
-    int per = p->soft ? 1 : PER_PIXEL, w = per * (VIEW_W + 2 * at.marginX), h = per * (VIEW_H + 2 * at.marginY);
+    int per = p->soft ? 1 : light_pixels(&at), w = per * (VIEW_W + 2 * at.marginX), h = per * (VIEW_H + 2 * at.marginY);
     float moveX = at.moveX * p->level, moveY = at.moveY * p->down;
     SheetBox c = box_fit(p->only, p->fit, p->fitX, p->fitY, moveX, moveY);
     GLuint texture = 0;
@@ -279,9 +284,9 @@ static void haze_draw(const OwnPacket *own) {
         bind_scene((c.l + at.marginX - HAZE_REACH) * at.w / fullW, (VIEW_H + at.marginY - c.b - HAZE_REACH) * at.h / fullH,
                    (c.r + at.marginX + HAZE_REACH) * at.w / fullW, (VIEW_H + at.marginY - from + HAZE_REACH) * at.h / fullH);
     }
-    if (p->seen && at.haveFbo && at.w > PER_PIXEL * fullW) {
-        if (small_picture(PER_PIXEL * fullW, PER_PIXEL * fullH, &small)) {
-            glViewport(0, 0, PER_PIXEL * fullW, PER_PIXEL * fullH);
+    if (p->seen && at.haveFbo && at.w > HAZE_PIXELS * fullW) {
+        if (small_picture(HAZE_PIXELS * fullW, HAZE_PIXELS * fullH, &small)) {
+            glViewport(0, 0, HAZE_PIXELS * fullW, HAZE_PIXELS * fullH);
             glDisable(GL_SCISSOR_TEST);
         } else {
             small = 0;
@@ -597,10 +602,22 @@ static const char k_soft[] = BEAM_PLACES BEAM_LAYERS FLOW_WAY
     "  gl_FragColor = vec4(1.0 - texture2D(uBlocks, place(p)).r, 1.0, rim, 0.0);\n"
     "}\n";
 static const char k_beams[] = BEAM_PLACES BEAM_LAYERS
-    "uniform vec4 uHaze;\n"                 /* what is left in the dark, and the haze there */
+    "uniform vec4 uHaze, uAir;\n"                 /* what is left in the dark, and the haze there */
     "void main() {\n"
     "  vec2 p = gl_TexCoord[0].xy, t = place(p), d = p - uFrom.xy;\n"
     "  vec4 scene = texture2D(uScene, t), lit = texture2D(uLit, t);\n"
+    "  if (uAir.y > 0.0 && !is_near(scene.a)) {\n"        /* only with what is far itself: nothing of what is near gets into it */
+    "    vec4 sum = vec4(scene.rgb, 1.0);\n"
+    "    for (float i = 0.5; i < 12.0; i += 1.0) {\n"
+    "      vec4 one = texture2D(uScene, place(p + uAir.y * 1.5 * sqrt(i / 12.0) * vec2(cos(i * 2.39996), sin(i * 2.39996))));\n"
+    "      if (!is_near(one.a)) sum += vec4(one.rgb, 1.0);\n"
+    "    }\n"
+    "    scene.rgb = sum.rgb / sum.a;\n"
+    "  }\n"
+    "  if (is_near(scene.a)) scene.rgb = max(scene.rgb - uAir.z, 0.0) / (1.0 - uAir.z);\n"
+    /* How much of what is there is far, not backdrop: with haze between them there is no line where one ends. */
+    "  float much = uAir.y > 0.0 ? clamp(scene.a / 0.22, 0.0, 1.0) : is_far(scene.a) ? 1.0 : 0.0;\n"
+    "  if (!is_near(scene.a)) scene.rgb = min(scene.rgb * mix(uAir.x, 1.0, much), 1.0);\n"
     "  vec3 now = scene.rgb * mix(uTone.rgb, vec3(1.0), scene.a > 0.85 ? 0.35 : 0.0);\n"     /* who moves has to be seen at night, too */
     "  float far = length(d);\n"
     "  float open = open_();\n"
@@ -610,16 +627,24 @@ static const char k_beams[] = BEAM_PLACES BEAM_LAYERS
     "  if (is_near(scene.a)) {\n"                                        /* near: dark against the light, but for its edge */
     /* On who walks about only a thin line of it, or it would hide what he looks like. */
     "    vec3 edge = scene.a > 0.85 ? lit.b * lit.b * (0.10 + 1.6 * now) : lit.b * (0.45 + 5.0 * now);\n"
-    "    vec3 veil = 0.30 * uDay.z * uLight.rgb * exp(-far / (2.2 * uFrom.w));\n"     /* the glow of the sun spills over what is before it */
+    "    vec3 veil = uAir.w * uDay.z * uLight.rgb * exp(-far / (2.2 * uFrom.w));\n"     /* the glow of the sun spills over what is before it */
     "    now = 1.0 - (1.0 - now * mix(vec3(1.0), vec3(1.05, 0.99, 0.90), uDay.z)) * exp(-light * edge - veil);\n"
-    "  } else if (is_far(scene.a)) {\n"                                                          /* far: in the shade of what is near, and in the haze */
-    "    now *= mix(dark, vec3(0.80), lit.r * open);\n"
-    "    now = 1.0 - (1.0 - now) * exp(-haze * 0.6 * (1.0 - lit.r) - light * lit.r * (0.16 + lit.a * (0.25 + 3.0 * now)));\n"
-    "  } else {\n"                                                                          /* the backdrop: what is far throws a weaker shadow */
-    "    float all = max(lit.r * mix(0.50, 1.0, lit.g) * open, exp(-far * far / (3.0 * uFrom.w * uFrom.w)));\n"
-    "    float in_ = far / uFrom.w;\n"          /* a small sun, and its glow in the haze; what is painted there stands before it */
-    "    vec3 sun = uWay.w * mix(uLight.rgb, mix(vec3(1.7, 1.25, 0.6), 1.3 * uLight.rgb, uTone.a), now.g) * (0.25 + 2.2 * now) * (2.5 * exp(-in_ * in_) + 1.1 / (1.0 + 0.35 * in_ * in_));\n"
-    "    now = 1.0 - (1.0 - now * mix(dark, vec3(1.0), all)) * exp(-haze * (1.0 - all) - light * all * mix(vec3(1.0), 0.15 + 0.75 * now, uDay.z) - sun);\n"
+    "  } else {\n"
+    "    vec3 far_ = now, back = now;\n"
+    "    if (much > 0.0) {\n"                                                          /* far: in the shade of what is near, and in the haze */
+    "      far_ *= mix(dark, vec3(0.80), lit.r * open);\n"
+    "      if (uAir.y > 0.0) far_ = mix(far_, uHaze.yzw * 5.0, 0.30);\n"
+    "      far_ = 1.0 - (1.0 - far_) * exp(-haze * 0.6 * (1.0 - lit.r) - light * lit.r * (0.16 + lit.a * (0.25 + 3.0 * far_)));\n"
+    "    }\n"
+    "    if (much < 1.0) {\n"                                                          /* the backdrop: what is far throws a weaker shadow */
+    "      float all = max(lit.r * mix(0.50, 1.0, lit.g) * open, exp(-far * far / (3.0 * uFrom.w * uFrom.w)));\n"
+    "      float in_ = far / uFrom.w;\n"          /* a small sun, and its glow in the haze; what is painted there stands before it */
+    "      vec3 sun = uWay.w * mix(uLight.rgb, mix(vec3(1.7, 1.25, 0.6), 1.3 * uLight.rgb, uTone.a), back.g) * (0.25 + 2.2 * back) * (2.5 * exp(-in_ * in_) + 1.1 / (1.0 + 0.35 * in_ * in_));\n"
+    /* Seen through haze it has no edge, and what drifts by before it hides now more, now less of it. */
+    "      if (uAir.y > 0.0) sun = uWay.w * vec3(1.0, 0.80, 0.52) * (0.55 + 1.5 * back.r) * (1.25 * exp(-0.9 * in_ * in_) + 0.30 * exp(-0.55 * in_) + 0.06 * exp(-0.16 * in_));\n"
+    "      back = 1.0 - (1.0 - back * mix(dark, vec3(1.0), all)) * exp(-haze * (1.0 - all) - light * all * mix(vec3(1.0), 0.15 + 0.75 * back, uDay.z) - sun);\n"
+    "    }\n"
+    "    now = mix(back, far_, much);\n"
     "  }\n"
     "  gl_FragColor = vec4(now, 1.0);\n"
     "}\n";
@@ -715,6 +740,7 @@ static void beam_program(GLuint program, const BeamPacket *p, const GpuPlace *at
     set4(program, "uWay", p->wayX, p->wayY, (float)(VIEW_W + 2 * at->marginX + VIEW_H + 2 * at->marginY), p->sun);
     set4(program, "uShaft", p->shaftX - at->moveX * p->shaftGoX, p->shaftY - at->moveY * p->shaftGoY, p->shafts, p->time - gpu_back() * p->pace);
     set4(program, "uHaze", p->dark, p->hazeR, p->hazeG, p->hazeB);
+    set4(program, "uAir", p->bright, p->blur, p->black, p->blur > 0 ? 0.06f : 0.30f);
     set4(program, "uDay", p->day, (float)p->fans, p->sky, 0);
     if (p->toneR > 0) set4(program, "uTone", p->toneR, p->toneG, p->toneB, 1);
     else set4(program, "uTone", 1, 1, 1, 0);
@@ -758,13 +784,14 @@ static void motes_draw(GLuint program, const BeamPacket *p, const GpuPlace *at) 
     glBegin(GL_QUADS);
     for (i = 0; i < p->moteCount; i++) {
         const Dot *d = &p->motes[i];
-        float x = d->x + at->moveX - d->dx * back, y = d->y + at->moveY - d->dy * back;
+        float x = d->x + at->moveX - d->dx * back, y = d->y + at->moveY - d->dy * back, size;
         if (d->r < 6 || x < -at->marginX - 1 || y < -at->marginY - 1 || x > VIEW_W + at->marginX || y > VIEW_H + at->marginY) continue;
+        size = d->b ? ((int)(scale * 0.5f) < 1 ? 1 : (int)(scale * 0.5f)) / scale : 1;       /* fine: half a pixel of the game */
         x = ((int)((x + 4096) * scale + 0.5f)) / scale - 4096;
         y = ((int)((y + 4096) * scale + 0.5f)) / scale - 4096;
         for (k = 0; k < 4; k++) {
             glTexCoord4f(x + 0.5f, y + 0.5f, d->r / 255.0f, d->g ? 14 : 0);     /* one brightness for all of it */
-            glVertex2f(x + (k == 1 || k == 2), y + (k > 1));
+            glVertex2f(x + size * (k == 1 || k == 2), y + size * (k > 1));
         }
     }
     glEnd();
@@ -792,7 +819,7 @@ static void beams_draw(const OwnPacket *own) {
     static int tried, bad;
     const BeamPacket *p = (const BeamPacket *)own;
     GpuPlace at = gpu_place();
-    int w = PER_PIXEL * (VIEW_W + 2 * at.marginX), h = PER_PIXEL * (VIEW_H + 2 * at.marginY), i;
+    int per = light_pixels(&at), w = per * (VIEW_W + 2 * at.marginX), h = per * (VIEW_H + 2 * at.marginY), i;
     if (!at.haveShader || !at.picture || !pglUniform4f || !pglUniform4fv || !pglActiveTexture || !pglBlendFuncSeparate || bad || at.x || at.y) return;
     if (!tried) for (tried = 1, i = 0; i < PROGRAMS; i++) programs[i] = field_program(sources[i]);
     for (i = 0; i < PROGRAMS; i++) if (!programs[i]) return;
@@ -844,16 +871,16 @@ static void beams_draw(const OwnPacket *own) {
             static OwnTexture flow[2];
             int now = 0, step;
             port_budget_draws("beams: soft");
-            for (i = 0; i < 2; i++) own_texture(&flow[i], w / PER_PIXEL, h / PER_PIXEL, 1);
+            for (i = 0; i < 2; i++) own_texture(&flow[i], w / per, h / per, 1);
             glBindTexture(GL_TEXTURE_2D, at.picture);
-            draw_into(fbo, &flow[0], 0, h / PER_PIXEL);
+            draw_into(fbo, &flow[0], 0, h / per);
             beam_program(programs[SOLID], p, &at);
             glows_out(programs[SOLID], p, &at);
             whole(&at);
             beam_program(programs[FLOW_ON], p, &at);
             for (step = 1; step <= (p->sky > 0 ? 256 : 128); step *= 2, now ^= 1) {
                 on_unit(UNIT_BLOCKS, flow[now].name);
-                draw_into(fbo, &flow[now ^ 1], 0, h / PER_PIXEL);
+                draw_into(fbo, &flow[now ^ 1], 0, h / per);
                 set4(programs[FLOW_ON], "uTint", (float)step, expf(-step / p->fade), 0, 0);
                 whole(&at);
             }

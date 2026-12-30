@@ -40,11 +40,11 @@ static const VapourHalls halls[] = {
     { 12, 3, "CAVE", 4, 4, 14, 9, 0, 18, YNTS, "digging the mines", 0, { MINE } },
     { 12, 4, "CAVE", 4, 4, 14, 10, 0, 18, YNTS, "digging the mines", 0, { MINE } },
     /* The Castle: walls one behind the other, down from the horizon; the sky and the moon stay free. */
-    { 20, 1, "CSTL", 1, 20, 5, 5, 0, 5, GUARDS, "raising the castle", 0, { CASTLE(1) } },
-    { 20, 2, "CSTL", 1, 20, 5, 5, 0, 5, GUARDS, "raising the castle", 0, { CASTLE(2) } },
-    { 20, 3, "CSTL", 1, 20, 5, 5, 0, 5, GUARDS, "raising the castle", 0, { CASTLE(1) } },
-    { 20, 4, "CSTL", 1, 20, 5, 5, 0, 5, GUARDS, "raising the castle", 0, { CASTLE(1) } },
-    { 20, 5, "CSTL", 1, 20, 5, 5, 0, 5, GUARDS, "raising the castle", 0, { CASTLE(1) } },
+    { 20, 1, "CSTL", 1, 20, 5, 5, 0, 5, GUARDS, "raising the castle", 0, { CASTLE(1) }, 100, 40, 5, 4 },
+    { 20, 2, "CSTL", 1, 20, 5, 5, 0, 5, GUARDS, "raising the castle", 0, { CASTLE(2) }, 100, 40, 5, 4 },
+    { 20, 3, "CSTL", 1, 20, 5, 5, 0, 5, GUARDS, "raising the castle", 0, { CASTLE(1) }, 100, 40, 5, 4 },
+    { 20, 4, "CSTL", 1, 20, 5, 5, 0, 5, GUARDS, "raising the castle", 0, { CASTLE(1) }, 100, 40, 5, 4 },
+    { 20, 5, "CSTL", 1, 20, 5, 5, 0, 5, GUARDS, "raising the castle", 0, { CASTLE(1) }, 100, 40, 5, 4 },
     /* Monkey Shrines: its own temples again and again over the plain, between the painted ones. Few walk there. */
     { 3, 1, "TMPL", 1, 17, 13, 7, 0, 5, MONKEYS, 0, "building temples", 0, {
         { 0, 6, 58, 60, 12, 0, 0, 60, 300, 16, 13, 90, 40, 158, 1, 90 }, { 1, 4, 42, 50, 20, 0, 0, 50, 300, 16, 13, 200, 420, 163, 1, 200 }, { 1, 3, 22, 40, 28, 0, 0, 45, 300, 16, 13, 330, 150, 170, 1, 330 } } },
@@ -92,9 +92,15 @@ extern "C" int halls_hides(void *grid) {
     for (int i = 0; i < hallHiddenCount; i++) if (hallHidden[i] == grid) return 1;
     return 0;
 }
+/* The layer that the nearest of them stands before. */
+static void *Front() {
+    for (int i = HALLS_DEEP - 1; i >= 0; i--) if (hallGrids[i]) return hallGrids[i];
+    return 0;
+}
 extern "C" void halls_draw(void *grid) {
     if (!grid || !HallsShown()) return;
     GameState *g = g_pGameState;
-    int last = 1;
-    for (int i = HALLS_DEEP - 1; i >= 0; i--) if (hallGrids[i] == grid) vapour_hall(hallsHere, i, last, grid, g->camX, g->camY, (g->level.tileHeader->size.y * 16 - 240) / 2, g->frame, SCREEN->frame->ot, SCREEN->buffer), last = 0;
+    int last = 1, middle = (g->level.tileHeader->size.y * 16 - 240) / 2;
+    if (hallsHere->murk && Front() == grid) vapour_murk(hallsHere, grid, g->camX, g->camY, middle, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+    for (int i = HALLS_DEEP - 1; i >= 0; i--) if (hallGrids[i] == grid) vapour_hall(hallsHere, i, last, grid, g->camX, g->camY, middle, g->frame, SCREEN->frame->ot, SCREEN->buffer), last = 0;
 }

@@ -5,7 +5,7 @@
 
 #include "surface.h"
 
-enum { GRAINS_MOST = 8192, GRAIN_KINDS = 6 };
+enum { GRAINS_MOST = 8192, GRAIN_FINE = 6 /* VAPOUR_FINE */, GRAIN_KINDS = 7 };
 
 typedef struct GrainKind {
     const char *name;

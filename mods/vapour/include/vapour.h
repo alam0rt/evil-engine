@@ -52,7 +52,7 @@ extern const unsigned vapour_shown[];
 extern const int vapour_shownCount;
 
 /* Loose grains in the air, by their number in pc/grains.c. */
-enum { VAPOUR_NOTHING, VAPOUR_SNOW, VAPOUR_DUST, VAPOUR_EMBERS, VAPOUR_MOTES, VAPOUR_POLLEN };      /* motes: only where a hard light falls on them (VapourBeam) */
+enum { VAPOUR_NOTHING, VAPOUR_SNOW, VAPOUR_DUST, VAPOUR_EMBERS, VAPOUR_MOTES, VAPOUR_POLLEN, VAPOUR_FINE };      /* motes: only where a hard light falls on them (VapourBeam); fine: smaller, and none is seen while it lies */
 
 typedef struct VapourPlace {
     unsigned char level, stage;         /* stage 0 = all of them. Level 0 = all without a row of their own */
@@ -237,8 +237,9 @@ int  vapour_gusts_wanted(void);              /* in Worm Graveyard; Ynt Eggs alwa
 /* A little of the lake of clouds that goes through a tower: the places in the level that it comes past, 180 by 180 pixels at most, and how wide it is
  * there. The floor or the wall is to its left. From place `outside` on it is before
  * the front wall, which else hides it; 0 = nowhere. Colour in percent. */
-enum { STREAM_POINTS = 12 };
-typedef struct VapourStream { unsigned char level, stage, r, g, b, count, outside; struct { short x, y; unsigned char wide; } at[STREAM_POINTS]; } VapourStream;
+enum { STREAM_POINTS = 16 };
+typedef struct VapourStream { unsigned char level, stage, r, g, b, count, outside, sometimes; struct { short x, y; unsigned char wide; } at[STREAM_POINTS]; } VapourStream;
+/* sometimes: 1 = it is there only now and then: what comes down again into the stream that it is from. */
 void vapour_stream(int n, const VapourStream *from, int outside, int camX, int camY, unsigned time, void *ot, int buffer);     /* n: 0 for the first of them, and so on */
 void vapour_stands(const unsigned char *much, int count);       /* for each column of tiles of the level, how much stands in the clouds there, in percent; count 0 = nothing */
 void lake_ground(void);                     /* before the level's own layer, and behind who walks there */
@@ -267,8 +268,10 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int
  * by `size` hundredths of a pixel with each, and `fade` pixels on much of it is haze again; the light is seen itself up to `body` pixels from there. Colour of the
  * air in it in percent; so many pixels away it is half as strong; so many percent are left of the backdrop in the dark,
  * and the haze there has a colour of its own. */
-typedef struct VapourBeam { unsigned char level, stage; short x, y, wayX, wayY, size, fade, body, r, g, b, reach, dark, hazeR, hazeG, hazeB, sun, shafts, day, fans, sky, toneR, toneG, toneB, moon; } VapourBeam;    /* sun: none is painted there, so it is drawn, that bright in percent */
+typedef struct VapourBeam { unsigned char level, stage; short x, y, wayX, wayY, size, fade, body, r, g, b, reach, dark, hazeR, hazeG, hazeB, sun, shafts, day, fans, sky, toneR, toneG, toneB, moon, bright, blur, black; } VapourBeam;    /* sun: none is painted there, so it is drawn, that bright in percent */
 /* fans: it comes towards us, so shadows go out from x, y to all sides. */
+/* bright: so many percent more light in the backdrop itself. blur: what is far is seen through so much haze that it is blurred, by tenths of a
+ * pixel. black: what is that dark (of 255) in the level itself counts as black. */
 /* moon: not 0 = that of Soar Head stands there, so many pixels wide. */
 /* tone: so many percent are left of all that is painted, for the evening and the night; all 0 = as it is. */
 /* sky: in the open air, so far in percent: the sky lights what is in the shade, which is cooler then and not as dark. */
@@ -309,9 +312,11 @@ typedef struct VapourHalls {
     const char *what;                       /* said while they are built */
     unsigned hide;                          /* a bit for each painted layer that they take the place of; without that of layer 0 the sky is seen between them */
     VapourHall halls[HALLS_DEEP];           /* the furthest first; small 0 = there is none */
+    short murk, murkR, murkG, murkB;        /* fog in front of them all, that swirls: how thick and in which colour, in percent; 0 = none */
 } VapourHalls;
 /* last: no other hall is drawn right in front of it. */
 void vapour_hall(const VapourHalls *v, int depth, int last, void *layer, int camX, int camY, int middle, unsigned time, void *ot, int buffer);     /* middle: camY in the middle of the level */
+void vapour_murk(const VapourHalls *v, void *layer, int camX, int camY, int middle, unsigned time, void *ot, int buffer);
 void vapour_halls_ready(const VapourHalls *v);      /* builds what is not there yet, with a loading picture */
 void halls_stage(int level, int stage);
 void halls_layer(int number, void *grid);
