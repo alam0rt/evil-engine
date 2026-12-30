@@ -9,12 +9,10 @@ lies over it and stays readable. Screenshots (F12) have the filter.
 | TRUE COLOUR | the colours as a television of 1998 gave them back, worked out for the monitors of today, see below |
 | VIVID | richer colours and a little more contrast; no hue is shifted |
 | OLD TV | lines, a shadow mask, light that spreads, a slightly bent glass |
-| SILENT FILM | film that hardly sees red, with grain, scratches and an unsteady lamp |
 | ASCII | letters, each chosen by its shape for the six parts of its place, in the colours of the picture |
-| TERMINAL | the same in green |
-| POCKET | four greens and large pixels |
+| TERMINAL | the same in green; what has another colour than its surroundings is lighter or darker, or it could not be told from them |
+| POCKET | four greens and larger pixels; the same for its shades |
 | COMIC | dots of four inks on paper, each at its own angle |
-| PENCIL | outlines and hatching, drawn anew a few times a second |
 
 ## True colour
 
