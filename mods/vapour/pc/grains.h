@@ -5,7 +5,7 @@
 
 #include "surface.h"
 
-enum { GRAINS_MOST = 8192, GRAIN_KINDS = 4 };
+enum { GRAINS_MOST = 8192, GRAIN_KINDS = 5 };
 
 typedef struct GrainKind {
     const char *name;
@@ -17,6 +17,8 @@ typedef struct GrainKind {
     int   lie;                          /* so many percent may lie about            */
     int   large;                        /* so many percent are two pixels wide      */
     int   life;                         /* steps until it is gone, 0 = for ever     */
+    int   dust;                         /* so many percent of those with a life have none: they are heavier and lie on
+                                         * the ground until they are stirred up, and come down again */
     unsigned char colours[4][3];        /* any of them; with a life one after the other */
 } GrainKind;
 extern const GrainKind grain_kinds[GRAIN_KINDS];
@@ -34,6 +36,8 @@ void grains_reset(void);
 void grains_step(const GrainAir *air, int kind, int count);
 /* As they are to be drawn, l and t at 0, 0; how many. lit: 128 = in their own colours. flakes: snow that flies looks like the level's. */
 int  grains_dots(Dot *out, int most, int l, int t, const unsigned char *lit, int flakes);
+/* The same for motes, which are only seen where light falls on them: r is how bright each is now, g is not 0 if it lies. */
+int  grains_motes(Dot *out, int most, int l, int t);
 int  grains_lying(void);
 int  grains_at(int i, int *x, int *y);  /* 0 = no more of them                      */
 

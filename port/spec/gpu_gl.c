@@ -733,6 +733,11 @@ static void ot_log_prim(u_char *p, u_char code) {
 
 /* PSX semi-transparency (ABE): pick the GL blend for the tpage's ABR rate.
  * 0: B/2+F/2  1: B+F  2: B-F  3: B+F/4. The half and the quarter are the constant colour's alpha and rgb. */
+/* The picture keeps its alpha: that tells which layer is there (see BEAM_LAYERS in gpu_light.c). */
+static void see_through(GLenum own, GLenum behind) {
+    if (pglBlendFuncSeparate) pglBlendFuncSeparate(own, behind, GL_ZERO, GL_ONE);
+    else glBlendFunc(own, behind);
+}
 void blend_for_abe(int abe, unsigned tpage) {
     if (!abe) {
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -741,19 +746,19 @@ void blend_for_abe(int abe, unsigned tpage) {
     }
     switch ((tpage >> 5) & 3) {
     case 0:
-        glBlendFunc(GL_CONSTANT_ALPHA_COMPAT, GL_ONE_MINUS_CONSTANT_ALPHA_COMPAT);
+        see_through(GL_CONSTANT_ALPHA_COMPAT, GL_ONE_MINUS_CONSTANT_ALPHA_COMPAT);
         glBlendEquation_compat(GL_FUNC_ADD_COMPAT);
         break;
     case 1:
-        glBlendFunc(GL_ONE, GL_ONE);
+        see_through(GL_ONE, GL_ONE);
         glBlendEquation_compat(GL_FUNC_ADD_COMPAT);
         break;
     case 2:
-        glBlendFunc(GL_ONE, GL_ONE);
+        see_through(GL_ONE, GL_ONE);
         glBlendEquation_compat(GL_FUNC_REVERSE_SUBTRACT_COMPAT);
         break;
     default:
-        glBlendFunc(GL_CONSTANT_COLOR_COMPAT, GL_ONE);
+        see_through(GL_CONSTANT_COLOR_COMPAT, GL_ONE);
         glBlendEquation_compat(GL_FUNC_ADD_COMPAT);
         break;
     }
@@ -994,7 +999,7 @@ GpuPlace gpu_place(void) {
         m.x = floorf(m.x * scale + 0.5f) / scale;       /* as place_between() */
         m.y = floorf(m.y * scale + 0.5f) / scale;
     }
-    return (GpuPlace){ s_margin, s_margin_y, s_draw_x, s_draw_y, s_draw_w, s_draw_h, s_have_fbo ? s_fbo : 0, s_have_shader, s_have_fbo, m.x, m.y };
+    return (GpuPlace){ s_margin, s_margin_y, s_draw_x, s_draw_y, s_draw_w, s_draw_h, s_have_fbo ? s_fbo : 0, s_have_fbo ? s_fbo_tex : 0, s_have_shader, s_have_fbo, m.x, m.y };
 }
 
 static GLuint net_program(void);
@@ -2157,7 +2162,7 @@ static int bind_offscreen(int w, int h) {
     pglBindFramebuffer(GL_FRAMEBUFFER, s_fbo);
     if (w == s_fbo_w && h == s_fbo_h) return 1;
     glBindTexture(GL_TEXTURE_2D, s_fbo_tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);     /* alpha: only for SetBeams */
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     pglFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_fbo_tex, 0);

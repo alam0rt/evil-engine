@@ -6,11 +6,12 @@
 #include "grains.h"
 
 const GrainKind grain_kinds[GRAIN_KINDS] = {
-    { "NONE", 0, 0, 0, 1, 0, 0, 0, { { 0 } } },
-    /* name     weight   drag    lift  slope lie large life */
-    { "SNOW",   0.060f,  0.160f, 1.5f, 3,    55, 25,   0,   { { 238, 242, 248 }, { 210, 220, 234 }, { 178, 192, 214 }, { 142, 158, 188 } } },
-    { "DUST",   0.022f,  0.110f, 1.0f, 5,    45, 15,   0,   { { 206, 180, 138 }, { 174, 150, 112 }, { 142, 121, 90 }, { 112, 96, 74 } } },
-    { "EMBERS", -0.012f, 0.060f, 0.9f, 2,    10, 10,   260, { { 236, 150, 44 }, { 204, 88, 24 }, { 142, 42, 16 }, { 66, 34, 28 } } },
+    { "NONE", 0, 0, 0, 1, 0, 0, 0, 0, { { 0 } } },
+    /* name     weight   drag    lift  slope lie large life dust */
+    { "SNOW",   0.060f,  0.160f, 1.5f, 3,    55, 25,   0,   0,  { { 238, 242, 248 }, { 210, 220, 234 }, { 178, 192, 214 }, { 142, 158, 188 } } },
+    { "DUST",   0.022f,  0.110f, 1.0f, 5,    45, 15,   0,   0,  { { 206, 180, 138 }, { 174, 150, 112 }, { 142, 121, 90 }, { 112, 96, 74 } } },
+    { "EMBERS", -0.012f, 0.060f, 0.9f, 2,    10, 10,   260, 0,  { { 236, 150, 44 }, { 204, 88, 24 }, { 142, 42, 16 }, { 66, 34, 28 } } },
+    { "MOTES", 0.0006f, 0.045f, 0.55f, 6,   0,  0,    700, 45, { { 0 } } },   /* they hang in the air: grains_motes */
 };
 
 /* Which pixels are taken. It repeats, but is larger than any picture. */
@@ -98,7 +99,12 @@ static int settle(Grain *g) {
     return 1;
 }
 
-static int may_lie(void) { return lying * 100 < have * kind->lie; }
+enum { DUST_WEIGHT = 14 };              /* so many times as heavy as the others   */
+static int dusty(const Grain *g) { return (int)((g - grains) % 100) < kind->dust; }
+/* The ground is where feet are, and stones are seen some pixels above it: it lies all over them. */
+static int above(const Grain *g) { return dusty(g) ? (int)(g->any >> 24) % 5 : 0; }
+static float weight(const Grain *g) { return dusty(g) ? DUST_WEIGHT * kind->weight : kind->weight; }
+static int may_lie(const Grain *g) { return dusty(g) || lying * 100 < have * kind->lie; }
 
 /* A new one: comes in where the wind and its weight bring it from, or is anywhere in l, t, r, b,
  * in the air or on the ground. */
@@ -110,7 +116,16 @@ static void begin(Grain *g, int l, int t, int r, int b, int how) {
     g->any = any();
     g->look = (unsigned char)((any() & 3) | ((int)(any() % 100) < (air->large ? air->large : kind->large) ? 4 : 0));
     g->dx = air->windX;
-    g->dy = air->windY + kind->weight / kind->drag;
+    g->dy = air->windY + weight(g) / kind->drag;
+    for (n = 0; dusty(g) && n < 8; n++) {               /* not where there is no ground below */
+        g->x = l + part() * (r - l - 1);
+        g->y = t + part() * (b - t - 1);
+        if (!full(WHOLE(g->x), WHOLE(g->y)) && settle(g)) return;
+    }
+    if (dusty(g)) {
+        g->x = air->l - 1;
+        return;
+    }
     for (n = 0; n < 8; n++) {
         float side = SIZE(g->dx) * (b - t), roof = SIZE(g->dy) * (r - l);
         g->x = l + part() * (r - l - 1);
@@ -133,7 +148,7 @@ static void fly(Grain *g) {
     air->speed(g->x, g->y, &ax, &ay);
     /* Each a little different, or they would go in rows. */
     g->dx += (ax - g->dx) * kind->drag + (part() - 0.5f) * 0.08f;
-    g->dy += (ay - g->dy) * kind->drag + (part() - 0.5f) * 0.08f + kind->weight;
+    g->dy += (ay - g->dy) * kind->drag + (part() - 0.5f) * 0.08f + weight(g);
     g->dx = MORE(-12, LESS(12, g->dx));
     g->dy = MORE(-12, LESS(12, g->dy));
     if (air->turned && air->turned(&g->x, &g->y, &g->dx, &g->dy) && full(WHOLE(g->x), WHOLE(g->y))) {
@@ -171,7 +186,7 @@ static void fly(Grain *g) {
             }
             g->dy = 0;
             g->dx *= 0.8f;
-            if (down && may_lie() && SIZE(g->dx) < kind->lift) {
+            if (down && may_lie(g) && SIZE(g->dx) < kind->lift) {
                 settle(g);
                 return;
             }
@@ -179,7 +194,7 @@ static void fly(Grain *g) {
             g->y = ny;
             g->dx = (g->dx > 0 ? -1 : 1) * (0.2f + 1.6f * part());  /* not all in one line along it */
         } else {
-            if (g->dy > 0 && may_lie()) {
+            if (g->dy > 0 && may_lie(g)) {
                 settle(g);
                 return;
             }
@@ -202,8 +217,13 @@ static void lie(Grain *g) {
         if (!settle(g)) g->x = air->l - 1;
         return;
     }
+    if (dusty(g) && (WORD(x, y + 1) & BIT(x)) && any() % 64 == 0) {    /* a thin layer everywhere, no heaps */
+        begin(g, air->l, air->t, air->r, air->b, LIES);
+        g->age = 0;
+        return;
+    }
     if (full(x, y - 1)) return;
-    if (!may_lie() && any() % 2000 == 0) {      /* room for those that still fly */
+    if (!may_lie(g) && any() % 2000 == 0) {      /* room for those that still fly */
         begin(g, air->l, air->t, air->r, air->b, COMES_IN);
         return;
     }
@@ -211,9 +231,9 @@ static void lie(Grain *g) {
     v = sqrtf(ax * ax + ay * ay);
     if (v < kind->lift || part() * 12 > v / kind->lift) return;
     rise(g);
-    g->y -= 1;
+    g->y -= 1 + above(g);
     g->dx = ax * (0.4f + 0.4f * part());
-    g->dy = LESS(ay, 0) - v * (0.15f + 0.35f * part());
+    g->dy = LESS(ay, 0) - v * (0.15f + 0.35f * part()) * (dusty(g) ? 2.5f : 1);
 }
 
 void grains_step(const GrainAir *now, int which, int count) {
@@ -234,16 +254,18 @@ void grains_step(const GrainAir *now, int which, int count) {
     while (have < count) {
         Grain *g = &grains[have++];
         memset(g, 0, sizeof *g);
-        begin(g, air->l, air->t, air->r, air->b, may_lie() && any() % 100 < 70 ? LIES : FLIES);
+        begin(g, air->l, air->t, air->r, air->b, may_lie(g) && any() % 100 < 70 ? LIES : FLIES);
+        if (dusty(g)) g->age = kind->life / 2;
     }
     w = air->r - air->l;
     h = air->b - air->t;
     for (i = 0; i < have; i++) {
         Grain *g = &grains[i];
-        int in, lay = g->lies || may_lie() ? LIES : FLIES;
+        int in, lay = g->lies || may_lie(g) ? LIES : FLIES;
         if (g->lies) lie(g);
         else fly(g);
-        if (kind->life && ++g->age > kind->life) {
+        if (dusty(g)) g->age += g->age < kind->life / 2;
+        else if (kind->life && ++g->age > kind->life) {
             begin(g, air->l, air->t, air->r, air->b, any() & 3 ? COMES_IN : FLIES);
             g->age = 0;
             continue;
@@ -252,12 +274,31 @@ void grains_step(const GrainAir *now, int which, int count) {
         if (in) continue;
         /* The picture has moved: what it left behind is needed where it goes, and lies there too. */
         if (g->x < l || g->x >= l + w || g->y < t || g->y >= t + h || (l == air->l && t == air->t))
+        {
             begin(g, air->l, air->t, air->r, air->b, COMES_IN);
-        else if (abs(air->l - l) * h > abs(air->t - t) * w)
+            if (dusty(g)) g->age = 0;
+            continue;
+        }
+        if (abs(air->l - l) * h > abs(air->t - t) * w)
             begin(g, air->l > l ? l + w : air->l, air->t, air->l > l ? air->r : l, air->b, lay);
         else
             begin(g, air->l, air->t > t ? t + h : air->t, air->r, air->t > t ? air->b : t, lay);
+        if (dusty(g)) g->age = kind->life / 2;      /* it has been there all the time */
     }
+}
+
+int grains_motes(Dot *out, int most, int l, int t) {
+    int i, n = 0;
+    for (i = 0; i < have && n < most && kind->life; i++) {
+        const Grain *g = &grains[i];
+        float own = (g->any & 255) / 255.0f, turn = 0.03f + 0.05f * (g->any >> 8 & 255) / 255.0f;
+        /* It comes and goes softly, and turns: now and then it catches the light. */
+        float bright = sinf(3.1416f * g->age / kind->life) * (0.25f + 0.75f * own * own), flash = 0.5f + 0.5f * sinf(g->age * turn + (g->any >> 16 & 63));
+        bright *= 0.35f + 0.65f * flash * flash;
+        if (g->lies) bright = sinf(3.1416f * g->age / kind->life) * (0.35f + 0.65f * own);
+        out[n++] = (Dot){ g->x - l, g->y - t - (g->lies ? above(g) : 0), g->lies ? 0 : g->dx, g->lies ? 0 : g->dy, 1, (unsigned char)(255 * bright), g->lies, 0 };
+    }
+    return n;
 }
 
 int grains_dots(Dot *out, int most, int l, int t, const unsigned char *lit, int flakes) {

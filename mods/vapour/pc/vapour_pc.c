@@ -11,6 +11,7 @@
 #include "ground.h"
 #include "lake.h"
 #include "mist.h"
+#include "beams.h"
 #include "panel.h"
 
 extern void AddPrim(void *ot, void *p);
@@ -283,14 +284,16 @@ void vapour_front(const VapourField *source, void *ot, int buffer) {
         if (place->flakes) flakes_step(field.time);
         mist_area(&air.l, &air.t, &air.r, &air.b);
         if (step + 1 != field.time) grains_reset();
-        grains_step(&air, place->grains, place->grainCount);
+        grains_step(&air, place->grains, place->grains != VAPOUR_MOTES || vapour_beams_wanted() ? place->grainCount : 0);
         panel_time(air_took, (SDL_GetPerformanceCounter() - from) * 1000.0f / SDL_GetPerformanceFrequency());
         step = field.time;
     }
     write_sums(&field, mist);
     SetDots(p);
+    p->count = 0;
     p->dots = dots[buffer];
-    p->count = grains_dots(dots[buffer], GRAINS_MOST * 2, field.x, field.y, field.lit, place->flakes);
+    if (place->grains == VAPOUR_MOTES) beams_motes(dots[buffer], grains_motes(dots[buffer], GRAINS_MOST, field.x, field.y), buffer);
+    else p->count = grains_dots(dots[buffer], GRAINS_MOST * 2, field.x, field.y, field.lit, place->flakes);
     p->level = 1;
     if (p->count) AddPrim(ot, p);
     haze(&field, mist, ot, buffer);             /* behind the grains, in front of the ground */
@@ -366,6 +369,9 @@ static const PortSetting k_settings[] = {
       .looks = 1, .locked = evil_locked, .play = EVIL_FIXED },
     { "depth_haze", &depth_haze, 0, 1, "a little haze between the far layers of each level, in the colour of what is furthest",
       SETTING_PICTURE, "DEPTH HAZE", "A LITTLE HAZE BETWEEN WHAT IS NEAR AND WHAT IS FAR",
+      .looks = 1, .locked = evil_locked, .play = EVIL_PART },
+    { "hard_light", &hard_light, 0, 1, "Evil Engine #9: the light behind the teeth shines through them, and all that stands before it throws a shadow",
+      SETTING_PICTURE, "HARD LIGHT", "EVIL ENGINE #9: LIGHT BETWEEN THE TEETH, WITH REAL SHADOWS",
       .looks = 1, .locked = evil_locked, .play = EVIL_PART },
     { "far_birds", &far_birds, 0, 1, "now and then a flock of birds passes, far away",
       SETTING_PICTURE, "FAR BIRDS", "NOW AND THEN A FLOCK OF BIRDS PASSES, FAR AWAY",

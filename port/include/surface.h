@@ -139,6 +139,32 @@ typedef struct LampPacket {
 } LampPacket;
 void SetLamps(LampPacket *p);
 
+/* A light far back in the picture, with real shadows: a ray goes out from it in each direction, and behind the first thing that
+ * one meets it is dark. Four packets: one after each of what is behind the light, what stands far away, and the ground, and one
+ * after all the rest (BEAMS_DRAW). What is drawn between two of them stands in the light's way, so nobody has to say what that is.
+ * What is near throws a dark shadow on all behind it, what is far a weaker one on the backdrop only. The picture right at the
+ * light says in which directions it shines the most: through a row of teeth it comes in beams. */
+enum { BEAMS_BEHIND, BEAMS_FAR, BEAMS_GROUND, BEAMS_DRAW, BEAM_GLOWS = 24 };
+typedef struct BeamGlow { short x, y, w, h, reach; float r, g, b; } BeamGlow;    /* its box on screen; so far it shines */
+typedef struct BeamPacket {
+    OwnPacket own;
+    int what;
+    float x, y, size;                   /* on screen; so many pixels wider the edge of a shadow gets with each: 0 = as sharp as it can be */
+    float wayX, wayY;                   /* all its rays go this way; 1 long, and neither is 0 */
+    float sun;                          /* the light itself is drawn, that bright; 0 = it is in the backdrop */
+    float fade;                         /* so far behind a thing its shadow is half full of haze, or a little more */
+    float body;                         /* up to so far from there it is seen itself, and no shadow is on it */
+    float r, g, b;                      /* of the air in the light, 0 to 1 and more */
+    float reach;                        /* so many pixels away it is half as strong */
+    const BeamGlow *glows;              /* what gives light itself: it is not in the way of this one, and shines a little */
+    int glowCount;
+    const Dot *motes;                   /* dust that is only seen in this light; r = how bright it is */
+    int moteCount;
+    float dark;                         /* so much is left of what is behind, where no light gets, 0 to 1 */
+    float hazeR, hazeG, hazeB;          /* and the haze there */
+} BeamPacket;
+void SetBeams(BeamPacket *p);
+
 /* Water as a net of points in space, already where the eye sees them. What is below it
  * is seen through it. */
 typedef struct NetPoint {

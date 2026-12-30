@@ -60,6 +60,7 @@ extern "C" void vapour_stage(int level, int stage) {
         stage = map.part;
     }
     lake_stage(level, stage, isMap ? &map : 0);
+    beams_stage(level, stage);
     lampsLevel = level;
     hiddenCount = 0;
     enabled = 0;
@@ -85,6 +86,7 @@ extern "C" void vapour_stage(int level, int stage) {
 extern "C" void vapour_layer(int number, void *grid, int among) {
     Drawable *d = (Drawable *)grid;
     lake_layer(number, grid);
+    beams_layer(number, grid);
     if (among && d->z < BEFORE_KLAYMEN && (!ground || d->z >= ground->z)) {
         ground = d;
         groundLayer = number;
@@ -154,14 +156,16 @@ extern "C" void vapour_begin(void *world) {
     if (enabled) {
         fog.burning = place->fires && vapour_fire_wanted();
         fog.foggy = place->fog && vapour_fog_wanted(place->level);
-        enabled = fog.burning || fog.foggy || (place == &own ? place->grains && vapour_also_wanted() : place->flakes ? vapour_also_wanted() : !place->fires && !place->fog && vapour_wanted());
+        enabled = fog.burning || fog.foggy || (place->grains == VAPOUR_MOTES && beams_here()) || (place == &own ? place->grains && vapour_also_wanted() : place->flakes ? vapour_also_wanted() : !place->fires && !place->fog && vapour_wanted());
         if (!g->paused) fog.liftCount = place->among ? lake_lifts(fog.lifts) : 0;
         enabled |= fog.liftCount > 0;
     }
     rains = g && g == world && !g->paused && lake_rains();
     if (rains) lake_dry();
     lamps = g && g == world && g->level.tileHeader && lamps_begin(lampsLevel, g->frame, g->paused);
-    vapour_collect = (enabled || rains || lamps) && !(g && g->paused);
+    int beams = g && g == world && beams_here();
+    if (beams && !g->paused) beams_begin();
+    vapour_collect = (enabled || rains || lamps || beams) && !(g && g->paused);
     if (!enabled) {
         eventCount = 0;
         now = 0;
@@ -254,6 +258,7 @@ extern "C" void vapour_sprite(void *entity) {
     Entity *e = (Entity *)entity;
     if ((rains || (enabled && fog.liftCount)) && InLevel(e)) Place(e);
     if (lamps && (InLevel(e) || (e->spriteId == SPR_OBJECT_FIRE_WALL && Sideways(e)))) lamps_see(e);    /* that one goes up and down with the screen */
+    if (beams_here() && InLevel(e)) beams_see(e);
     if (!enabled || !now) return;
     if (fog.burning) Burns(e);
     if (!InLevel(e)) return;
@@ -301,7 +306,10 @@ extern "C" void vapour_before(void *grid) {
     vapour_front(&fog, SCREEN->frame->ot, SCREEN->buffer);
 }
 
-extern "C" void vapour_lit(void *world, void *item) { if (lamps && world == g_pGameState) lamps_before(item, ground); }
+extern "C" void vapour_lit(void *world, void *item) {
+    if (world == g_pGameState) beams_before(item, ground);
+    if (lamps && world == g_pGameState) lamps_before(item, ground);
+}
 
 extern "C" void vapour_draw() {
     /* While he is made of clay again the level is not there, and so is its air. */

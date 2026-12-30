@@ -321,7 +321,7 @@ static int Here() {
     GameState *g = g_pGameState;
     return g && !evil_demo_plain(g->demo) && g->level.tileHeader;
 }
-static int Shown() { return Here() && lake && (lake == &haze ? vapour_haze_wanted() : lake->also ? vapour_also_wanted() : vapour_lake_wanted()); }
+static int Shown() { return Here() && lake && (lake == &haze ? vapour_haze_wanted() && !beams_here() : lake->also ? vapour_also_wanted() : vapour_lake_wanted()); }
 extern "C" int lake_hides(void *grid) {
     if (!grid || !Here()) return 0;
     for (int i = 0; i < ribbonCount; i++) if (ribbons[i].layer == grid) return vapour_also_wanted();

@@ -18,6 +18,8 @@ extern "C" void vapour_wisps(const VapourWisps *, int, int, unsigned, void *, in
 extern "C" void vapour_water(const VapourLake *, const VapourWater *, int, int, unsigned, void *, int) { }
 extern "C" int vapour_fog_wanted(int) { return 0; }
 extern "C" int vapour_lamps_wanted() { return 0; }
+extern "C" int vapour_beams_wanted() { return 0; }
+extern "C" void vapour_beams(const VapourBeam *, const VapourGlow *, int, int, void *, int) { }
 extern "C" int vapour_haze_wanted() { return 0; }
 extern "C" int vapour_birds_wanted() { return 0; }
 extern "C" void vapour_birds(const VapourBirds *, int, int, int, int, unsigned, void *, int) { }

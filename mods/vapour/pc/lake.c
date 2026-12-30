@@ -201,7 +201,7 @@ static float bed(int n, int strip, float size) { return size * (n + 0.5f + 0.34f
     "  gl_FragColor = vec4(colour, 1.0) * thick;\n" \
     "}\n"
 
-int lake_on = 1, lake_also, castle_fog, fire_light, light_strength = 100, depth_haze = 1, far_birds;
+int lake_on = 1, lake_also, castle_fog, fire_light, light_strength = 100, depth_haze = 1, far_birds, hard_light = 1;
 
 /* The numbers are those of PORT_LAKE, for tests. */
 static int wanted(int bit, int setting) {
@@ -311,6 +311,7 @@ int vapour_fog_wanted(int level) { return level == 20 ? wanted(16, castle_fog) :
 int vapour_birds_wanted(void) { return (vapour_own && !evil_classic()) || wanted(128, far_birds); }
 int vapour_haze_wanted(void) { return wanted(64, depth_haze); }
 int vapour_lamps_wanted(void) { return wanted(32, fire_light); }
+int vapour_beams_wanted(void) { return wanted(256, hard_light); }
 int vapour_gusts_wanted(void) { return wanted(8, 0); }
 
 /* A roll, a bank of mist lies in a few lines of the picture, and with a large window it takes long to go over all the others.

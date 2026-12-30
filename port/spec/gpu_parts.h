@@ -7,7 +7,7 @@
 typedef struct GpuPlace {
     int marginX, marginY;               /* game pixels around the original picture  */
     int x, y, w, h;                     /* where the picture is drawn now           */
-    GLuint fbo;
+    GLuint fbo, picture;                /* and the texture that it draws into       */
     int haveShader, haveFbo;
     float moveX, moveY;                 /* the level's own way between two steps. Not that of the layer whose turn it is: some have a drift */
 } GpuPlace;

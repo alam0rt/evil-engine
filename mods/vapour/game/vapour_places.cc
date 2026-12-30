@@ -43,6 +43,12 @@ extern "C" const VapourPlace vapour_places[] = {
     CASTLE(3, 115, 52),
     CASTLE(4, 115, 52),
     CASTLE(5, 115, 52),
+    /* Evil Engine #9: motes of dust in the hard light, and air that hardly moves. */
+    { 25, 1, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_MOTES, 1300, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
+    { 25, 2, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_MOTES, 1300, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
+    { 25, 3, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_MOTES, 1300, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
+    { 25, 4, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_MOTES, 1300, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
+    { 25, 5, 0, 0, 0, 1040, 0, 0, 0, 1, VAPOUR_MOTES, 1300, { 2, -1, 60, 170, 60, 26 }, 1, 0, 0 },
     FIRES(23),              /* Worm Graveyard: burning skulls */
 };
 extern "C" const int vapour_placeCount = COUNT(vapour_places);

@@ -15,7 +15,7 @@
 
 /* OpenGL 1.1, and shaders, without which no picture has its colours: the program ends if one is missing. */
 #define PORT_GL_NEEDED(X) \
-    X(AlphaFunc) X(Begin) X(BindTexture) X(BlendFunc) X(Clear) X(ClearColor) X(Color3ub) X(Color4f) X(Color4ub) \
+    X(AlphaFunc) X(Begin) X(BindTexture) X(BlendFunc) X(Clear) X(ClearColor) X(Color3ub) X(Color4f) X(Color4ub) X(ColorMask) \
     X(ColorPointer) X(CopyTexSubImage2D) X(DeleteTextures) X(Disable) X(DisableClientState) X(DrawArrays) \
     X(DrawElements) X(Enable) X(EnableClientState) X(End) X(Finish) X(GenTextures) X(GetIntegerv) X(GetString) \
     X(LoadIdentity) X(MatrixMode) X(NormalPointer) X(Ortho) X(PixelStorei) X(PopAttrib) X(PopMatrix) \
@@ -28,7 +28,7 @@
 
 /* 0 if the driver has none. Whoever calls them asks first. */
 #define PORT_GL_OPTIONAL(X) \
-    X(Uniform4f) X(Uniform4fv) X(Uniform3fv) X(ActiveTexture) X(BlendEquation) X(BlendColor) X(GenFramebuffers) X(BindFramebuffer) \
+    X(Uniform4f) X(Uniform4fv) X(Uniform3fv) X(ActiveTexture) X(BlendEquation) X(BlendColor) X(BlendFuncSeparate) X(GenFramebuffers) X(BindFramebuffer) \
     X(FramebufferTexture2D) X(CheckFramebufferStatus) X(BlitFramebuffer) X(GenQueries) X(BeginQuery) X(EndQuery) X(GetQueryObjectuiv)
 
 #define PORT_GL_POINTER(name) extern __typeof__(gl##name) *pgl##name;
@@ -48,6 +48,7 @@ void port_gl_none(void);                    /* instead: no picture at all */
 #define glBlendFunc              pglBlendFunc
 #define glClear                  pglClear
 #define glClearColor             pglClearColor
+#define glColorMask              pglColorMask
 #define glColor3ub               pglColor3ub
 #define glColor4f                pglColor4f
 #define glColor4ub               pglColor4ub
@@ -115,6 +116,7 @@ void port_gl_none(void);                    /* instead: no picture at all */
 #define glActiveTexture          pglActiveTexture
 #define glBlendEquation          pglBlendEquation
 #define glBlendColor             pglBlendColor
+#define glBlendFuncSeparate      pglBlendFuncSeparate
 #define glGenFramebuffers        pglGenFramebuffers
 #define glBindFramebuffer        pglBindFramebuffer
 #define glFramebufferTexture2D   pglFramebufferTexture2D

@@ -1,0 +1,81 @@
+/* Lights in the backdrop that throw shadows (pc/beams.c), and where they are. */
+#include "game.hh"
+#include "screen.hh"
+#include "events.h"
+#include "vapour.h"
+
+extern "C" const VapourBeam vapour_beamsOf[] = {
+    /* level, stage, x, y, which way it goes, size, fade, body; colour; reach, dark; haze in the dark; sun */
+    /* Evil Engine #9, each in the colours of its backdrop. Part 1: gold, from above. */
+    { 25, 1, 154, 14, -14, 100, 2, 230, 30, 135, 74, 18, 330, 34, 14, 8, 1, 20 },
+    /* Part 2: only the glass on the right glows, green. */
+    { 25, 2, 318, 88, -100, 48, 3, 200, 34, 52, 36, 5, 330, 40, 10, 6, 1, 55 },
+    { 25, 3, 238, 46, -55, 100, 2, 230, 30, 190, 72, 20, 430, 34, 17, 4, 0, 0 },    /* Part 3: between the teeth */
+    /* Part 4: he has gone on to the right, and it is far behind him now. */
+    { 25, 4, 34, 82, 100, 36, 2, 260, 24, 150, 52, 11, 420, 40, 20, 5, 0, 100 },
+    /* Part 5: another one, low on the right, and he runs towards it. */
+    { 25, 5, 302, 186, -100, -42, 2, 240, 40, 100, 9, 8, 380, 34, 14, 1, 2, 45 },
+};
+extern "C" const int vapour_beamCount = sizeof(vapour_beamsOf) / sizeof(vapour_beamsOf[0]);
+
+/* What shines besides all that is in vapour_shines.cc, but too little to light a room: the same rows. */
+static const VapourShine small[] = {
+    { 0xE8628689, 0, 99, 1, 42, 40, 105, 22 },      /* green bullets to be taken: their middle glows */
+};
+
+enum { BEFORE_ALL = 9000 };             /* the HUD */
+static const VapourBeam *beam;
+static void *backdrop;
+static int beamDrawn, glowCount;
+static VapourGlow glowList[MAX_GLOWS];
+
+extern "C" void beams_stage(int level, int stage) {
+    beam = 0;
+    backdrop = 0;
+    beamDrawn = 4;                          /* nothing yet */
+    for (int i = 0; i < vapour_beamCount; i++) if (vapour_beamsOf[i].level == level && vapour_beamsOf[i].stage == stage) beam = &vapour_beamsOf[i];
+}
+extern "C" void beams_layer(int number, void *grid) { if (number == 0) backdrop = grid; }
+extern "C" int beams_here() {
+    GameState *g = g_pGameState;
+    return beam && backdrop && g && !evil_demo_plain(g->demo) && g->level.tileHeader && vapour_beams_wanted();
+}
+static const VapourShine *Shines(const VapourShine *s, int count, Entity *e) {
+    for (; count; s++, count--) if (s->sprite == e->spriteId && e->frame >= s->first && e->frame <= s->last) return s;
+    return 0;
+}
+extern "C" void beams_see(void *entity) {
+    enum { WIDEST = 64 };                   /* of an explosion only the middle is clear */
+    Entity *e = (Entity *)entity;
+    const VapourShine *s = Shines(small, sizeof(small) / sizeof(small[0]), e);
+    int part = s ? 100 : 50;
+    if (!s) s = Shines(vapour_shines, vapour_shineCount, e);
+    if (!s || glowCount == MAX_GLOWS) return;
+    int left = e->flipX ? -e->box.l - e->box.r : e->box.l, top = e->flipY ? -e->box.t - e->box.b : e->box.t;
+    int w = e->box.r * (e->scaleX >> 8) >> 8, h = e->box.b * (e->scaleY >> 8) >> 8;
+    int x = e->WorldX() - g_pGameState->camX + (left * (e->scaleX >> 8) >> 8), y = e->WorldY() - g_pGameState->camY + (top * (e->scaleY >> 8) >> 8);
+    if (w > WIDEST) { x += (w - WIDEST) / 2; w = WIDEST; }
+    if (h > WIDEST) { y += (h - WIDEST) / 2; h = WIDEST; }
+    VapourGlow *g = &glowList[glowCount++];
+    g->x = x;
+    g->y = y;
+    g->w = w;
+    g->h = h;
+    g->reach = s->reach * part / 100;
+    g->r = s->r;
+    g->g = s->g;
+    g->b = s->b;
+}
+extern "C" void beams_begin() { glowCount = 0; }
+enum { BEHIND, FAR, GROUND, ALL };      /* as in the port's surface.h */
+static void Add(int what) { vapour_beams(beam, glowList, glowCount, what, SCREEN->frame->ot, SCREEN->buffer); }
+/* What is queued first is drawn last. */
+extern "C" void beams_before(void *item, void *ground) {
+    Drawable *d = (Drawable *)item;
+    if (!d) beamDrawn = ALL + 1;
+    if (!d || d->z >= BEFORE_ALL || !ground || !beams_here()) return;
+    if (beamDrawn == ALL + 1) { Add(ALL); beamDrawn = ALL; }
+    if (beamDrawn == GROUND) { Add(FAR); beamDrawn = FAR; }        /* the ground is before this one */
+    if (item == ground) { Add(GROUND); beamDrawn = GROUND; }
+    if (item == backdrop) Add(BEHIND);
+}

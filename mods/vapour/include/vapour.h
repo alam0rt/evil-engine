@@ -52,7 +52,7 @@ extern const unsigned vapour_shown[];
 extern const int vapour_shownCount;
 
 /* Loose grains in the air, by their number in pc/grains.c. */
-enum { VAPOUR_NOTHING, VAPOUR_SNOW, VAPOUR_DUST, VAPOUR_EMBERS };
+enum { VAPOUR_NOTHING, VAPOUR_SNOW, VAPOUR_DUST, VAPOUR_EMBERS, VAPOUR_MOTES };      /* motes: only where a hard light falls on them (VapourBeam) */
 
 typedef struct VapourPlace {
     unsigned char level, stage;         /* stage 0 = all of them. Level 0 = all without a row of their own */
@@ -228,6 +228,25 @@ typedef struct VapourWater {                /* where something runs into it, and
     int count;
 } VapourWater;
 void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int camX, unsigned time, void *ot, int buffer);
+
+/* ---- a hard light in the backdrop, with real shadows -------------------------
+ * The backdrop stands still, so the light does too: x, y on the screen, and a shadow's edge gets wider
+ * by `size` hundredths of a pixel with each, and `fade` pixels on much of it is haze again; the light is seen itself up to `body` pixels from there. Colour of the
+ * air in it in percent; so many pixels away it is half as strong; so many percent are left of the backdrop in the dark,
+ * and the haze there has a colour of its own. */
+typedef struct VapourBeam { unsigned char level, stage; short x, y, wayX, wayY, size, fade, body, r, g, b, reach, dark, hazeR, hazeG, hazeB, sun; } VapourBeam;    /* sun: none is painted there, so it is drawn, that bright in percent */
+extern const VapourBeam vapour_beamsOf[];
+extern const int vapour_beamCount;
+void beams_stage(int level, int stage);
+void beams_layer(int number, void *grid);
+void beams_begin(void);                      /* a new step */
+void beams_see(void *entity);               /* a sprite in the level: does it shine? */
+void beams_before(void *item, void *ground); /* it is drawn next, from front to back; at last 0 */
+int  beams_here(void);
+int  vapour_beams_wanted(void);
+typedef struct VapourGlow { short x, y, w, h, reach, r, g, b; } VapourGlow;   /* on screen; percent */
+enum { MAX_GLOWS = 24 };
+void vapour_beams(const VapourBeam *b, const VapourGlow *glows, int count, int what, void *ot, int buffer);     /* what has been drawn: BEAMS_... in surface.h */
 
 /* ---- what pc/ and psx/ have to say ---------------------------------------- */
 /* What shines on what is near it, in the level's pixels; the colour in percent. */
