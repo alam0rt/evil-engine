@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Evil Engine: before and after</title>
+<meta name="description" content="Skullmonkeys as it was in 1998, and with everything on that Evil Engine adds. Swipe between the two.">
+<meta property="og:title" content="Evil Engine: before and after">
+<meta property="og:description" content="Skullmonkeys as it was in 1998, and with everything on. Swipe between the two.">
+<meta property="og:image" content="https://alam0rt.github.io/evil-engine/rushmore-dusk-all.webp">
+<style>
+/* In the manner of Doo's Skullmonkeys pages of about 2000: one table on khaki, a brown column, black, grey bars, and a purple swirl at each heading. */
+:root{color-scheme:dark;--page:#776655;--brown:#443322;--bar:#222;--soft:#d3c8bb;--swirl:#b45ad6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -6 36 36' fill='none' stroke='%237f6e5c' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.1 12.5L10.7 12.2L10.5 11.6L10.5 10.9L10.9 10.1L11.6 9.5L12.7 9.3L13.8 9.5L14.9 10.3L15.6 11.5L15.8 13.0L15.4 14.5L14.3 15.9L12.7 16.8L10.8 17.0L8.8 16.4L7.1 15.0L6.0 12.9L5.9 10.5L6.7 8.1L8.4 6.1L10.9 4.9L13.8 4.7L16.6 5.7L18.9 7.8L20.3 10.8L20.4 14.1L19.2 17.3L16.8 20.0L13.4 21.5L9.6 21.6'/%3E%3C/svg%3E") 0 0/72px;color:#fff;font:16px/1.5 Arial,Helvetica,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.2;margin:0;text-wrap:balance}h1{font-size:26px}h2{font-size:21px}
+h2{display:flex;gap:10px;align-items:center}
+h2::before{content:"";flex:none;width:28px;height:28px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b45ad6' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.1 12.5L10.7 12.2L10.5 11.6L10.5 10.9L10.9 10.1L11.6 9.5L12.7 9.3L13.8 9.5L14.9 10.3L15.6 11.5L15.8 13.0L15.4 14.5L14.3 15.9L12.7 16.8L10.8 17.0L8.8 16.4L7.1 15.0L6.0 12.9L5.9 10.5L6.7 8.1L8.4 6.1L10.9 4.9L13.8 4.7L16.6 5.7L18.9 7.8L20.3 10.8L20.4 14.1L19.2 17.3L16.8 20.0L13.4 21.5L9.6 21.6'/%3E%3C/svg%3E") center/contain no-repeat}
+p{margin:0}a{color:#fff}
+.table{max-width:1560px;margin:28px auto;display:grid;grid-template-columns:264px minmax(0,1fr)}
+aside{background:var(--brown);padding:20px}
+.stay{position:sticky;top:20px;display:grid;gap:18px;max-height:calc(100vh - 40px);overflow-y:auto}
+aside p,nav a{font-size:15px}
+nav a{display:block;padding-block:5px}
+main{background:#000;padding:24px;display:grid;gap:56px}
+section{display:grid;gap:14px;scroll-margin-top:16px}
+section>p{color:var(--soft);max-width:72ch}
+details{background:var(--bar)}
+details+details{margin-top:6px}
+summary{cursor:pointer;padding:12px 14px;list-style-position:inside}
+summary::marker{color:var(--swirl)}
+summary:hover{background:#2e2e2e}
+details p{padding:0 14px 12px;color:var(--soft);max-width:78ch}
+.swipe{--at:50%;position:relative;width:100%;aspect-ratio:2;background:#000;overflow:hidden;touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none}
+.swipe img,.swipe canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.swipe .was{clip-path:inset(0 calc(100% - var(--at)) 0 0)}
+.swipe canvas{opacity:0}.swipe.moves canvas{opacity:1}
+.line{position:absolute;inset-block:0;left:var(--at);width:4px;margin-left:-2px;background:#fff;pointer-events:none}
+.line::after{content:"";position:absolute;top:50%;left:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:var(--brown) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b45ad6' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.1 12.5L10.7 12.2L10.5 11.6L10.5 10.9L10.9 10.1L11.6 9.5L12.7 9.3L13.8 9.5L14.9 10.3L15.6 11.5L15.8 13.0L15.4 14.5L14.3 15.9L12.7 16.8L10.8 17.0L8.8 16.4L7.1 15.0L6.0 12.9L5.9 10.5L6.7 8.1L8.4 6.1L10.9 4.9L13.8 4.7L16.6 5.7L18.9 7.8L20.3 10.8L20.4 14.1L19.2 17.3L16.8 20.0L13.4 21.5L9.6 21.6'/%3E%3C/svg%3E") center/30px no-repeat;border:3px solid #fff}
+.tag{position:absolute;bottom:10px;padding:4px 10px;background:#000c;font-size:14px;font-weight:700;pointer-events:none}
+.tag.l{left:10px}.tag.r{right:10px}
+.swipe input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
+.swipe:focus-within{outline:3px solid var(--swirl);outline-offset:2px}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 16px;border:0;background:var(--bar);color:#fff;cursor:pointer}
+button:hover{background:#000}
+:is(button,a,summary):focus-visible{outline:3px solid var(--swirl);outline-offset:2px}
+@media(max-width:860px){.table{margin:0;grid-template-columns:minmax(0,1fr)}.stay{position:static;max-height:none}nav{columns:2}main{padding:16px 12px;gap:44px}.swipe{aspect-ratio:3/2;margin-inline:-12px;width:auto}.swipe img,.swipe canvas{object-fit:cover}}
+</style>
+</head>
+<body>
+<div class="table">
+<aside><div class="stay">
+  <h1>SkullMonkeys: before and after</h1>
+  <img src="smbosses.gif" width="136" height="99" alt="A drawing of a monster that is mostly teeth">
+  <p>Left, the game as it was in 1998. Right, the same moment in <a href="https://github.com/alam0rt/evil-engine">Evil Engine</a> with everything on. Drag the line.</p>
+  <nav id="all" aria-label="All scenes"></nav>
+  <button id="motion" type="button">Stop the motion</button>
+</div></aside>
+<main id="scenes">
+<section id="more">
+  <h2>What else is new</h2>
+  <div>
+  <details><summary>A wide window shows more of the level, up to a little over 32:9.</summary><p>The game goes on working with 320 by 240 pixels. Up to 272 more are drawn on each side, and what is out there is woken earlier. Menus, bosses and the counters keep their places.</p></details>
+  <details><summary>It moves smoothly, on screens faster than 50 Hz.</summary><p>The game still takes 50 steps a second. In between, each sprite and layer is drawn part of the way to where it goes next, and far layers move by less than a pixel.</p></details>
+  <details><summary>Klaymen can handle like in a modern platformer, quicker, and more forgiving jumps.</summary><p>A jump still counts a moment after the edge or just before landing. How heavy he is can be set. Off, he moves as in 1998. The camera has a calmer mode as well.</p></details>
+  <details><summary>Fire, water and shadows, all worked out in shaders.</summary><p>What burns heats the air: smoke curls up, slides along ceilings and is lit by the flames. Reflections have waves that answer to what lands in the water. There are soft shadows on the ground, and walls with depth have no bends or steps.</p></details>
+  <details><summary>Sound with a place, echoes, distance, headphones.</summary><p>Sounds from beyond the picture are quieter and duller. Indoor levels echo, each in its own way. With headphones a sound from one side reaches the other ear a little later.</p></details>
+  <details><summary>A level editor, and maps by chance, with its own ways to play them.</summary><p>Any level can be changed while it is played. The generator makes whole maps in the style of the official ones and checks that Klaymen can get through. Maps are shared as small files; there is a free fall from space and a shooter seen from above, too.</p></details>
+  <details><summary>Saves, replays, ghosts and lobbies, and phantoms of your deaths.</summary><p>The buttons of your quickest run of each stage are kept, and can be watched or raced as a ghost. Lobbies work in the same network or over the internet; nothing goes out before you open that page.</p></details>
+  <details><summary>The original is still in there, byte for byte.</summary><p>The game's code is decompiled, and matches the disc when it is built for the PlayStation. The PC program is built from an unchanged copy of it; everything here is a mod on top that can be left out. Some of the mods also run on a PlayStation.</p><p>Checks play each change against the original for thousands of steps and compare the game's memory.</p></details>
+  </div>
+</section>
+<section id="about">
+  <h2>How this was made</h2>
+  <div>
+  <details><summary>Both sides are the same game, played with the same buttons.</summary>
+  <p>Each scene is played twice by the same program, and it is checked that Klaymen is in the same place in every step. Left is Klassic. Right is the wide view with all effects at their finest; the settings the game starts with are a little lighter. The calmer camera and the modern handling are off, or the two would not line up.</p>
+  <p>Nothing on the right comes from outside: it is worked out while you play, or made of what is on the disc.</p></details>
+  </div>
+  <p>You need your own Skullmonkeys disc; the program does not contain the game. <a href="https://github.com/alam0rt/evil-engine#playing">How to play it</a></p>
+  <p>This is a project by fans. Skullmonkeys was made by The Neverhood, Inc. and belongs to its owners. The page looks the way it does in memory of <a href="https://web.archive.org/web/20210904134941/http://doo.nomoretangerines.com/nevhood/smbosses.htm">Doo's Skullmonkeys pages</a>, and the monster in the brown column is Doo's.</p>
+</section>
+</main>
+</div>
+<script>
+{
+const scenes = [{"name": "rushmore-dusk", "title": "Monk Rushmore, part 5", "line": "A sea of clouds, and sunlight that throws real shadows.", "how": ["The clouds are not pictures. A fragment shader lays eight banks behind each other, each made of balls that melt into one another. Where they are, how large they are and how they fold comes from noise that moves with the wind, and each point is lit by the slope of the cloud there.", "The nearest bank is worked out first; where it covers everything, the one behind it is skipped.", "For the shadows the picture's alpha notes which layer each pixel belongs to: backdrop, far, ground or sprite. What is near is drawn into a small mask, and the mask is pushed away from the sun in steps of 1, 2, 4 and so on up to 256 pixels, weaker and wider each time. That gives soft shadows in the haze in nine cheap passes."]}, {"name": "elevated-night", "title": "Elevated Structure of Terror, part 5", "line": "A day goes by over the five parts, and ends over a lake of clouds.", "how": ["Each part has its own sun: a place, a colour, a reach and how much haze there is, one line in a table. In the last part it is the moon of Soar Head, read from the disc and made smaller.", "Wisps of the lake pour through the towers. Each follows a curve of up to 16 points over a floor, up a wall or out of a window. For every pixel the shader finds the nearest place on the curve and draws noise that flows along it. Now and then one pours back into itself.", "The backdrop, the level and who walks about are darkened by different amounts, so Klaymen can still be seen at night."]}, {"name": "castle", "title": "Castle de los Muertos", "line": "A pale light behind swirling red fog, and towers that go on into the distance.", "how": ["The far towers are a small level of their own. While the level loads, the map generator builds it from the Castle's own tiles; it is shrunk, lit once and kept as a picture.", "Fog drifts in front of those towers. What is far is also blurred, by the mean of twelve points around each pixel, and nothing near may get into that mean, so the edges of the walls stay sharp.", "The walls get their warm edge from the shadow mask: a pixel is bright if the pixels towards the light are open."]}, {"name": "mines", "title": "Ynt Mines", "line": "What was black behind the shafts is now a whole mine, with Ynts at work in it.", "how": ["The halls are maps of their own. While the level loads, the map generator digs them from the mine's own tiles, at three depths; each is shrunk, lit once and kept as a picture, and goes by at its own speed.", "The workers and lifts in them are the level's own sprites, drawn very small. Between the depths there is haze, so what is far is fainter.", "Nothing of it takes part in the game: Klaymen, the enemies and their timing are the same."]}, {"name": "science", "title": "Science Center, part 1", "line": "A little haze between the far hills, and scenery that glides instead of jumping.", "how": ["Most levels have this haze. Up to three thin sheets of slow noise lie between the far layers of the backdrop, in the colour of what is furthest, so each layer is a little fainter than the one before it.", "Now and then a few birds go by, far behind.", "Far layers move by parts of a pixel. The original cuts those off, so its hills stand still and then jump by a whole pixel."]}, {"name": "engine", "title": "Evil Engine #9", "line": "The painted light now shines, and the machines stand in its way.", "how": ["The game runs through the picture along 2,048 rays, pixel by pixel, away from the light. A small table keeps where each ray meets something, where it comes out again, and the same for what is far behind.", "Each pixel looks its ray up. Right behind a machine its shadow is sharp; further on it gets wider, because the light is not a point, and fills with haze.", "The dust is made of single grains that only show where a ray of light reaches them. The machines in the distance are built from the level's own tiles while it loads."]}, {"name": "shards", "title": "Shards", "line": "Shafts of light come in from above, and what stands in one throws a shadow.", "how": ["The shafts are part of the same table of rays: one of its lines says how bright the shaft is that a ray lies in. Finer rays inside them shift slowly, and each has a warmer and a colder side.", "Unlike in Evil Engine #9 the room is no darker for it. Shadows are only seen inside a shaft, faint and blue."]}, {"name": "garden", "title": "Ynt Death Garden, part 5", "line": "The sun goes down from part to part, until fireflies light the plants.", "how": ["The colours of the tiles and of the sprites are multiplied before anything is drawn, by a tone of its own for each part.", "Fireflies near the level are lamps. A sprite is brightest at the edge that faces a lamp: the shader looks a few pixels that way in the sprite's own picture, and where there is nothing, the light gets in.", "Those among the far plants are only points, and the pollen of the earlier parts is gone by then."]}, {"name": "elevated-day", "title": "Elevated Structure of Terror, part 2", "line": "The clouds start far below, and the way goes down to them.", "how": ["It is the same lake of clouds as at night, tied to how high the camera is. The painted clouds of this part are left out.", "Klaymen and the stones throw shadows into the haze. Small things throw weaker ones: the shader counts how much there is around a pixel before it lets it cast one."]}, {"name": "sno", "title": "Sno", "line": "The village goes on into the distance.", "how": ["The huts far away are a level of their own, built from Sno's own tiles by the map generator while the level loads, at several depths and scales.", "Long banks of mist lie between the depths. In part 3 it snows: each flake is a grain with a weight that the wind carries, and that stays on the ground until something stirs it."]}, {"name": "soar", "title": "Soar Head", "line": "Vapour that whoever flies through it pushes aside.", "how": ["This is a real flow of air. Speed and smoke live on a grid of 128 by 64 cells. In every step they are carried along, small eddies are given back, and the pressure is solved in eight Jacobi passes.", "Every sprite that moves pushes the air, and each beat of a wing pushes it down. It costs about 0.2 ms of processor time in each step.", "Two strips of cloud from the disc are left out for it. The PlayStation build has a simpler one, on a grid of 10 by 8 shaded quads."]}, {"name": "eggs", "title": "Ynt Eggs", "line": "Mist lies on the lake, and drifts with the wind.", "how": ["Each strip of mist is three sheets that stand on the water one behind the other. The further away, the flatter, the higher in the picture and the slower they are.", "The mist is noise that is bent by other noise, so it curls instead of only sliding by."]}];
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const main = document.getElementById('scenes'), nav = document.getElementById('all'), motion = document.getElementById('motion');
+let moving = !calm.matches;
+const all = [];
+const make = (tag, set = {}, ...inside) => { const e = Object.assign(document.createElement(tag), set); e.append(...inside); return e; };
+
+scenes.forEach((s, i) => {
+  const lazy = i ? 'lazy' : 'eager';
+  const canvas = make('canvas', { width: 1920, height: 960 });
+  const range = make('input', { type: 'range', min: 0, max: 100, step: 1, value: 50, id: 'at-' + s.name });
+  range.setAttribute('aria-label', s.title + ': how much of it is shown as it was');
+  const video = make('video', { muted: true, loop: true, playsInline: true, preload: 'none', src: s.name + '.mp4' });
+  const box = make('div', { className: 'swipe' },
+    make('img', { src: s.name + '-all.webp', loading: lazy, alt: s.title + ' with everything on. ' + s.line }),
+    make('img', { className: 'was', src: s.name + '-klassic.webp', loading: lazy, alt: s.title + ' as it was in 1998' }),
+    canvas, make('span', { className: 'tag l', textContent: 'Klassic, 4:3' }), make('span', { className: 'tag r', textContent: 'Everything on' }),
+    make('div', { className: 'line' }), range);
+  main.insertBefore(make('section', { id: s.name }, make('h2', { textContent: s.title }), box,
+    make('details', {}, make('summary', { textContent: s.line }), ...s.how.map(p => make('p', { textContent: p })))), document.getElementById('more'));
+  nav.append(make('a', { href: '#' + s.name, textContent: s.title }));
+
+  const it = { box, video, canvas, pen: canvas.getContext('2d'), at: 0.5, touched: false, seen: false, since: 0 };
+  all.push(it);
+  const put = at => { it.at = Math.min(1, Math.max(0, at)); box.style.setProperty('--at', it.at * 100 + '%'); range.value = Math.round(it.at * 100); };
+  it.put = put;
+  const follow = e => { const r = box.getBoundingClientRect(); it.touched = true; put((e.clientX - r.left) / r.width); };
+  box.addEventListener('pointerdown', e => { if (e.button) return; box.setPointerCapture(e.pointerId); follow(e); });
+  box.addEventListener('pointermove', e => { if (box.hasPointerCapture(e.pointerId)) follow(e); });
+  range.addEventListener('input', () => { it.touched = true; put(range.value / 100); });
+  video.addEventListener('playing', () => box.classList.add('moves'));
+});
+
+/* The film has both pictures in it, one above the other: they cannot get out of step. */
+const draw = it => {
+  const v = it.video, w = v.videoWidth, h = v.videoHeight / 2, c = it.canvas;
+  if (!w || v.readyState < 2) return;
+  const cut = Math.round(it.boxAt() * w);
+  it.pen.drawImage(v, 0, h, w, h, 0, 0, c.width, c.height);
+  if (cut > 0) it.pen.drawImage(v, 0, 0, cut, h, 0, 0, cut * c.width / w, c.height);
+};
+/* On a phone the sides are cut off, so where the line is in the box is not where it is in the picture. */
+for (const it of all) it.boxAt = () => {
+  const r = it.box.clientWidth / it.box.clientHeight;
+  return r >= 2 ? it.at : 0.5 + (it.at - 0.5) * r / 2;
+};
+
+const play = it => { if (it.seen && moving) it.video.play().catch(() => {}); else it.video.pause(); };
+const watch = new IntersectionObserver(list => {
+  for (const e of list) {
+    const it = all.find(a => a.box === e.target);
+    it.seen = e.isIntersecting;
+    if (it.seen && !it.since) it.since = performance.now();
+    play(it);
+  }
+}, { threshold: 0.35 });
+for (const it of all) watch.observe(it.box);
+
+/* Until somebody takes it, the line goes over once by itself. */
+const turn = now => {
+  for (const it of all) if (it.seen) {
+    const t = (now - it.since) / 1000 - 0.8;
+    if (moving && !it.touched && t > 0 && t < 5) it.put(0.5 + 0.42 * Math.sin(t / 5 * 2 * Math.PI));
+    draw(it);
+  }
+  requestAnimationFrame(turn);
+};
+requestAnimationFrame(turn);
+
+const say = () => { motion.textContent = moving ? 'Stop the motion' : 'Play the motion'; };
+motion.addEventListener('click', () => { moving = !moving; say(); all.forEach(play); });
+say();
+}
+</script>
+</body>
+</html>
