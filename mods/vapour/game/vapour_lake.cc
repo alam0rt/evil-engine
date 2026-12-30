@@ -233,9 +233,16 @@ static void OwnSky(const EvilAir *a) {
     if (!lake) return;
     int first = haze.strips[haze.strips[0] == NO_STRIP];
     if (a->birds) {
-        VapourBirds b = { (u8)levelNow, (u8)stageNow, (u8)first, (u8)a->birds, (u8)a->most, 4, 26, 30, 110,
-                          (u8)(a->skyR / 5 + 8), (u8)(a->skyG / 5 + 8), (u8)(a->skyB / 5 + 8), 0, 0, 0, 0 };
-        ownBirds = b;
+        static const VapourBirds flock = { 0, 0, 0, 0, 0, 4, 26, 30, 110 };      /* filled in here, it would need memset, which a PlayStation has not */
+        ownBirds = flock;
+        ownBirds.level = levelNow;
+        ownBirds.stage = stageNow;
+        ownBirds.layer = first;
+        ownBirds.every = a->birds;
+        ownBirds.most = a->most;
+        ownBirds.r = a->skyR / 5 + 8;
+        ownBirds.g = a->skyG / 5 + 8;
+        ownBirds.b = a->skyB / 5 + 8;
         birds = &ownBirds;
     }
     if (!a->sky || !a->thick) return;
@@ -553,7 +560,7 @@ extern "C" int lake_lifts(short *x, short *wide) {
         LayerDef *d = LayerIn(steams->near);        /* he is lifted where it is when it is in the middle of the screen */
         *wide = 26;
         for (int i = 0; i < steamCount[1] && n < MAX_LIFTS; i++) {
-            int at = 160 + (int)((steamAt[1][i] - 160) * 65536LL / d->scrollX) - g_pGameState->camX;
+            int at = 160 + (steamAt[1][i] - 160) * 65536 / d->scrollX - g_pGameState->camX;
             if (at > -200 && at < 520) x[n++] = at;
         }
         return n;
