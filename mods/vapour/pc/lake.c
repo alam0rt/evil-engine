@@ -159,13 +159,15 @@ static const float heapLine[LAKE_STRIPS] = { 172, 186, 208, 246 }, heapSize[LAKE
     "const float STRIP = " strip ", LINE = " line ", SIZE = " size ";\n" \
     AIR_NOISE WHIRL PUFFS \
     "void main() {\n" \
-    "  vec2 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125)).xy;\n" \
+    "  vec4 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125));\n" \
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, x = gl_TexCoord[0].x, y = gl_TexCoord[0].y, t = uLight.w;\n" \
+    "  float round_ = max(STRIP - 1.0, 0.0) * 0.5;\n"                       /* the near banks go round what stands in them */ \
+    "  x -= round_ * air.w;\n" \
     "  vec4 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875));\n" \
     "  int squalls = shade.a > 1.01 ? 4 : 0;\n" \
     "  vec4 all = vec4(0.0);\n" \
     "  for (int i = 0; i < 2; i++) {\n" \
-    "    float roll = STRIP * 3.0 + 2.0 * float(i), s = (roll + 0.5) / 12.0, line = LINE + float(i) * SIZE * 1.15;\n" \
+    "    float roll = STRIP * 3.0 + 2.0 * float(i), s = (roll + 0.5) / 12.0, line = LINE + float(i) * SIZE * 1.15 + round_ * SIZE * 1.25 * air.z;\n" \
     "    vec2 up_ = vec2(0.0);\n" \
     "    for (int j = 0; j < squalls; j++) {\n" \
     "      vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375));\n" \
@@ -231,6 +233,7 @@ static void catch_some(float before, float t, float gone, int camX, const Vapour
     int most = lake->also == ALSO_WOODS ? 1 : lake->also ? 2 : 3;
     static const unsigned char many[8] = { 0, 2, 0, 1, 2, 0, 3, 1 };       /* as strong as the gusts in air.c */
     int turn = (int)(t / 10), i, j, k;
+    if (lake->also == ALSO_HEAPS && lake->sky) return;       /* a lake lies still */
     for (i = 0; i < many[turn & 7] && i < most; i++) {
         float at = turn * 10 + 1.2f + 1.7f * i;
         static const float place[3] = { 30, 160, -120 };                /* so that they do not cross */
@@ -256,6 +259,30 @@ static void catch_some(float before, float t, float gone, int camX, const Vapour
  * hard a gust is there. 1: the squalls: which roll (-1 = none), where on screen, how far up, a number of its own; then how far
  * up it has let go, and how much of the roll it has. 2: how each leans, from its foot to its top. 3: the colour of a cloud where no light falls on it, and 2 = there is a squall. */
 static struct { SurfaceTable *before; int camX, went; } was;    /* the same one step ago */
+/* A bank goes round what stands in it: a hollow there, which goes on for a while behind it, and more before it, where the wind
+ * comes from, the right. cell[2]: so far down, in its size; cell[3]: so many pixels to the side. */
+static const unsigned char *stands;
+static int standCount;
+void vapour_stands(const unsigned char *much, int count) { stands = much; standCount = count; }
+static void round_them(float x, float *cell) {
+    float hole = 0, behind = 0, before = 0, side = 0;
+    int i, from = (int)floorf((x - 200) / 16), to = (int)ceilf((x + 240) / 16);
+    if (from < 0) from = 0;
+    if (to > standCount) to = standCount;
+    for (i = from; i < to; i++) {
+        float d = x - (i * 16 + 8), much = stands[i] / 100.0f;
+        if (much <= 0) continue;
+        hole += much * expf(-d * d / 1100) * 0.40f;
+        if (d < 0) behind += much * expf(d / 60) * 0.20f;
+        before += much * expf(-(d - 62) * (d - 62) / 1300) * 0.35f;
+        side += much * d / 60 * expf(-d * d / 3600) * 0.5f;
+    }
+    hole = 1 - expf(-1.6f * hole);
+    behind = 1 - expf(-behind);
+    before = 1 - expf(-before);
+    cell[2] = hole + (1 - hole) * (0.45f * behind - 0.55f * before);
+    cell[3] = 26 * side / (1 + fabsf(side));
+}
 static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
     static float cells[2][ACROSS * 4 * 4], went[ACROSS * 4 * 4], allBefore;
     static SurfaceTable tables[2], before = { .bend = went, .w = ACROSS, .h = 4 };
@@ -285,6 +312,7 @@ static SurfaceTable *breeze(const VapourLake *lake, unsigned time, int camX) {
         for (n = 0; n < LATE; n++) gone += (middle[n] - air_wind(t - n * 0.4f, x)) * 0.4f * (1 - n / (float)LATE) * speed;
         row[i * 4] = gone;
         row[i * 4 + 1] = part(gust);
+        if (standCount) round_them(x + camX, &row[i * 4]);
     }
     for (i = 0; i < SQUALLS; i++) {
         const struct Squall *s = &squalls[i];
@@ -413,6 +441,7 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
     tops[strip] = -down;
     air_sheet(p, shader, covers ? breeze(lake, time, camX) : 0, woods ? camX * nears[strip] : camX, -lake->down - down, time);
     p->covers = covers;
+    p->air = lake->also == ALSO_HEAPS && lake->sky;
     p->level = woods ? nears[strip] : 0;
     p->down = sinks / 65536.0f;
     p->grow = size_of(lake);

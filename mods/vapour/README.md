@@ -86,6 +86,8 @@ Nothing is worked out while no fire and no smoke is near the picture. Heat and s
 | `pc/air.c`, `pc/air.h` | what all of it shares: the noise of every shader, and the one wind |
 | `pc/lake.c` | what is only drawn, far behind the level: strips of mist, tendrils, water, smoke, falls |
 | `pc/shroud.c`, `pc/clouds.h` | the cumulus clouds and the dark lid of Monk Rushmore; the billows and swirls they share with `lake.c` |
+| `pc/moon.c` | the moon of Soar Head, read from the disc and made smaller, for the sky of another level |
+| `pc/streams.c` | a little of the lake of clouds that goes through a tower: over the floor, up a wall, out of a window |
 | `pc/flow.c` | the PC's solver. It knows no screen, level or sprite |
 | `pc/mist.c` | lays the solver's grid over the picture, or among the walls of the level, and turns pushes into its cells |
 | `pc/ground.c` | where in the level there is no air |
@@ -210,6 +212,12 @@ the camera and the wind, never with a layer that drifts by itself: that starts o
 When more than 240 lines are in view the port enlarges and moves each layer of a backdrop by its own amount (`wide_layers.cc`). What is drawn
 on a layer has to follow it: `vapour_follow(layer)` before, `vapour_follow(0)` after. `vapour_whole(1)` keeps all of a still backdrop in view
 and goes on beside it in the mirror.
+
+In the Elevated Structure of Terror a day goes by, with `lighting` (`vapour_beams.cc`): the sun is high in part 1, golden in 3, and sets in 4; 5 is
+night. `sky` says that a light is in the open air: shade is cool, only a thin line of light is on edges, and tiles before Klaymen do not count as
+sprites. `tone` is what the evening leaves of the painted colours; sprites keep more. Shadows go out from the sun to all sides (`fans`).
+With `deep_places` part 5 has a lake of clouds at the height of its platforms (`InLevel` in `vapour_lake.cc`): the near bank goes with the level, the
+furthest hardly moves, and the moon stands on that one. The near banks go round what stands in them (`FindStands`), and a little of the lake goes through each tower (`streamsAt`).
 
 Ynt Death Garden has haze between its three rows of plants (`HAZE` in `lake.c`): thicker at the back, rising very slowly, with
 light that comes in aslant from above.

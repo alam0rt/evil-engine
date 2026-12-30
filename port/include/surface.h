@@ -83,6 +83,7 @@ typedef struct LightPacket {
     const SurfaceTable *before;         /* `flow` one step ago, as large: between two steps it is on its way; or 0 */
     int covers;                         /* 0 = light, which is added. 1 = it hides what is behind it, by its alpha, which its
                                          * colour has been multiplied with */
+    int air;                            /* 1 = and it is no thing of its own for a BeamPacket: it counts as what is behind it */
     int soft;                           /* 1 = one pixel for one of the game's is enough */
     float level, down;                  /* it goes with the level to the sides and down, also between two steps: 1 = as fast */
     float grow, much;                   /* uSize: so many times as large, and so much of it; 0 = 1 */
@@ -186,6 +187,8 @@ typedef struct BeamPacket {
      * shadow down through the haze, most where that is thick. With this or `fans` shadows are soft, and those of small things soon gone. */
     float day;
     int fans;                           /* it comes towards us: its rays go out from x, y to all sides, not along `way` */
+    float sky;                          /* 0 to 1: in the open air. Shade is cool, from the light of the sky, not red from haze; what is far keeps its shape in the light */
+    float toneR, toneG, toneB;          /* so much is left of what is painted, 0 to 1: evening and night. Sprites keep more. All 0 = all */
 } BeamPacket;
 void SetBeams(BeamPacket *p);
 

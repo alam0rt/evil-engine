@@ -1153,7 +1153,8 @@ static void place_between(u_char *p) {
 struct tile_corner { float x, y, u, v, tpage, clut, r, g, b; };
 #define TILES_MAX 4096
 static struct tile_corner s_tiles[TILES_MAX * 4], s_glass[TILES_MAX * 4];
-static int s_tile_count, s_glass_count, s_glass_rate;
+static int s_tile_count, s_glass_count, s_glass_rate, s_tiles_ground;
+void gpu_tiles_ground(int on) { s_tiles_ground = on; }
 
 static void tiles_draw(const struct tile_corner *c, int count) {
     glVertexPointer(2, GL_FLOAT, sizeof(*c), &c->x);
@@ -1172,7 +1173,9 @@ static void tiles_flush(void) {
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glEnableClientState(GL_COLOR_ARRAY);
     blend_for_abe(0, 0);
+    if (s_tiles_ground && pglBlendColor && pglBlendFuncSeparate) pglBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, 0x8003 /* GL_CONSTANT_ALPHA */, GL_ONE_MINUS_SRC_ALPHA);
     tiles_draw(s_tiles, s_tile_count);
+    if (s_tiles_ground) blend_for_abe(0, 0);
     if (s_glass_count) {
         blend_for_abe(1, (unsigned)s_glass_rate << 5);
         tiles_draw(s_glass, s_glass_count);
@@ -1721,6 +1724,7 @@ DRAWENV *PutDrawEnv(DRAWENV *env) {
     s_draw_env = *env;
 #if GPU_USE_GL
     gpu_tone(0, 0);
+    gpu_tiles_ground(0);
     if (env->isbg) {
         static int last = -1;
         int rgb = (env->r0 << 16) | (env->g0 << 8) | env->b0;

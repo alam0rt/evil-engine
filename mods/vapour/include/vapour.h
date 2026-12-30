@@ -155,7 +155,8 @@ typedef struct VapourLake {
     unsigned char also;                     /* not Ynt Eggs, a setting of its own: its strips stay, and the mist
                                              * lies between them; ALSO_WATER = and its water mirrors what is above */
     unsigned char sky;                      /* clouds hang down to about this line, over what stands far away; 0 = none.
-                                             * ALSO_SKY: 1 = they go up and down at speeds of their own */
+                                             * ALSO_SKY: 1 = they go up and down at speeds of their own;
+                                             * ALSO_HEAPS: 1 = a lake at the height of the platforms */
     unsigned char at;                       /* the water lies before this layer, and over what is behind it */
     unsigned char thick;                    /* 1 = the mist is high, and curls. ALSO_HAZE: so many percent of it, and without rays of light; 0 = all */
     unsigned short hide;                    /* layers it takes the place of, a bit for each */
@@ -232,6 +233,14 @@ int  vapour_gusts_wanted(void);              /* in Worm Graveyard; Ynt Eggs alwa
 /* goX, goY: how fast its layer goes with the camera, 0x10000 = as it does. No floats here: the console has none. */
 /* Monk Rushmore: large clouds that drift past the far mountain, which is that layer; alone = there is none. Their colour and wind are those of the sea.
  * front: those before it, or those behind. x, y: where on the screen it is. */
+/* A little of the lake of clouds that goes through a tower: the places in the level that it comes past, 180 by 180 pixels at most, and how wide it is
+ * there. The floor or the wall is to its left. From place `outside` on it is before
+ * the front wall, which else hides it; 0 = nowhere. Colour in percent. */
+enum { STREAM_POINTS = 12 };
+typedef struct VapourStream { unsigned char level, stage, r, g, b, count, outside; struct { short x, y; unsigned char wide; } at[STREAM_POINTS]; } VapourStream;
+void vapour_stream(int n, const VapourStream *from, int outside, int camX, int camY, unsigned time, void *ot, int buffer);     /* n: 0 for the first of them, and so on */
+void vapour_stands(const unsigned char *much, int count);       /* for each column of tiles of the level, how much stands in the clouds there, in percent; count 0 = nothing */
+void lake_ground(void);                     /* before the level's own layer, and behind who walks there */
 typedef struct VapourShroud { unsigned char level, stage, layer, alone; } VapourShroud;
 /* A lid of clouds over the painted sky, which ends at y; its layer is the sky. */
 void vapour_lid(const VapourLake *sea, int y, int camX, unsigned time, void *ot, int buffer);
@@ -257,8 +266,11 @@ void vapour_water(const VapourLake *lake, const VapourWater *with, int down, int
  * by `size` hundredths of a pixel with each, and `fade` pixels on much of it is haze again; the light is seen itself up to `body` pixels from there. Colour of the
  * air in it in percent; so many pixels away it is half as strong; so many percent are left of the backdrop in the dark,
  * and the haze there has a colour of its own. */
-typedef struct VapourBeam { unsigned char level, stage; short x, y, wayX, wayY, size, fade, body, r, g, b, reach, dark, hazeR, hazeG, hazeB, sun, shafts, day, fans; } VapourBeam;    /* sun: none is painted there, so it is drawn, that bright in percent */
+typedef struct VapourBeam { unsigned char level, stage; short x, y, wayX, wayY, size, fade, body, r, g, b, reach, dark, hazeR, hazeG, hazeB, sun, shafts, day, fans, sky, toneR, toneG, toneB, moon; } VapourBeam;    /* sun: none is painted there, so it is drawn, that bright in percent */
 /* fans: it comes towards us, so shadows go out from x, y to all sides. */
+/* moon: not 0 = that of Soar Head stands there, so many pixels wide. */
+/* tone: so many percent are left of all that is painted, for the evening and the night; all 0 = as it is. */
+/* sky: in the open air, so far in percent: the sky lights what is in the shade, which is cooler then and not as dark. */
 /* day: not 0 = daylight from above, that strong in percent; x, y, reach and sun are not used. */
 /* shafts: not 0 = it comes in from above, in shafts, in the place of that layer of flat ones, and goes with the camera as that did. */
 extern const VapourBeam vapour_beamsOf[];
@@ -270,10 +282,13 @@ void beams_begin(void);                      /* a new step */
 void beams_see(void *entity);               /* a sprite in the level: does it shine? */
 void beams_before(void *item, void *ground); /* it is drawn next, from front to back; at last 0 */
 int  beams_here(void);
+void beams_tone(unsigned char *rgb);        /* a colour of the picture, as the evening or the night leaves it */
+int  lake_shore(void);                      /* so many pixels lower the horizon is, where a lake of clouds has one */
 int  vapour_beams_wanted(void);
 typedef struct VapourGlow { short x, y, w, h, reach, r, g, b; } VapourGlow;   /* on screen; percent */
 enum { MAX_GLOWS = 24 };
 /* backdrop: the layer that the light is painted on. */
+void vapour_moon(void *sky, int x, int y, int size, void *ot, int buffer);
 void vapour_beams(const VapourBeam *b, void *backdrop, const VapourGlow *glows, int count, int what, void *ot, int buffer);     /* what has been drawn: BEAMS_... in surface.h */
 /* After the last of them: where in the layer the screen begins, how far apart they are; goX, goY as for vapour_falls. */
 void vapour_shafts(int x, int y, int apart, int goX, int goY, unsigned time, int buffer);

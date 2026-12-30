@@ -53,6 +53,8 @@ extern "C" const VapourLake vapour_lakes[] = {
     /* and one with its mountain in the still picture: all of them lie before that, only a few and low, so that it is seen */
     { 16, 5, { NO_STRIP, 0, 0, 0 }, 16, 76, 50, 24, 0, 0, 0, { 42, 26, 38 }, ALSO_HEAPS, 0, 0, 0, 0 },
     { 16, 6, { 2, 4, 4, 10 }, 0, 80, 70, 48, 0, 0, 0, { 44, 66, 112 }, ALSO_HEAPS, 0, 0, 0, 1 << 2 | 1 << 3 | 1 << 4 | 1 << 9 | 1 << 10 },
+    /* Elevated Structure of Terror, the night: a lake of clouds, whose near edge laps at the platforms and goes round them. The painted clouds are left out: before the moon they were a smudge. */
+    { 10, 5, { 0, 1, 1, 2 }, 0, 84, 84, 84, 0, 0, 0, { 62, 68, 82 }, ALSO_HEAPS, 1, 0, 0, 1 << 0 | 1 << 1 },
     /* The hot dog factory: sludge, with crusts that drift on it and a smog that smells. */
     { 8, 1, { 1, 3, 7, 8 }, -10, 8, 7, 3, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER, 0, 0, 1 },
     { 8, 3, { 1, 3, 6, 7 }, -10, 8, 7, 3, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER, 0, 0, 1 },
@@ -253,6 +255,27 @@ static void OwnSky(const EvilAir *a) {
     lake = &ownLake;
 }
 
+/* What stands in the lake of clouds: for each column of tiles, how much of it is where the near bank is, in percent. */
+static void FindStands() {
+    enum { FROM = 510 / 16, TO = 620 / 16, MOST = 256 };
+    static u8 much[MOST];
+    GameState *g = g_pGameState;
+    int count = 0;
+    for (int x = 0; x < MOST; x++) much[x] = 0;
+    for (int i = 0; i < g->level.LayerCount(); i++) {
+        LayerDef *d = g->level.Layer(i);
+        if (d->skip || d->kind == 3 || d->scrollX != 0x10000 || d->scrollY != 0x10000) continue;
+        u16 *map = g->level.Tilemap(i);
+        for (int x = 0; x < d->area.r && d->area.l + x < MOST; x++) {
+            int at = d->area.l + x, n = 0;
+            for (int y = FROM; y <= TO; y++) if (y >= d->area.t && y < d->area.t + d->area.b) n += (map[(y - d->area.t) * d->area.r + x] & 0xFFF) != 0;
+            n = n > 1 ? 100 : n * 65;
+            if (n > much[at]) much[at] = n;
+            if (at >= count) count = at + 1;
+        }
+    }
+    vapour_stands(much, count);
+}
 extern "C" void lake_stage(int level, int stage, const EvilAirMap *map) {
     deepCount = ribbonCount = pourCount = 0;
     levelNow = level;
@@ -264,6 +287,7 @@ extern "C" void lake_stage(int level, int stage, const EvilAirMap *map) {
     shroudGrids[0] = shroudGrids[1] = lidGrid = 0;
     birdGrid = nearBirdGrid = beeGrid = 0;
     vapour_no_flakes();
+    vapour_stands(0, 0);
     liftCount = 0;
     for (int i = 0; i < LAKE_STRIPS; i++) strips[i] = 0;
     for (int i = 0; i < 16; i++) hiddenGrids[i] = woodGrids[i] = 0;
@@ -296,6 +320,7 @@ extern "C" void lake_stage(int level, int stage, const EvilAirMap *map) {
         return;
     }
     if (!lake) FindHaze();
+    if (lake && lake->also == ALSO_HEAPS && lake->sky) FindStands();
 }
 static const VapourStrip *StripOf(int number) {
     if (stageNow == 4 || stageNow == 5) return 0;
@@ -403,10 +428,12 @@ extern "C" void lake_layer(int number, void *grid) {
     hiddenGrids[number & 15] = lake && (lake->hide >> number & 1) ? grid : 0;
     for (int i = 0; lake && i < LAKE_STRIPS; i++) if (lake->strips[i] == number) strips[i] = grid;
 }
-static int Here() {
+static int There() {
     GameState *g = g_pGameState;
     return g && !evil_demo_plain(g->demo) && g->level.tileHeader;
 }
+/* While he dies there is only he, on black. */
+static int Here() { return There() && !g_pGameState->deathShown; }
 static int Shown() { return Here() && lake && (lake == &haze ? vapour_haze_wanted() && !beams_here() : lake->also ? vapour_also_wanted() : vapour_lake_wanted()); }
 extern "C" int lake_hides(void *grid) {
     if (!grid || !Here()) return 0;
@@ -421,16 +448,25 @@ extern "C" int lake_hides(void *grid) {
 
 /* Its backdrop stands still, so they have speeds of their own: so many percent of the camera's, to the side and down. */
 static const short fallSpeeds[LAKE_STRIPS][2] = { { 6, 12 }, { 20, 32 }, { 55, 68 }, { 130, 150 } };
+/* A lake of clouds (ALSO_HEAPS with `sky`) lies in the level, not in its backdrop: its far shore hardly moves, and its near one goes with the platforms.
+ * Where each bank is when the camera is at lakeCamera, from its own line in lake.c; and thousandths of the camera's speed. */
+enum { LAKE_CAMERA = 352 };
+static const short lakeLines[LAKE_STRIPS] = { -30, -22, -14, -15 }, lakePaces[LAKE_STRIPS] = { 62, 200, 550, 1000 };
+static int InLevel() { return lake && lake->also == ALSO_HEAPS && lake->sky; }
+static int Risen(int i) { return ((LAKE_CAMERA - g_pGameState->camY) * lakePaces[i]) / 1000; }
+extern "C" int lake_shore() { return InLevel() ? Risen(0) : 0; }
 static int Side(int i) {
+    if (InLevel()) return lakePaces[i] * 65536 / 1000;
     static const short paces[2][LAKE_STRIPS] = { { 30, 60, 130, 330 }, { 12, 30, 60, 130 } };       /* thousandths; and for those that lie before the still picture */
     if (lake->also == ALSO_HEAPS) return paces[lake->strips[i] == 0][i] * 65536 / 1000;
     return lake->also == ALSO_SKY && lake->sky ? fallSpeeds[i][0] * 65536 / 100 : LayerIn(lake->strips[i])->scrollX; }
-static int Sink(int i) { return lake->also == ALSO_SKY && lake->sky ? fallSpeeds[i][1] * 65536 / 100 : LayerIn(lake->strips[i])->scrollY; }
+static int Sink(int i) { return InLevel() ? lakePaces[i] * 65536 / 1000 : lake->also == ALSO_SKY && lake->sky ? fallSpeeds[i][1] * 65536 / 100 : LayerIn(lake->strips[i])->scrollY; }
 
 /* The lake of Ynt Eggs does not go up and down with the camera. The others do, each strip as the layer whose
  * place it takes, and the sludge as its furthest crust. */
 static int StripDown(int i) {
     LayerDef *d = LayerIn(lake->strips[i]);
+    if (InLevel()) return lakeLines[i] + Risen(i);
     /* In a wood its ground, which is seen at the bottom of the level */
     if (lake->also == ALSO_WOODS) return 210 + 7 * i + (((g_pGameState->levelBottom - 240 - g_pGameState->camY) * d->scrollY) >> 16);
     return lake->also ? -((g_pGameState->camY * Sink(i)) >> 16) : 0;
@@ -476,7 +512,7 @@ extern "C" int lake_back(int level, int colour) {
 }
 /* The sky between the plants is the colour behind all layers. It goes with the tints, or what is far would be lighter than it. */
 enum { GARDEN = 11, BEFORE_ALL = 9000 };        /* the HUD */
-static int Light() { return Here() && levelNow == GARDEN ? vapour_garden_light() : 64; }
+static int Light() { return There() && levelNow == GARDEN ? vapour_garden_light() : 64; }
 static int Lit(int colour) { colour = colour * Light() / 64; return colour > 255 ? 255 : colour; }
 /* Where the original left the sprites much darker than the ground they stand on: the ground's tint, for them. */
 static const struct { unsigned char level, stage, tint[3]; } spritesAt[] = {
@@ -484,7 +520,7 @@ static const struct { unsigned char level, stage, tint[3]; } spritesAt[] = {
 };
 static const unsigned char *Sprites() {
     for (int i = 0; i < (int)COUNT(spritesAt); i++)
-        if (spritesAt[i].level == levelNow && spritesAt[i].stage == stageNow && Here() && vapour_beams_wanted()) return spritesAt[i].tint;
+        if (spritesAt[i].level == levelNow && spritesAt[i].stage == stageNow && There() && vapour_beams_wanted()) return spritesAt[i].tint;
     return 0;
 }
 extern "C" void lake_tone(void *item) {
@@ -664,6 +700,31 @@ static void Strip(const VapourLake *how, int i) {
     vapour_lake(how, i, StripDown(i), lake->also ? Sink(i) : 0, Side(i), g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
 static int Nearer(int i) { return lake->also == ALSO_HEAPS && i == LAKE_STRIPS - 1 && lake->strips[i] && strips[i]; }
+/* Through the three towers, from the right to the left as the wind goes. */
+static const VapourStream streamsAt[] = {
+    /* in over the ledge, along the floor, and down over the sill */
+    { 10, 5, 100, 112, 132, 10, 6, { { 196, 462, 9 }, { 184, 432, 10 }, { 170, 414, 9 }, { 148, 409, 8 }, { 124, 408, 7 }, { 98, 410, 8 }, { 80, 413, 8 }, { 70, 424, 8 }, { 72, 448, 9 }, { 80, 480, 11 } } },
+    /* in at the door, up the wall at the back, and out of the window */
+    { 10, 5, 100, 112, 132, 11, 8, { { 660, 540, 9 }, { 640, 517, 10 }, { 612, 508, 9 }, { 580, 507, 8 }, { 554, 502, 8 }, { 541, 484, 8 }, { 526, 474, 7 }, { 502, 476, 7 }, { 480, 476, 7 }, { 464, 462, 8 }, { 456, 428, 11 } } },
+    /* in over the ledge, along the floor, up the wall and along under the ceiling */
+    { 10, 5, 100, 112, 132, 11, 0, { { 1096, 548, 9 }, { 1088, 520, 10 }, { 1070, 508, 9 }, { 1046, 507, 8 }, { 1010, 508, 8 }, { 976, 507, 8 }, { 950, 500, 9 }, { 942, 474, 9 }, { 946, 444, 8 }, { 966, 430, 8 }, { 1004, 428, 9 } } },
+};
+static void Streams(int outside) {
+    GameState *g = g_pGameState;
+    for (int i = 0; i < (int)COUNT(streamsAt); i++) {
+        static VapourStream each[COUNT(streamsAt)];
+        if (streamsAt[i].level != levelNow || streamsAt[i].stage != stageNow || (outside && !streamsAt[i].outside)) continue;
+        each[i] = streamsAt[i];
+        if (outside) {                              /* there the night does not get to it, as to the nearest bank */
+            beams_tone(&each[i].r);
+            each[i].r = each[i].r * 4 / 5;
+            each[i].g = each[i].g * 3 / 4;
+            each[i].b = each[i].b * 3 / 5;
+        }
+        vapour_stream(i, &each[i], outside, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
+    }
+}
+extern "C" void lake_ground() { if (Here() && InLevel() && Shown()) Streams(0); }
 extern "C" void lake_front(void *item) {
     static u8 done;
     if (!item) done = 0;
@@ -671,9 +732,17 @@ extern "C" void lake_front(void *item) {
     done = 1;
     /* A sea of clouds is one scene, with its sky and its mountain. */
     int whole = Here() && lake && lake->also == ALSO_HEAPS && Shown();
-    vapour_whole(whole);
+    vapour_whole(whole && shroud);
     /* Its nearest bank is before the level, and so before the shadows that it throws. */
-    if (whole && Nearer(LAKE_STRIPS - 1)) Strip(lake, LAKE_STRIPS - 1);
+    if (whole && Nearer(LAKE_STRIPS - 1)) {
+        static VapourLake near;                 /* the light of the night does not get to it, so it has to have that itself */
+        near = *lake;
+        beams_tone(near.deep);
+        beams_tone(&near.r);
+        Strip(&near, LAKE_STRIPS - 1);
+        vapour_follow(0);
+        if (InLevel()) Streams(1);
+    }
     if (Here() && Blooms() && Shown()) Pollen(POLLEN_FRONT);
 }
 static void Before(void *grid) {

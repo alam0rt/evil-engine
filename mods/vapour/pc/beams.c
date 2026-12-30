@@ -45,6 +45,10 @@ void vapour_beams(const VapourBeam *b, void *backdrop, const VapourGlow *glows, 
     p->shafts = 0;
     p->day = b->day / 100.0f;
     p->fans = b->fans;
+    p->sky = b->sky / 100.0f;
+    p->toneR = b->toneR / 100.0f;
+    p->toneG = b->toneG / 100.0f;
+    p->toneB = b->toneB / 100.0f;
     p->glows = lists[buffer];
     p->glowCount = what == BEAMS_DRAW ? count : 0;
     if (b->day) air = b->day / 100.0f;

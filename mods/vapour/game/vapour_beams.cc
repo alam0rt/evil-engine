@@ -22,6 +22,14 @@ extern "C" const VapourBeam vapour_beamsOf[] = {
     { 16, 2, 0, 0, 26, 100, 9, 170, 0, 52, 106, 26, 0, 72, 0, 0, 0, 0, 0, 100 },
     { 16, 3, 0, 0, 26, 100, 9, 170, 0, 116, 84, 66, 0, 72, 0, 0, 1, 0, 0, 100 },
     { 16, 6, 0, 0, 26, 100, 9, 170, 0, 110, 104, 88, 0, 72, 0, 0, 1, 0, 0, 100 },
+    /* Elevated Structure of Terror: a day goes by. The sun is large in the haze, up on the right, where the towers are painted lit from. */
+    { 10, 1, 214, 8, -100, 62, 3, 160, 34, 104, 90, 62, 480, 66, 4, 6, 10, 80, 0, 0, 1, 100 },
+    { 10, 2, 252, 14, -100, 62, 3, 180, 35, 118, 90, 54, 450, 62, 5, 6, 10, 85, 0, 0, 1, 100 },
+    { 10, 3, 286, 24, -100, 62, 3, 200, 36, 130, 88, 44, 420, 58, 5, 6, 9, 90, 0, 0, 1, 100 },
+    /* It sets, red and low, */
+    { 10, 4, 296, 112, -100, 40, 3, 240, 42, 142, 54, 20, 330, 50, 9, 5, 12, 100, 0, 0, 1, 100, 78, 58, 62 },
+    /* and at last there is the moon, over a lake of clouds. */
+    { 10, 5, 246, 121, -100, 62, 3, 200, 32, 40, 52, 82, 300, 62, 2, 3, 7, 55, 0, 0, 1, 100, 26, 30, 47, 72 },
     /* Ynt Death Garden: only a little, the way of the rays that its haze has. */
     { 11, 1, 0, 0, -62, 100, 9, 170, 0, 74, 78, 26, 0, 80, 0, 0, 0, 0, 0, 35 },
     { 11, 2, 0, 0, -62, 100, 9, 170, 0, 74, 78, 26, 0, 80, 0, 0, 0, 0, 0, 35 },
@@ -48,22 +56,26 @@ static const VapourBeam *beam;
 static void *backdrop, *flat;            /* flat: the layer that shafts take the place of */
 static int flatNumber, beamDrawn, glowCount;
 static VapourGlow glowList[MAX_GLOWS];
+static void *slow[8];                   /* the layers that are far away: they move slower than the level */
+static int slowCount;
 
 extern "C" void beams_stage(int level, int stage) {
     beam = 0;
     backdrop = flat = 0;
+    slowCount = 0;
     beamDrawn = 4;                          /* nothing yet */
     for (int i = 0; i < vapour_beamCount; i++) if (vapour_beamsOf[i].level == level && vapour_beamsOf[i].stage == stage) beam = &vapour_beamsOf[i];
 }
 extern "C" void beams_layer(int number, int own, void *grid) {
     if (number == 0) backdrop = grid;
+    if (g_pGameState->level.Layer(own)->scrollX < 0x10000 && slowCount < 8) slow[slowCount++] = grid;
     if (!beam || !beam->shafts || number != beam->shafts) return;
     flat = grid;
     flatNumber = own;
 }
 extern "C" int beams_here() {
     GameState *g = g_pGameState;
-    return beam && backdrop && g && !evil_demo_plain(g->demo) && g->level.tileHeader && vapour_beams_wanted();
+    return beam && backdrop && g && !evil_demo_plain(g->demo) && g->level.tileHeader && !g->deathShown && vapour_beams_wanted();
 }
 extern "C" int beams_hides(void *grid) { return grid && grid == flat && beams_here(); }
 static const VapourShine *Shines(const VapourShine *s, int count, Entity *e) {
@@ -93,21 +105,42 @@ extern "C" void beams_see(void *entity) {
     g->b = s->b;
 }
 extern "C" void beams_begin() { glowCount = 0; }
+extern "C" void beams_tone(unsigned char *rgb) {
+    if (!beam || !beam->toneR || !beams_here()) return;
+    rgb[0] = rgb[0] * beam->toneR / 100;
+    rgb[1] = rgb[1] * beam->toneG / 100;
+    rgb[2] = rgb[2] * beam->toneB / 100;
+}
+/* The moon stands on the horizon. */
+static const VapourBeam *Now() {
+    static VapourBeam low;
+    if (!beam->moon) return beam;
+    low = *beam;
+    low.y += lake_shore();
+    return &low;
+}
 enum { BEHIND, FAR, GROUND, ALL };      /* as in the port's surface.h */
 static void Add(int what) {
     GameState *g = g_pGameState;
-    vapour_beams(beam, backdrop, glowList, glowCount, what, SCREEN->frame->ot, SCREEN->buffer);
+    vapour_beams(Now(), backdrop, glowList, glowCount, what, SCREEN->frame->ot, SCREEN->buffer);
     if (what != ALL || !flat) return;
     LayerDef *d = g->level.Layer(flatNumber);
     vapour_shafts(((g->camX * d->scrollX) >> 16) - d->area.l * 16, ((g->camY * d->scrollY) >> 16) - d->area.t * 16, d->w * 16, d->scrollX, d->scrollY, g->frame, SCREEN->buffer);
+}
+/* In the open air, only layers that are far away: a tower has tiles behind its ground, too. */
+static int Far(void *item) {
+    if (!beam->sky) return 1;
+    for (int i = 0; i < slowCount; i++) if (slow[i] == item) return 1;
+    return 0;
 }
 /* What is queued first is drawn last. */
 extern "C" void beams_before(void *item, void *ground) {
     Drawable *d = (Drawable *)item;
     if (!d) beamDrawn = ALL + 1;
+    if (!d && beams_here() && beam->moon) vapour_moon(backdrop, beam->x, Now()->y, beam->moon, SCREEN->frame->ot, SCREEN->buffer);     /* behind all else */
     if (!d || d->z >= BEFORE_ALL || !ground || !beams_here()) return;
     if (beamDrawn == ALL + 1) { Add(ALL); beamDrawn = ALL; }
-    if (beamDrawn == GROUND) { Add(FAR); beamDrawn = FAR; }        /* the ground is before this one */
+    if (beamDrawn == GROUND && Far(item)) { Add(FAR); beamDrawn = FAR; }        /* the ground is before this one */
     if (item == ground) { Add(GROUND); beamDrawn = GROUND; }
     if (item == backdrop) Add(BEHIND);
 }

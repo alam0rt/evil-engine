@@ -153,6 +153,12 @@ extern "C" const VapourField *vapour_air() { return enabled && now && place->amo
 
 extern "C" void vapour_begin(void *world) {
     GameState *g = g_pGameState;
+    if (g && g == world && g->deathShown) {         /* only he is there, on black */
+        enabled = rains = lamps = eventCount = 0;
+        now = 0;
+        vapour_collect = 0;
+        return;
+    }
     enabled = place && g && g == world && !evil_demo_plain(g->demo) && g->level.tileHeader;
     if (enabled) {
         fog.burning = place->fires && vapour_fire_wanted();
@@ -302,6 +308,7 @@ extern "C" int vapour_depth(void *world) {
 
 /* Behind Klaymen, and before the ground: what is queued first is drawn last. */
 extern "C" void vapour_before(void *grid) {
+    if (grid && grid == ground) lake_ground();
     if (!enabled || !now || grid != ground || !place->among) return;
     groundDrawn = 1;
     vapour_front(&fog, SCREEN->frame->ot, SCREEN->buffer);

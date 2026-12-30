@@ -189,7 +189,7 @@ static void light_draw(const OwnPacket *own) {
     box_only(&c, &at, at.x, at.y, at.w, at.h, 0);
     blend_for_abe(1, ADDED);
     if (p->covers) glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    if (s_beams_have == BEAMS_DRAW) glColorMask(1, 1, 1, 0);        /* mist before the ground: what is near is told by the alpha */
+    if (s_beams_have == BEAMS_DRAW || p->air) glColorMask(1, 1, 1, 0);        /* mist before the ground: what is near is told by the alpha */
     if (texture) {
         port_budget_draws("enlarge");
         pglUseProgram(0);
@@ -361,7 +361,7 @@ enum { RAYS = 2048, LINE_NEAR = 0, LINE_FAR, LINE_OPEN, LINE_SHAFTS, LINES };
 #define BEAM_PLACES \
     "#version 120\n" \
     "uniform sampler2D uScene, uBlocks, uHits, uLit;\n" \
-    "uniform vec4 uShown, uFrom, uLight, uTint, uWay, uShaft, uDay;\n"    /* margins and size in game pixels; the light: x, y, how soft, how far it is \
+    "uniform vec4 uShown, uFrom, uLight, uTint, uWay, uShaft, uDay, uTone;\n"    /* margins and size in game pixels; the light: x, y, how soft, how far it is \
         seen itself; which way it goes, how wide the table is, how bright the light is drawn */ \
     "vec2 place(vec2 p) { vec2 t = (p + uShown.xy) / uShown.zw; return vec2(t.x, 1.0 - t.y); }\n" \
     /* Its column, and how far along its ray; and what is there: far, how dark its shadow is, out, how much light is left then. */ \
@@ -512,7 +512,9 @@ static const char k_solid[] = BEAM_PLACES BEAM_LAYERS
     "  if (all > 0.0) {\n"
     "    float much = 0.0, i;\n"
     "    for (i = 0.5; i < 16.0; i += 1.0) much += is(p + 24.0 * sqrt(i / 16.0) * vec2(cos(i * 2.39996), sin(i * 2.39996))) / 16.0;\n"
-    "    all *= mix(0.12, 1.0, smoothstep(0.25, 0.85, much));\n"
+    "    all *= mix(mix(0.12, 0.45, uDay.z), 1.0, smoothstep(0.25, 0.85, much));\n"
+    /* The sun is a disc, not a point: what is before it only takes some of its light, see open_. Its shadow begins beside it. */
+    "    all *= mix(1.0, smoothstep(0.5, 1.6, length(p - uFrom.xy) / uFrom.w), uDay.z);\n"
     "  }\n"
     "  gl_FragColor = vec4(all);\n"
     "}\n";
@@ -533,6 +535,9 @@ static const char k_soft[] = BEAM_PLACES BEAM_LAYERS FLOW_WAY
     "  vec2 p = gl_TexCoord[0].xy, way = way_(p);\n"
     "  float rim = 0.0;\n"
     "  if (is_near(texture2D(uScene, place(p)).a)) rim = 1.0 - 0.45 * texture2D(uHits, place(p - 1.5 * way)).r - 0.35 * texture2D(uHits, place(p - 3.0 * way)).r - 0.20 * texture2D(uHits, place(p - 5.0 * way)).r;\n"
+    "  if (rim > 0.0 && uDay.z > 0.0) {\n"       /* only a thin line: the air is bright all around */
+    "    rim = mix(rim, 0.35 * (1.0 - texture2D(uHits, place(p - 1.2 * way)).r), uDay.z);\n"
+    "  }\n"
     "  gl_FragColor = vec4(1.0 - texture2D(uBlocks, place(p)).r, 1.0, rim, 0.0);\n"
     "}\n";
 static const char k_beams[] = BEAM_PLACES BEAM_LAYERS
@@ -540,24 +545,25 @@ static const char k_beams[] = BEAM_PLACES BEAM_LAYERS
     "void main() {\n"
     "  vec2 p = gl_TexCoord[0].xy, t = place(p), d = p - uFrom.xy;\n"
     "  vec4 scene = texture2D(uScene, t), lit = texture2D(uLit, t);\n"
-    "  vec3 now = scene.rgb;\n"
+    "  vec3 now = scene.rgb * mix(uTone.rgb, vec3(1.0), scene.a > 0.85 ? 0.35 : 0.0);\n"     /* who moves has to be seen at night, too */
     "  float far = length(d);\n"
     "  float open = open_();\n"
     "  vec3 light = uLight.rgb * open / (1.0 + far * far / (uLight.w * uLight.w));\n"
     /* The dark is not black: light that has been thrown about in the haze gets there, the redder the further it came. */
-    "  vec3 dark = uHaze.x * vec3(1.55, 0.85, 0.55), haze = uHaze.yzw / (1.0 + far / (2.0 * uLight.w));\n"
+    "  vec3 dark = uHaze.x * mix(vec3(1.55, 0.85, 0.55), vec3(0.90, 0.96, 1.30), uDay.z), haze = uHaze.yzw / (1.0 + far / (2.0 * uLight.w));\n"
     "  if (is_near(scene.a)) {\n"                                        /* near: dark against the light, but for its edge */
     /* On who walks about only a thin line of it, or it would hide what he looks like. */
     "    vec3 edge = scene.a > 0.85 ? lit.b * lit.b * (0.10 + 1.6 * now) : lit.b * (0.45 + 5.0 * now);\n"
-    "    now = 1.0 - (1.0 - now) * exp(-light * edge);\n"
+    "    vec3 veil = 0.30 * uDay.z * uLight.rgb * exp(-far / (2.2 * uFrom.w));\n"     /* the glow of the sun spills over what is before it */
+    "    now = 1.0 - (1.0 - now * mix(vec3(1.0), vec3(1.05, 0.99, 0.90), uDay.z)) * exp(-light * edge - veil);\n"
     "  } else if (is_far(scene.a)) {\n"                                                          /* far: in the shade of what is near, and in the haze */
     "    now *= mix(dark, vec3(0.80), lit.r * open);\n"
     "    now = 1.0 - (1.0 - now) * exp(-haze * 0.6 * (1.0 - lit.r) - light * lit.r * (0.16 + lit.a * (0.25 + 3.0 * now)));\n"
     "  } else {\n"                                                                          /* the backdrop: what is far throws a weaker shadow */
     "    float all = max(lit.r * mix(0.50, 1.0, lit.g) * open, exp(-far * far / (3.0 * uFrom.w * uFrom.w)));\n"
     "    float in_ = far / uFrom.w;\n"          /* a small sun, and its glow in the haze; what is painted there stands before it */
-    "    vec3 sun = uWay.w * mix(uLight.rgb, vec3(1.7, 1.25, 0.6), now.g) * (0.25 + 2.2 * now) * (2.5 * exp(-in_ * in_) + 1.1 / (1.0 + 0.35 * in_ * in_));\n"
-    "    now = 1.0 - (1.0 - now * mix(dark, vec3(1.0), all)) * exp(-haze * (1.0 - all) - light * all - sun);\n"
+    "    vec3 sun = uWay.w * mix(uLight.rgb, mix(vec3(1.7, 1.25, 0.6), 1.3 * uLight.rgb, uTone.a), now.g) * (0.25 + 2.2 * now) * (2.5 * exp(-in_ * in_) + 1.1 / (1.0 + 0.35 * in_ * in_));\n"
+    "    now = 1.0 - (1.0 - now * mix(dark, vec3(1.0), all)) * exp(-haze * (1.0 - all) - light * all * mix(vec3(1.0), 0.15 + 0.75 * now, uDay.z) - sun);\n"
     "  }\n"
     "  gl_FragColor = vec4(now, 1.0);\n"
     "}\n";
@@ -653,7 +659,9 @@ static void beam_program(GLuint program, const BeamPacket *p, const GpuPlace *at
     set4(program, "uWay", p->wayX, p->wayY, (float)(VIEW_W + 2 * at->marginX + VIEW_H + 2 * at->marginY), p->sun);
     set4(program, "uShaft", p->shaftX - at->moveX * p->shaftGoX, p->shaftY - at->moveY * p->shaftGoY, p->shafts, p->time - gpu_back() * p->pace);
     set4(program, "uHaze", p->dark, p->hazeR, p->hazeG, p->hazeB);
-    set4(program, "uDay", p->day, (float)p->fans, 0, 0);
+    set4(program, "uDay", p->day, (float)p->fans, p->sky, 0);
+    if (p->toneR > 0) set4(program, "uTone", p->toneR, p->toneG, p->toneB, 1);
+    else set4(program, "uTone", 1, 1, 1, 0);
 }
 /* What is drawn goes into those lines of that texture from now on. */
 static int draw_into(GLuint fbo, const OwnTexture *t, int line, int lines) {
@@ -733,6 +741,7 @@ static void beams_draw(const OwnPacket *own) {
     if (!tried) for (tried = 1, i = 0; i < PROGRAMS; i++) programs[i] = field_program(sources[i]);
     for (i = 0; i < PROGRAMS; i++) if (!programs[i]) return;
     if (!fbo) pglGenFramebuffers(1, &fbo);
+    if (p->what == BEAMS_BEHIND || p->what == BEAMS_DRAW) gpu_tiles_ground(0);
     if (p->what == BEAMS_BEHIND) s_beams_have = 0;
     else if (s_beams_have != p->what) return;       /* one of them is missing */
     port_budget_draws("beams: layers");
@@ -749,6 +758,7 @@ static void beams_draw(const OwnPacket *own) {
         set4(programs[WEAKER], "uTint", p->what == BEAMS_FAR ? OF_FAR : OF_GROUND, 0, 0, 0);
         whole(&at);
         glColorMask(1, 1, 1, 1);
+        if (p->what == BEAMS_GROUND) gpu_tiles_ground(p->sky > 0);     /* a tower has tiles before Klaymen, too */
         s_beams_have = p->what + 1;
         pglUseProgram(0);
         blend_for_abe(0, 0);
@@ -768,7 +778,9 @@ static void beams_draw(const OwnPacket *own) {
         on_unit(UNIT_BLOCKS, blocks.name);
         if (p->day <= 0) {                  /* daylight is not in the picture, so nothing can be before it */
             port_budget_draws("beams: rays");
-            draw_into(fbo, &hits, 0, LINES);
+            /* Fans go another way, and only need to know how much of the light is seen. */
+            if (p->fans) draw_into(fbo, &hits, LINE_OPEN, 1);
+            else draw_into(fbo, &hits, 0, LINES);
             beam_program(programs[HITS], p, &at);
             whole(&at);
         }
@@ -783,7 +795,7 @@ static void beams_draw(const OwnPacket *own) {
             glows_out(programs[SOLID], p, &at);
             whole(&at);
             beam_program(programs[FLOW_ON], p, &at);
-            for (step = 1; step <= 128; step *= 2, now ^= 1) {
+            for (step = 1; step <= (p->sky > 0 ? 256 : 128); step *= 2, now ^= 1) {
                 on_unit(UNIT_BLOCKS, flow[now].name);
                 draw_into(fbo, &flow[now ^ 1], 0, h / PER_PIXEL);
                 set4(programs[FLOW_ON], "uTint", (float)step, expf(-step / p->fade), 0, 0);
