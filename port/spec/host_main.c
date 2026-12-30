@@ -111,7 +111,7 @@ static int host_sdl_init(void) {
         SDL_SetHintWithPriority(SDL_HINT_VIDEODRIVER, "wayland,x11", SDL_HINT_DEFAULT);
     }
 #endif
-    if (g_portJob == PORT_JOB_VERIFY) {     /* also on a server, which has no screen */
+    if (port_unseen()) {                    /* also on a server, which has no screen */
         if (SDL_Init(SDL_INIT_EVENTS) != 0) return -1;
         port_gl_none();
         return 0;
@@ -185,6 +185,11 @@ static int take_job(int argc, char **argv) {
             g_portJobFrom = argv[4];
             at = 5;
         }
+    } else if (argc > 1 && !strcmp(argv[1], "--measure")) {
+        if (argc < 3) return 0;
+        g_portJob = PORT_JOB_MEASURE;
+        g_portJobFile = argv[2];
+        at = 3;
     } else if (argc > 1 && !strncmp(argv[1], "--", 2)) return 0;
     g_portNamedGame = argc > at ? argv[at] : NULL;
     if (g_portJob) {
@@ -207,9 +212,11 @@ int main(int argc, char **argv) {
                         "skullmonkeys --verify RUN [game]   play a kept run without a window; 0 = it is true, 1 = it is not, 2 = not a run\n"
                         "skullmonkeys --export FOLDER [--from SLPS-01501] [game]\n"
                         "                             write the pictures and sounds of the disc, or of that one in the library, as PNG and WAV\n"
+                        "skullmonkeys --measure MAP [game]  how far he can jump in that map, and what its things do to him, for the editor\n"
                         "skullmonkeys --check [game]        do the mods that are on change the game? 0 = none does\n");
         return 2;
     }
+    if (port_unseen()) g_portHurry = 1;
     log_file_open(PORT_VERSION);
     port_log("Skullmonkeys PC port %s starting.", PORT_VERSION);
 

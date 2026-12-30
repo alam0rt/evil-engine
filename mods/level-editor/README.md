@@ -48,7 +48,7 @@ every disc that has those tiles. What a disc lacks is left out, and the game say
 | 1 Tiles, Set pieces | Towers, windows, statues, all that stands about in the level whose tiles the map has. Click one and then the map; each goes to the layers the game has it in, behind him or in front. "With ground": he can stand on it. |
 | 7 Map | Name, author, size, colour behind, and what the check found: click on a line to go there. |
 | 8 Air | Fog, wind, what falls and clouds: twelve to begin with, and each number to change. The author chose it, so it is there whatever effects the player has on, but not in Klassic. |
-| 9 Make | A map by chance: which stage it is like, how large, open over a pit or closed like a cave, how rough, how many enemies and treats. Or, with "As it is", a part of the game, to go on from. |
+| 9 Make | A map by chance: which stage it is like, how large, open over a pit or closed like a cave, how rough, how much of his jumps the gaps ask for (close to far), how many enemies and treats. Or, with "As it is", a part of the game, to go on from. |
 
 What he does in a map goes with the level it is made of. Made of The Amazing Drivey Finn he swims with Finn, seen from
 above, and tool 6 is **Canals**: draw water and land with a brush, and the banks, corners and the walls down to the
@@ -68,6 +68,10 @@ nearest is used.
 - What you drew by hand in *other* tilesets is remembered until the map is closed. The file has the one that you see.
 - Platforms can still be moved. They are then made of the new pieces.
 - Canals (Finn) have the only tileset that is seen from above.
+
+The **scenery** behind a generated map, or one with another tileset, is the level's own, but such a map is often higher or
+wider than the stage it was drawn for (`pc/scenery.c`). What would end in the air there goes on if it repeats, is let down
+until it stands, or is left out, and the sky's colour goes on above its picture. Maps you have drawn are not touched.
 
 **Set pieces**: tool 1 has them beside the tiles: towers, statues, torches, whatever the level has standing about. Choose
 one and click where it goes.
@@ -89,6 +93,38 @@ a few cuts are left. Platforms in maps from before keep their look. The same num
 A file from somebody else can hold anything, so all of it is read as if it was wrong: numbers out of range, unknown
 things, bosses, paths that are not there and lines without sense are left out. `tools/check_maps.py` damages maps in
 many ways and plays them, also with the sanitizers.
+
+### How far can he jump?
+
+**J** shows it on the map. Each floor has the colour of what it takes to get there from the start: walking, jumping, running
+and jumping, or bouncing off something; red is out of reach. Pickups and the exit have a frame of the same colours, and the
+box counts them. Blue is wherever he can be, white what one jump reaches from the floor below the mouse. The check (tool 7)
+says the same in words: `CAN BE FINISHED JUMPING, WITHOUT RUNNING`, and how many pickups need what.
+
+None of his jumps are written down in the editor. A second copy of the program, without a window (`--measure MAP`), loads a
+stage that is made for it, in the same level, so with its size and gravity: a ledge, ceilings, a pole, shafts and one of each
+thing that the map or its level has. There the game itself moves him, by the original's rules, and every step is noted: how he
+jumps, falls, bumps his head, gets hold of a ledge, how high which enemy throws him, what carries him, and what makes him small
+or lets him glide. That takes less than a second and is kept (`include/lab.h`, `game/lab.cc`, `pc/lab_pc.c`). `pc/reach.c`
+lays these ways over the map, pixel by pixel. Something new that throws him higher needs no line there.
+
+"Make" asks the same: a gap is as wide as "Gaps" allows, in percent of what he can jump to a floor of that height.
+
+"Way" says where a map goes, and each has a size that suits it: *along*; *up* or *down*, from side to side as in SCIE 3 or SNOW 5;
+*winding*, which goes along, up or down to another height, and sometimes back over itself. It is made of stretches as the disc's
+stages are: runs, zigzags, chains of lifts, a second way above that comes down again, and small ones aside with something on them.
+What is on it comes from the level itself, about as often as there: its enemies as they stand there (`look_around` in
+`pc/generate.c`), pickups, sounds, what goes with its tiles such as fire vents, and platforms that go ("Movers") or have a clock or
+a switch ("Clocks"). "None" to "many" change that. A level without such things, as CLOU, gets none.
+"Secrets" are areas off the way with more to take, in a zone of the kind 50 to 59: who finds one hears it said, and the list at the end
+of the level counts them.
+
+What is not looked at: whether an enemy is in the way or has walked elsewhere, *when* a platform is where (he can wait for it),
+weapons, and switches. A long glide with the yellow bird is judged too strictly: parts 2 and 3 of GLID count as not possible.
+So "out of reach" is a warning and never keeps a map from being played.
+
+`tools/check_reach.py` holds it against the game: gaps that are just possible are jumped and those a tile wider are not, all
+stages of the disc have a way to the exit, and who presses buttons by chance is never where he should not be able to be.
 
 ### The file
 

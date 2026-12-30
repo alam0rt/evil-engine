@@ -910,6 +910,11 @@ void editor_tileset(const char *id, int part) {
     tiles_changed();
 }
 unsigned editor_rev(void) { return s_rev; }
+int editor_calm(void) {
+    static unsigned of, since;
+    if (of != s_rev) { of = s_rev; since = SDL_GetTicks(); }
+    return !in.left && !in.right && (s_rev < 2 || SDL_GetTicks() - since > 250);
+}
 void editor_tool(int tool) { s_tool = tool; s_add = -1; }
 void editor_play(void) { s_leave = 3; }
 void editor_look(int tx, int ty) { look_at(tx * TILE, ty * TILE); }
@@ -1762,6 +1767,7 @@ static void draw_map(void) {
         frame(x, y, TILE * s_zoom, TILE * s_zoom, U, GREEN);
         text((int)x, (int)y - 9 * U, GREEN, "START");
     }
+    jumps_draw();
     map_marks();
     frame(to_x(0) - 1, to_y(0) - 1, w * s_zoom + 2, h * s_zoom + 2, 1, GREY);
     use_map();
@@ -1772,7 +1778,7 @@ static void draw_foot(void) {
     double wx = s_x + in.x / s_zoom, wy = s_y + (in.y - s_map_t) / s_zoom;
     int here = in.x < s_map_w && in.y >= s_map_t && in.y < s_map_b;
     static const char *const help[TOOLS] = {
-        "Left paints, right (drag) picks up. G ground, H things, L lines",
+        "Left paints, right (drag) picks up. G ground, H things, J jumps, L lines",
         "Left paints, right picks up",
         "Click to choose, drag to move (Ctrl: grid). Shift: not on the floor",
         "Drag to move, the yellow corner for the size (Shift: no grid)",
@@ -1839,6 +1845,7 @@ static void key_down(SDL_Keycode key, int mod) {
         break;
     case SDLK_f: editor_whole(); break;
     case SDLK_m: maps_show(s_path[0] ? s_path : NULL); break;
+    case SDLK_j: jumps_toggle(); break;
     case SDLK_g: s_show_ground = !s_show_ground; break;
     case SDLK_h: s_show_objects = !s_show_objects; break;
     case SDLK_l: s_show_grid = !s_show_grid; break;

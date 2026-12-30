@@ -99,8 +99,15 @@ typedef struct MapRecipe {
     int  rough, enemies, treats;            /* 0 to 3 */
     int  stage;                             /* 1 = no map by chance: this part itself */
     char play[12];                          /* a mode of play_mode.h, or empty */
+    int  sparse;                            /* 0 to 3: how much of what he can do the way asks for */
+    int  flow;                              /* FLOW_..: where the way goes, if not closed */
+    int  movers, tricks;                    /* platforms that go; those with a clock or a switch. 0 = none, 1 = few, 2 = as the level has them, 3 = many */
+    int  secrets;                           /* 0 to 3: how many hidden areas */
 } MapRecipe;
+enum { FLOW_ACROSS, FLOW_UP, FLOW_DOWN, FLOW_WINDING, FLOWS };
 struct Joiner;
+struct Lab; struct LabThing;
+int map_bounce_gap(struct Stage *s, const struct Lab *lab, const struct LabThing *t, int x, int row, int part, int dir);     /* puts it into a gap that begins at tile x and goes to that side; how wide that is to be */
 struct Stage *map_generate(const MapRecipe *r, struct Joiner *j);   /* j: of the base; 0 = it has no floor that can be used */
 
 /* ---- canal.c: maps with MAP_WATER ---------------------------------------------
@@ -149,10 +156,11 @@ int  map_thing_ok(const struct Stage *map, struct StageObject *o);     /* can it
 int  map_zone_ok(const struct Stage *map, struct StageZone *z);
 
 /* ---- check_map.c: can it be played? ------------------------------------------ */
-enum { MAP_WRONG = 2, MAP_ODD = 1, MAP_PC_ONLY = 0 };   /* not legal; worth a look; too much for a PlayStation */
+enum { MAP_WRONG = 2, MAP_ODD = 1, MAP_PC_ONLY = 0, MAP_FINE = -1 };   /* not legal; worth a look; too much for a PlayStation; good to know */
 #define MAP_LOST "THE EXIT LOOKS OUT OF REACH"
 #define MAP_CUT "CUT OFF AT ITS"             /* what the generator joins often is: said, but no reason to make another */
 #define MAP_HARD "ONLY THE HARDEST JUMPS LEAD TO THE EXIT"
+#define MAP_WITH "CAN BE FINISHED "
 typedef struct MapIssue { int how, x, y; char text[100]; } MapIssue;       /* x, y: tiles, or -1 */
 int  map_check(const struct Stage *map, MapIssue *out, int most);   /* the worst first; how many */
 typedef struct MapLoad { int things, thingsMost, tiles, tilesMost, area, areaMost, near, nearMost; } MapLoad;
@@ -163,8 +171,11 @@ int  map_cuts(const struct Stage *map, int own, MapCut *out, int most);
 const char *map_cut_side(int side);
 void map_cut_place(const struct Stage *map, const MapCut *c, int *x, int *y);
 void map_cuts_all(void);
+void map_scenery_all(const char *folder);
+void map_scenery(struct Stage *map);        /* nothing behind the ground hangs in the air; for a new map */
 void map_picture(const struct Stage *map, const char *path);
 void map_test(const char *folder);          /* for tests: makes, saves, reads and checks many */
+void map_reach_test(void);                  /* PORT_TEST_REACH: is the exit found in the stages of the disc? */
 void map_ground(const char *path);          /* for tools/make_par.py */
 
 const char *map_folder(void);               /* where they are, with a separator at its end; 0 in tests without PORT_MAPS */

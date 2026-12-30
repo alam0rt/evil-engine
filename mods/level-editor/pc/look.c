@@ -162,6 +162,14 @@ static void restore(Stage *s, const Stage *was) {
     int *sum;                               /* how many tiles of the ground differ, above and left of each */
     if (was->header.width != w || was->header.height != h || was->layerCount != s->layerCount) return;
     for (i = 0; i < s->layerCount; i++) if (was->map.layerOf[i] != s->map.layerOf[i] || was->map.ground[i] != s->map.ground[i]) return;
+    for (i = 0; i < s->layerCount; i++) {   /* what stands behind the ground may have been tidied: scenery.c */
+        StageLayer *l = &s->layers[i];
+        if (s->map.ground[i] || l->r != was->layers[i].r || l->b != was->layers[i].b) continue;
+        memcpy(s->cells[i], was->cells[i], (size_t)(l->r * l->b) * 2);
+        l->scrollX = was->layers[i].scrollX;
+        l->scrollY = was->layers[i].scrollY;
+    }
+    memcpy(s->header.back, was->header.back, sizeof(s->header.back));
     sum = calloc((size_t)(w + 1) * (size_t)(h + 1), sizeof(*sum));
     for (y = 0; y < h; y++) for (x = 0; x < w; x++)
         sum[(y + 1) * (w + 1) + x + 1] = (stage_kind_at(s, x, y) != stage_kind_at(was, x, y)) + sum[y * (w + 1) + x + 1] + sum[(y + 1) * (w + 1) + x] - sum[y * (w + 1) + x];
@@ -222,6 +230,7 @@ Stage *map_switched(const Stage *from, const char *look, int part, const Stage *
     if (gone) port_log("tileset: %s %d: %d left out", base, basePart, gone);
     map_exits(s);
     map_dress(s);
+    if (from->map.on) map_scenery(s);
     if (own && !before && s->map.copy) before = disc = as_on_disc(s);
     if (before) restore(s, before);
     stage_close(disc);

@@ -78,6 +78,11 @@ extern int editor_maps;                         /* 1 = the window with all maps 
 enum { WINDOW_NONE, WINDOW_MAPS, WINDOW_ASK };
 extern int editor_window, editor_drawing;       /* the one that is open, and the one that is being drawn */
 unsigned editor_rev(void);                      /* another one after each change */
+int  editor_calm(void);                         /* nothing is being changed just now: time for what takes long */
+/* jumps.c */
+void jumps_toggle(void);
+int  jumps_shown(void);
+void jumps_draw(void);                          /* over the map */
 void editor_tool(int tool);
 void editor_play(void);
 void editor_put(Stage *made);                   /* in the place of the map there is; of the same base. Can be undone */

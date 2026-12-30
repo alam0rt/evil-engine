@@ -63,10 +63,11 @@ void port_pace_frame(void) {
 const char *g_portNamedGame;                /* on the command line */
 const char *g_portJobFile, *g_portJobFrom;
 int g_portJob, g_portJobResult = 2;
+int port_unseen(void) { return g_portJob == PORT_JOB_VERIFY || g_portJob == PORT_JOB_MEASURE || getenv("PORT_NO_PICTURE"); }
 
 /* Bring up every HAL backend + the BLB heap. Returns 0 on success. */
 static int port_hal_bringup(void) {
-    if (port_gpu_init() != 0 && g_portJob != PORT_JOB_VERIFY) {
+    if (port_gpu_init() != 0 && !port_unseen()) {
         port_panic("GPU backend failed to initialise");
     }
     if (!game_files_ready(g_portNamedGame)) return -1;
