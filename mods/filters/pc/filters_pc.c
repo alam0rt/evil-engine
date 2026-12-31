@@ -102,6 +102,7 @@ static struct { GLuint program; int tried, game; } s_made[FILTERS];
 
 static int wanted(void) {
     static int asked, forced = -1;
+    if (port_psx_effects()) return 0;
     if (!asked) {
         const char *e = getenv("PORT_FILTER");
         asked = 1;
@@ -189,6 +190,7 @@ static void frame(void) { s_steps++; }
 static void init(void) { g_portHooks.finish = finish; }
 static int key(int sym) {
     if (sym != SDLK_F2) return 0;
+    if (port_psx_effects()) { evil_tell("PSX EFFECTS IS ON"); return 1; }
     s_filter = (s_filter + 1) % FILTERS;
     evil_tell("FILTER: %s", k_filters[s_filter].name);
     host_options_changed();
@@ -200,6 +202,6 @@ static void hint_text(char *out, unsigned size) { snprintf(out, size, "%s", k_fi
 static const PortSetting k_settings[] = {
     { "filter", &s_filter, 0, FILTERS - 1, "another look for the whole picture (F2 while playing): 1 = true colour, 2 = vivid, 3 = old TV, "
       "4 = silent film, 5 = ASCII, 6 = terminal, 7 = pocket, 8 = comic, 9 = pencil",
-      SETTING_PICTURE, "FILTER", "ANOTHER LOOK FOR THE WHOLE PICTURE", "F2", .text = name_text, .describe = hint_text, .looks = 1 },
+      SETTING_PICTURE, "FILTER", "ANOTHER LOOK FOR THE WHOLE PICTURE", "F2", .text = name_text, .describe = hint_text, .psxText = "OFF", .looks = 1 },
 };
 const EvilMod evil_filters = { .name = "filters", .settings = k_settings, .settingCount = 1, .init = init, .key = key, .frame = frame };

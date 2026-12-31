@@ -50,6 +50,7 @@ check-game: all
 	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_reach.py $(BUILD)/skullmonkeys
 	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_network.py $(BUILD)/skullmonkeys
 	python3 tools/check_stages.py $(BUILD)/skullmonkeys "$(abspath $(GAME))"
+	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_psx_effects.py $(BUILD)/skullmonkeys
 	SKULLMONKEYS_BLB="$(abspath $(GAME))" python3 tools/check_vapour.py $(BUILD)/skullmonkeys
 
 # The same with gcc's sanitizers, for mistakes that do not show; what they find and what not: port/README.md.

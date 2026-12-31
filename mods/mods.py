@@ -11,6 +11,7 @@ BUILD is pc or psx. MODS is all, none, or names with commas between; what they
 need is added. See mods/README.md for what a mod consists of.
 """
 import difflib
+import glob
 import os
 import re
 import sys
@@ -34,7 +35,7 @@ def load(root=HERE):
             continue
         with open(path, 'rb') as f:
             mod = tomllib.load(f)
-        unknown = set(mod) - {'description', 'builds', 'needs', 'needs_pc', 'controls'}
+        unknown = set(mod) - {'description', 'builds', 'needs', 'needs_pc', 'controls', 'psx_game'}
         if unknown:
             raise ModError(f'{path}: unknown {", ".join(sorted(unknown))}')
         mod.setdefault('needs', [])
@@ -42,6 +43,11 @@ def load(root=HERE):
             raise ModError(f'{path}: builds must be some of {", ".join(BUILDS)}')
         if name != ENGINE and ENGINE not in mod['needs']:
             mod['needs'] = [ENGINE] + mod['needs']
+        if 'psx_game' in mod:
+            selected = mod['psx_game']
+            if not isinstance(selected, list) or any(not isinstance(f, str) or not f.endswith('.cc')
+                    or os.path.basename(f) != f or not os.path.isfile(os.path.join(root, name, 'game', f)) for f in selected):
+                raise ModError(f'{path}: psx_game must list .cc files from game/')
         mods[name] = mod
     return mods
 
@@ -84,9 +90,24 @@ def table(names):
                       'const EvilMod *const g_evilMods[] = { ' + ''.join(f'&{s}, ' for s in symbols) + '0 };', ''])
 
 
-def patches(name):
+def psx_sources(name, mod):
+    """Sources in game/ selected for PSX, with replacements and additions from psx/."""
+    units = {}
+    for part in ('game', 'psx'):
+        for path in glob.glob(os.path.join(HERE, name, part, '*.cc')):
+            file = os.path.basename(path)
+            if part == 'game' and 'psx_game' in mod and file not in mod['psx_game']:
+                continue
+            units[file] = path
+    return units
+
+
+def patches(name, build='pc'):
     """(PATCHES, HEADERS) of a mod: its changes to src/cxx and the headers these use."""
     path = os.path.join(HERE, name, 'patches.py')
+    console = os.path.join(HERE, name, 'psx', 'patches.py')
+    if build == 'psx' and os.path.exists(console):
+        path = console
     if not os.path.exists(path):
         return [], []
     found = {}
@@ -122,11 +143,11 @@ def nearest(old, text):
     return at, best
 
 
-def misfits(names, files):
+def misfits(names, files, build='pc'):
     """What does not fit when these mods go into one build, as text."""
     files, before, found = dict(files), {}, []
     for name in names:
-        for file, old, new, count in patches(name)[0]:
+        for file, old, new, count in patches(name, build)[0]:
             if file not in files:
                 found.append(f'{name}: there is no file {file}')
                 continue
@@ -157,7 +178,7 @@ def check(mods=None):
     files, bad, said = game_files(), [], set()
     for build in BUILDS:
         for wanted in ['all'] + [n for n in mods if build in mods[n]['builds']]:
-            for say in misfits(resolve(build, wanted, mods), files):
+            for say in misfits(resolve(build, wanted, mods), files, build):
                 if say not in said:
                     said.add(say)
                     bad.append((f'{build}, {wanted}', say))
@@ -178,12 +199,13 @@ def check(mods=None):
     # The console's program has nothing to count with floats, and its compiler shows a file's own variables to all others.
     seen = {}
     for name in mods:
-        folder = os.path.join(HERE, name, 'game')
-        for file in sorted(os.listdir(folder)) if 'psx' in mods[name]['builds'] and os.path.isdir(folder) else []:
-            with open(os.path.join(folder, file)) as f:
+        if 'psx' not in mods[name]['builds']:
+            continue
+        for file, path in psx_sources(name, mods[name]).items():
+            with open(path) as f:
                 text = re.sub(r'/\*.*?\*/|//[^\n]*|"[^"\n]*"', ' ', f.read(), flags=re.S)
             for word in re.findall(r'\b(?:float|double)\b|\b\d+\.\d*f?', text)[:1]:
-                bad.append((name, f'{file} has {word}: no floats in game/ of a mod for the PlayStation'))
+                bad.append((name, f'{file} has {word}: no floats in PlayStation code'))
             for own in re.findall(r'^static (?!const\b)[\w ]+?[ *](\w+)(?:\[\w*\])*;', text, re.M):
                 if own in seen:
                     bad.append((name, f'{file} and {seen[own]} both have a variable {own}: the PlayStation build cannot tell them apart'))

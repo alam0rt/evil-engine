@@ -304,6 +304,9 @@ static void haze_draw(const OwnPacket *own) {
     pglUniform4f(s->places[TINT], (float)p->fumes->w, (float)p->fumes->h, p->cell, 0);
     blend_for_abe(0, 0);
     glColor4f(1, 1, 1, 1);
+    /* The alpha channel tells the shadow pass what is solid. Hot air
+     * refracts the picture without adding another surface to the level. */
+    if (p->air) glColorMask(1, 1, 1, 0);
     glBegin(GL_TRIANGLE_STRIP);
     for (i = 0; i < 4; i++) {
         int x = (i & 1) ? c.r : c.l, y = (i & 2) ? c.b : small ? c.t - 2 : c.t;     /* a little more, for the edge is smoothed */
@@ -312,6 +315,7 @@ static void haze_draw(const OwnPacket *own) {
         glVertex2i(x, y);
     }
     glEnd();
+    if (p->air) glColorMask(1, 1, 1, 1);
     pglUseProgram(0);
     if (!small) return;
     pglBindFramebuffer(GL_FRAMEBUFFER, at.fbo);

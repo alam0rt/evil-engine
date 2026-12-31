@@ -7,7 +7,6 @@ are moved along (Moved). The game takes the memory behind the program as its hea
 
 Everything of the original (objects, linker script, compiler) comes from a built breaking-the-mold.
 """
-import glob
 import os
 import re
 import struct
@@ -131,7 +130,7 @@ def sources(names, out, level=None):
     files = {n: open(f'{src}/{n}').read() for n in os.listdir(src)}
     changed = set()
     for name in names:
-        listed, headers = M.patches(name)
+        listed, headers = M.patches(name, 'psx')
         touched = set()
         for file, old, new, count in listed:
             if files[file].count(old) != count:
@@ -151,15 +150,23 @@ def sources(names, out, level=None):
     for name, text in files.items():
         with open(f'{folder}/{name}', 'w') as f:
             f.write(text)
+    if 'title-menu' in names:
+        with open(f'{folder}/psx_mods.hh', 'w') as f:
+            f.write('static const char *const psxMods[] = {\n')
+            for name in names:
+                f.write(f'    "{name.upper().replace("-", " ")}",\n')
+            f.write('    0 };\n')
+            if 'vapour' in names:
+                f.write(f'#define PSX_VAPOUR {names.index("vapour")}\nextern int vapourOff;\n')
     own, weak, events = {}, set(), []
-    for name in names:                            # psx/x.cc takes the place of game/x.cc
-        for part in ('game', 'psx'):
-            for path in glob.glob(f'{ROOT}/mods/{name}/{part}/*.cc'):
-                own[os.path.basename(path)[:-3]] = os.path.dirname(path)
-                with open(path) as f:
-                    text = f.read()
-                weak |= set(re.findall(r'(\w+)\([^()]*\) __attribute__\(\(weak\)\)', text))
-                events += re.findall(r'^(?:extern "C" )?void (evil_\w+_event)\(const EvilEvent \*', text, re.M)
+    mods = M.load()
+    for name in names:
+        for file, path in M.psx_sources(name, mods[name]).items():
+            own[file[:-3]] = os.path.dirname(path)
+            with open(path) as f:
+                text = f.read()
+            weak |= set(re.findall(r'(\w+)\([^()]*\) __attribute__\(\(weak\)\)', text))
+            events += re.findall(r'^(?:extern "C" )?void (evil_\w+_event)\(const EvilEvent \*', text, re.M)
     if names:
         with open(f'{folder}/evil_events.cc', 'w') as f:
             f.write('struct EvilEvent;\nextern "C" {\n' + ''.join(f'void {e}(const EvilEvent *);\n' for e in events)

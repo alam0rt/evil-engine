@@ -17,7 +17,9 @@ static float nextX[CELLS], nextY[CELLS], nextSmoke[CELLS];      /* while it is m
 static float curls[CELLS], squeeze[CELLS], source[CELLS], pressures[2][CELLS];
 static float cells[FLOW_MAX_W * FLOW_MAX_H * 4];
 /* Only while something burns, or is still warm. */
-static float heat[CELLS], soot[CELLS], fumes[FLOW_MAX_W * FLOW_MAX_H * 4];
+static float heatGrid[2][CELLS], sootGrid[2][CELLS], fumes[FLOW_MAX_W * FLOW_MAX_H * 4];
+static float *heat = heatGrid[0], *soot = sootGrid[0];
+static int painted[4];                  /* last frame's fumes in texture coordinates, independent of flow_move */
 static int hot, hotBox[4];               /* where there is enough of it to be seen */
 static int warm[4];                     /* outside of this box there is none at all: left, top, right, bottom */
 static int origin[CELLS];                /* where the air of a cell was: the cell, */
@@ -85,8 +87,10 @@ void flow_start(int w, int h, float wx, float wy) {
     fresh = 1;
     memset(pressures, 0, sizeof pressures);
     memset(cells, 0, sizeof cells);
-    memset(heat, 0, sizeof heat);
-    memset(soot, 0, sizeof soot);
+    memset(heatGrid, 0, sizeof heatGrid);
+    memset(sootGrid, 0, sizeof sootGrid);
+    if (painted[2] > painted[0]) memset(fumes, 0, sizeof fumes);
+    painted[2] = 0;
     hot = 0;
     memset(solid, 0, sizeof solid);
     open_up();
@@ -94,12 +98,17 @@ void flow_start(int w, int h, float wx, float wy) {
 
 static void shift(float *p, int right, int down, float fresh) {
     int x, y, up = down < 0;
+    int left = right < 0 ? -right : 0, kept = W - (right > 0 ? right : left);
     for (y = 0; y < H; y++) {
         int to = up ? H - 1 - y : y, from = to + down;
         float *row = p + at(0, to);
-        if (from >= 0 && from < H) memmove(right > 0 ? row : row - right, p + at(right > 0 ? right : 0, from),
-                                           (W - (right > 0 ? right : -right)) * sizeof *p);
-        for (x = 0; x < W; x++) if (from < 0 || from >= H || x + right < 0 || x + right >= W) row[x] = fresh;
+        if (from < 0 || from >= H) {
+            for (x = 0; x < W; x++) row[x] = fresh;
+            continue;
+        }
+        memmove(row + left, p + at(left + right, from), kept * sizeof *p);
+        for (x = 0; x < left; x++) row[x] = fresh;
+        for (x = left + kept; x < W; x++) row[x] = fresh;
     }
 }
 
@@ -230,15 +239,16 @@ static void warmer(int l, int t, int r, int b) {
 /* The air carries its heat and soot along, and loses them: only in the warm box, and as far around
  * it as air can have come in one step. */
 static void carry(const FlowStep *s) {
-    static float nextHeat[CELLS], nextSoot[CELLS];
+    int next = heat == heatGrid[0];
+    float *nextHeat = heatGrid[next], *nextSoot = sootGrid[next];
+    int old[4];
+    memcpy(old, warm, sizeof old);
     enum { FAR = 2 * REACH + 1 };
     int x, y, l = warm[0] - FAR, t = warm[1] - FAR, r = warm[2] + FAR, b = warm[3] + FAR;
     if (l < 2) l = 2;
     if (t < 2) t = 2;
     if (r > W - 2) r = W - 2;
     if (b > H - 2) b = H - 2;
-    memset(nextHeat, 0, sizeof nextHeat);
-    memset(nextSoot, 0, sizeof nextSoot);
     warm[0] = W;
     warm[1] = H;
     warm[2] = warm[3] = 0;
@@ -258,8 +268,14 @@ static void carry(const FlowStep *s) {
         if (d > 0) nextSoot[i] = d;
         if (h > 0 || d > 0) warmer(x, y, x + 1, y + 1);
     }
-    memcpy(heat, nextHeat, sizeof heat);
-    memcpy(soot, nextSoot, sizeof soot);
+    /* Leave an empty destination for the next step, even when the camera
+     * carried some or all of the old plume off the grid. */
+    if (old[2] > old[0]) for (y = old[1]; y < old[3]; y++) {
+        memset(heat + at(old[0], y), 0, (old[2] - old[0]) * sizeof *heat);
+        memset(soot + at(old[0], y), 0, (old[2] - old[0]) * sizeof *soot);
+    }
+    heat = nextHeat;
+    soot = nextSoot;
 }
 
 #define THICK 0.46f                     /* no thicker, however long it burns: so it is gone a while after */
@@ -285,8 +301,8 @@ static void fires(const FlowStep *s) {
     int i, x, y;
     if (hot) carry(s);
     else {                              /* what is left of the last one is too little to be seen */
-        memset(heat, 0, sizeof heat);
-        memset(soot, 0, sizeof soot);
+        memset(heat, 0, sizeof heatGrid[0]);
+        memset(soot, 0, sizeof sootGrid[0]);
         warm[0] = W;
         warm[1] = H;
         warm[2] = warm[3] = 0;
@@ -295,7 +311,9 @@ static void fires(const FlowStep *s) {
     hotBox[0] = W;
     hotBox[1] = H;
     hotBox[2] = hotBox[3] = 0;
-    memset(fumes, 0, sizeof fumes);
+    if (painted[2] > painted[0]) for (y = painted[1]; y < painted[3]; y++)
+        memset(fumes + (y * W + painted[0]) * 4, 0, (painted[2] - painted[0]) * 4 * sizeof *fumes);
+    memcpy(painted, warm, sizeof painted);
     for (y = warm[1]; y < warm[3]; y++) {
         const float *h = heat + at(0, y), *d = soot + at(0, y);
         float *u = nextX + at(0, y), *v = nextY + at(0, y), *out = fumes + y * W * 4;

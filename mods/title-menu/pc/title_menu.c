@@ -644,7 +644,8 @@ static void help_text(char *out, size_t size) {
                 snprintf(out, size, tr("LEFT OR RIGHT TO CHANGE\nLANGUAGE FROM %s", "GAUCHE OU DROITE POUR CHANGER\nLANGUE DE %s", "MIT LINKS ODER RECHTS WECHSELN\nSPRACHE AUS %s"), id);
             }
         } else if (s) {
-            if (s->locked && s->locked()) snprintf(out, size, s->locked() == 1 ? "OFF IN KLASSIC" : "STAYS AS IT IS IN THIS GAME");
+            if (s->psxText && port_psx_effects()) snprintf(out, size, "TURN OFF PSX EFFECTS TO CHANGE THIS");
+            else if (s->locked && s->locked()) snprintf(out, size, s->locked() == 1 ? "OFF IN KLASSIC" : "STAYS AS IT IS IN THIS GAME");
             else if (s->describe) s->describe(out, (unsigned)size);
             else if (s->key && !port_pad_has_controller()) snprintf(out, size, "%s. KEY %s", s->hint, s->key);
             else snprintf(out, size, "%s", s->hint);

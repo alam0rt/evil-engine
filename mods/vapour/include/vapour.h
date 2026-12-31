@@ -358,7 +358,7 @@ typedef struct VapourBirds { unsigned char level, stage, layer, every, most, spa
 int vapour_birds_wanted(void);
 void vapour_birds(int near, const VapourBirds *f, int camX, int camY, int scrollX, int scrollY, unsigned time, void *ot, int buffer);
 void vapour_lamps(const VapourLamp *lamps, int count, int where, unsigned time, int camX, int camY, void *ot, int buffer);
-int vapour_wanted(void);
+int vapour_wanted(int among);
 int vapour_fire_wanted(void);
 int vapour_fog_wanted(int level);
 int vapour_test_counters(void);           /* 1 = a test wants the whole HUD to be seen */

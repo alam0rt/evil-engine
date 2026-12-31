@@ -216,7 +216,7 @@ int lake_on = 1, lake_also, castle_fog = 1, fire_light, light_strength = 100, de
 /* The numbers are those of PORT_LAKE, for tests. */
 static int wanted(int bit, int setting) {
     static EvilForced lake = { "PORT_LAKE" };
-    return evil_wanted(&lake, bit, setting);
+    return !port_psx_effects() && evil_wanted(&lake, bit, setting);
 }
 int vapour_lake_wanted(void) { return wanted(1, lake_on); }
 
@@ -348,9 +348,9 @@ SurfaceTable *lake_breeze(const VapourLake *lake, unsigned time, int camX, const
     *before = was.before;
     return now;
 }
-int vapour_also_wanted(void) { return (vapour_own && !evil_classic()) || wanted(4, lake_also); }
+int vapour_also_wanted(void) { return (vapour_own && !port_psx_effects() && !evil_classic()) || wanted(4, lake_also); }
 int vapour_fog_wanted(int level) { return level == 20 ? wanted(16, castle_fog) : vapour_also_wanted(); }
-int vapour_birds_wanted(void) { return (vapour_own && !evil_classic()) || wanted(128, far_birds); }
+int vapour_birds_wanted(void) { return (vapour_own && !port_psx_effects() && !evil_classic()) || wanted(128, far_birds); }
 int vapour_haze_wanted(void) { return wanted(64, depth_haze); }
 int vapour_lamps_wanted(void) { return wanted(32, fire_light); }
 int vapour_beams_wanted(void) { return wanted(256, lighting); }

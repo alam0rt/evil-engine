@@ -1,3 +1,4 @@
 description = "A menu over a ride through the levels, with level select and all settings"
-builds = ["pc"]
+builds = ["pc", "psx"]
+psx_game = []
 needs = ["evil-engine"]

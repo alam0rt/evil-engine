@@ -1,3 +1,6 @@
 description = "Evil mode: no Ma Bird, and a death takes you to the first level"
-builds = ["pc"]
-needs = ["evil-engine", "title-menu"]
+builds = ["pc", "psx"]
+needs = ["evil-engine"]
+# The PC restarts via its title menu and clears the saved run.
+needs_pc = ["title-menu"]
+psx_game = []

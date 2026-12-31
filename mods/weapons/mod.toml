@@ -1,5 +1,7 @@
 description = "Choose a special weapon, and use it with one button"
-builds = ["pc"]
-needs = ["evil-engine", "title-menu"]
+builds = ["pc", "psx"]
+needs = ["evil-engine"]
+# The PC draws a key label above the selected counter.
+needs_pc = ["title-menu"]
 # Another way to ask for what the pad has a button for each: runs are still like the original's.
 controls = ["choose_weapon"]

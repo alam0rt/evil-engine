@@ -8,6 +8,9 @@ movement wakes and wing push. The PC fluid also has grid size (64×32, 128×64 o
 per step and pressure passes. **Custom Game → Mist Light** turns the effect off. Klassic and demos keep the disc's
 original clouds.
 
+With **PSX Effects** on, Soar Head uses the PSX grid and F3 is unavailable. The port skips
+fluid simulation, including the smoke from fires. Switch PSX Effects off to use the PC controls again.
+
 ## A place
 
 A mod with a map of its own can have `vapour_guest` (`include/vapour.h`) instead of a row, and change its colour and depth while it is played, as
@@ -38,7 +41,11 @@ grains are to be tried first, see below. Then
   again. They are drawn in front of the ground and behind Klaymen, in whole pixels of the game, in the level's own light. They have
   chance of their own. Between two steps (smooth motion) they move with the level only.
 
-The PlayStation and the PSX style have the wind's numbers, but no walls, no grains and no smoke.
+The console uses a separate table in `psx/vapour_psx.cc`. Soar Head keeps the shared shaded grid
+and a wake at the player. The console skips tracking individual birds and wing beats. Monkey Shrines
+and the Castle have a low bank of mist. The garden has a glow and pollen. The Boiler, Sno part 3,
+Shards and Evil Engine #9 have embers, snow or dust. The 48 specks move with the game clock and
+camera and pass through walls. They use no game random numbers.
 
 ## Fog on the floors
 
@@ -61,8 +68,10 @@ it blows up, and how much of its height smokes. The size is that of the picture 
 | burning skulls that fly up and fall | Castle de los Muertos, Worm Graveyard |
 | hot shots | Joe-Head-Joe |
 | sparks of glowing monkeys | Monkey Shrines |
-| small explosions: a beaten enemy, a shot, a platform | everywhere |
+| small explosions from an enemy, shot or platform | everywhere |
 | burning bowls | Soar Head, Parts 2 and 3; Part 1 has its own mist instead |
+
+Hot air and smoke preserve the alpha channel of the scene. The lighting pass uses it to tell which surfaces cast shadows.
 
 A sprite's number can be another thing in another level: that of the bowls' flames is an axe in the Castle. The pictures keep them apart.
 All flames of the game that were found are sprites. The bowls of the Monkey Shrines are empty or hold a lamp, and the Castle's windows only glow.

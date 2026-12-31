@@ -10,7 +10,11 @@
 #include "hud.hh"
 #include "events.hh"
 #include "screen.hh"
+#ifdef EVIL_PSX
+enum { g_viewMargin = 0, g_viewMarginY = 0 };
+#else
 #include "view.h"
+#endif
 #include "weapons.h"
 
 enum {

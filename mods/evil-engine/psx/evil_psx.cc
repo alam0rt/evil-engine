@@ -1,4 +1,4 @@
-/* What the mods have from evil-engine on a PlayStation. There are no settings: what is built in is on, and
+/* What the mods have from evil-engine on a PlayStation. Mods start enabled, and
  * there is no more memory than the console has. Tell your mod's part of what happens by defining
  *     extern "C" void evil_<mod>_event(const EvilEvent *e)
  * in its psx/; tools/psx_build.py lists those in g_evilEvents. */

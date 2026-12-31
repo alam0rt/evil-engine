@@ -118,6 +118,7 @@ typedef struct HazePacket {
     int seen;                           /* not 0: it reads the picture from this line on; and two pixels for one of
                                          * the game's are enough, all of l, t, r, b is covered */
     float fit, fitX, fitY;              /* as in LightPacket */
+    int air;                            /* preserve the layer underneath for lighting and shadows */
 } HazePacket;
 void SetHaze(HazePacket *p);
 

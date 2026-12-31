@@ -1,4 +1,14 @@
 # Title menu
+
+## PlayStation
+
+Hold **Select** and press **Up** at the title or after pausing. The same panel lists the mods in
+the current build. **Cross** toggles Vapour when linked, and **Select**, **Triangle** or **Start**
+returns to the underlying menu. The choice lasts until reset. The console uses the original menus
+for everything else. The PC level editor and custom game pages are still PC-only.
+
+## PC
+
 The title page is a menu over a camera ride through the levels, without enemies or pickups; it
 starts at the Monkey Shrines. The view distance of `wide-view` counts here too: the Monkey Shrines are
 no higher than the original's picture, so from further back the ride goes through SNO, Science Center

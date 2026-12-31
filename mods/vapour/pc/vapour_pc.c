@@ -28,12 +28,13 @@ static int forced(void) {
     return s_forced;
 }
 
-int vapour_wanted(void) {
+int vapour_wanted(int among) {
+    if (among && port_psx_effects()) return 0;
     return !evil_classic() && (forced() >= 0 ? s_forced : !evil_test_plain() && s_on);
 }
 
 int vapour_fire_wanted(void) {
-    return !evil_classic() && forced() && (panel_asked() || (s_fire && (s_forced > 0 || !evil_test_plain())));
+    return !port_psx_effects() && !evil_classic() && forced() && (panel_asked() || (s_fire && (s_forced > 0 || !evil_test_plain())));
 }
 
 
@@ -136,6 +137,7 @@ static const char k_haze[] =
     "  bend = clamp(bend, -4.0, 4.0);\n"
     "  vec2 from = (at + uShown.xy + bend) / uShown.zw;\n"
     "  vec3 seen = texture2D(uScene, vec2(from.x, 1.0-from.y)).rgb;\n"
+    "  if (there.y == 0.0) { gl_FragColor = vec4(seen, 1.0); return; }\n"
     "  vec2 q = dot*0.060 + vec2(0, t*0.05);\n"
     "  q += 0.55*vec2(cloud(q*1.7+vec2(t*0.012,0)), cloud(q*1.7+vec2(5.2,t*0.015)));\n"        /* curls in curls */
     "  float puff = 0.55*cloud(q) + 0.30*cloud(q*2.3+3.1) + 0.15*cloud(q*4.9);\n"
@@ -158,6 +160,7 @@ static void haze(const VapourField *f, const Mist *mist, void *ot, int buffer) {
     p->fumes = mist_fumes(&p->l, &p->t, &p->r, &p->b);
     if (!p->fumes) return;
     SetHaze(p);
+    p->air = 1;
     p->shader = &shader;
     p->cell = mist->cell;
     p->offX = mist->offX;
@@ -191,7 +194,10 @@ static VapourField as_set(const VapourField *source) {
     return field;
 }
 /* The console's light is for Soar Head only, or where a test wants it. */
-static int psx_style(const VapourField *f) { return s_forced >= 0 ? s_forced == 2 : s_psx && !f->place->among; }
+static int psx_style(const VapourField *f) {
+    if (port_psx_effects()) return !f->place->among;
+    return s_forced >= 0 ? s_forced == 2 : s_psx && !f->place->among;
+}
 
 static void grain_air(float x, float y, float *dx, float *dy) { mist_speed(x, y, dx, dy); }
 /* Snow goes through small whirls besides, less where the air stands still. */
@@ -383,49 +389,49 @@ static const PortSetting k_settings[] = {
       .looks = 1, .locked = evil_locked, .play = EVIL_PART },
     { "fire_smoke", &s_fire, 0, 1, "what burns heats the air: smoke that curls, and shimmering",
       SETTING_PICTURE, "FIRE SMOKE", "WHAT BURNS HEATS THE AIR: SMOKE, AND SHIMMERING ABOVE IT",
-      .looks = 1, .locked = evil_locked, .play = EVIL_PART },
+      .looks = 1, .psxText = "OFF", .locked = evil_locked, .play = EVIL_PART },
     { "lake_mist", &lake_on, 0, 1, "long clouds that drift over the lake of Ynt Eggs and steam that rises from it, in the place of the level's own",
       SETTING_PICTURE, "LAKE CLOUDS", "YNT EGGS: LONG CLOUDS THAT DANCE IN THE WIND",
-      .looks = 1, .locked = evil_locked, .play = EVIL_PART },
+      .looks = 1, .psxText = "OFF", .locked = evil_locked, .play = EVIL_PART },
     { "deep_places", &lake_also, 0, 1, "clouds, mist, smoke and water in Monkey Shrines, Sno, the hot dog factory, Ynt Death Garden, Ynt Weeds, Monk Rushmore, Soar Head and Worm Graveyard",
       SETTING_PICTURE, "DEEP PLACES", "CLOUDS, MIST AND WATER IN EIGHT LEVELS. THOSE BEHIND THIS MENU SHOW THEM TOO",
-      .looks = 1, .locked = evil_locked, .play = EVIL_FIXED },
+      .looks = 1, .psxText = "OFF", .locked = evil_locked, .play = EVIL_FIXED },
     { "depth_haze", &depth_haze, 0, 1, "a little haze between the far layers of each level, in the colour of what is furthest",
       SETTING_PICTURE, "DEPTH HAZE", "A LITTLE HAZE BETWEEN WHAT IS NEAR AND WHAT IS FAR",
-      .looks = 1, .locked = evil_locked, .play = EVIL_PART },
+      .looks = 1, .psxText = "OFF", .locked = evil_locked, .play = EVIL_PART },
     { "lighting", &lighting, 0, 1, "better light: Evil Engine #9 and Shards have light that throws real shadows, and Ynt Death Garden is brighter",
       SETTING_PICTURE, "BETTER LIGHT", "LIGHT WITH REAL SHADOWS, AND A BRIGHTER GARDEN",
-      .looks = 1, .locked = evil_locked, .play = EVIL_PART },
+      .looks = 1, .psxText = "OFF", .locked = evil_locked, .play = EVIL_PART },
     { "light_detail", &light_detail, 0, 2, "how finely light and shadows are worked out: 0 = low, 1 = medium, 2 = high",
-      SETTING_PICTURE, "LIGHT DETAIL", "HOW FINE LIGHT AND SHADOWS ARE. LOW IS QUICKER", .text = light_text, .looks = 1, .locked = evil_classic },
+      SETTING_PICTURE, "LIGHT DETAIL", "HOW FINE LIGHT AND SHADOWS ARE. LOW IS QUICKER", .text = light_text, .looks = 1, .psxText = "OFF", .locked = evil_classic },
     { "far_birds", &far_birds, 0, 1, "now and then a flock of birds passes, far away",
       SETTING_PICTURE, "FAR BIRDS", "NOW AND THEN A FLOCK OF BIRDS PASSES, FAR AWAY",
-      .looks = 1, .locked = evil_locked, .play = EVIL_PART },
+      .looks = 1, .psxText = "OFF", .locked = evil_locked, .play = EVIL_PART },
     { "castle_fog", &castle_fog, 0, 1, "fog on the floors of the Castle, behind its ramparts",
       SETTING_PICTURE, "CASTLE FOG", "FOG LIES BEHIND THE RAMPARTS OF THE CASTLE, AND WHO RUNS THROUGH STIRS IT",
-      .looks = 1, .locked = evil_locked, .play = EVIL_PART },
+      .looks = 1, .psxText = "OFF", .locked = evil_locked, .play = EVIL_PART },
     { "fire_light", &fire_light, 0, 1, "fire, shots and explosions light what is near them",
       SETTING_PICTURE, "FIRE LIGHT", "FIRE, SHOTS AND EXPLOSIONS LIGHT WHAT IS NEAR THEM",
-      .looks = 1, .locked = evil_locked, .play = EVIL_PART },
+      .looks = 1, .psxText = "OFF", .locked = evil_locked, .play = EVIL_PART },
     { "fire_light_strength", &light_strength, 0, 200, "strength of that light in percent",
-      SETTING_PICTURE, "FIRE LIGHT %", "HOW BRIGHT THAT LIGHT IS", .step = 10, .locked = evil_classic },
+      SETTING_PICTURE, "FIRE LIGHT %", "HOW BRIGHT THAT LIGHT IS", .step = 10, .psxText = "OFF", .locked = evil_classic },
     { "mist_psx", &s_psx, 0, 1, "Soar Head mist (F3): 0 = PC fluid, 1 = PSX grid",
       SETTING_PICTURE, "MIST STYLE", "SOAR HEAD. PC FLUID OR THE PSX LIGHT GRID", "F3",
-      .locked = evil_classic, .text = style_text },
+      .psxText = "PSX", .locked = evil_classic, .text = style_text },
     { "mist_light", &s_light, 0, 200, "light strength in percent",
       SETTING_PICTURE, "MIST LIGHT %", "BRIGHTNESS OF THE MIST", .step = 10, .locked = evil_classic },
     { "mist_wake", &s_wake, 0, 200, "movement strength in percent",
-      SETTING_PICTURE, "MIST WAKE %", "HOW MUCH MOVING SPRITES STIR THE MIST", .step = 10, .locked = evil_classic },
+      SETTING_PICTURE, "MIST WAKE %", "HOW MUCH MOVING SPRITES STIR THE MIST", .step = 10, .psxText = "OFF", .locked = evil_classic },
     { "mist_flap", &s_flap, 0, 200, "wingbeat strength in percent",
-      SETTING_PICTURE, "WING PUSH %", "HOW HARD WINGS PUSH THE MIST DOWN", .step = 10, .locked = evil_classic },
+      SETTING_PICTURE, "WING PUSH %", "HOW HARD WINGS PUSH THE MIST DOWN", .step = 10, .psxText = "OFF", .locked = evil_classic },
     { "mist_grid", &mist_settings.resolution, 0, 2, "PC simulation grid: 0 = 64x32, 1 = 128x64, 2 = 256x128",
-      SETTING_PICTURE, "PC MIST GRID", "MORE CELLS KEEP FINER DETAILS AND TAKE MORE TIME", .text = grid_text, .locked = evil_classic },
+      SETTING_PICTURE, "PC MIST GRID", "MORE CELLS KEEP FINER DETAILS AND TAKE MORE TIME", .text = grid_text, .psxText = "OFF", .locked = evil_classic },
     { "mist_curl", &mist_settings.curl, 0, 30, "PC curl strength in hundredths",
-      SETTING_PICTURE, "PC MIST CURL", "HOW STRONGLY THE WAKE SWIRLS", .step = 2, .locked = evil_classic },
+      SETTING_PICTURE, "PC MIST CURL", "HOW STRONGLY THE WAKE SWIRLS", .step = 2, .psxText = "OFF", .locked = evil_classic },
     { "mist_keep", &mist_settings.fade, 80, 99, "PC wake density retained per step, percent",
-      SETTING_PICTURE, "PC MIST KEEP", "HIGHER VALUES LEAVE LONGER TRAILS", .locked = evil_classic },
+      SETTING_PICTURE, "PC MIST KEEP", "HIGHER VALUES LEAVE LONGER TRAILS", .psxText = "OFF", .locked = evil_classic },
     { "mist_passes", &mist_settings.passes, 2, 24, "PC pressure iterations per step",
-      SETTING_PICTURE, "PC PRESSURE", "MORE PASSES SPREAD EACH PUSH FURTHER AND COST MORE TIME", .step = 2, .locked = evil_classic },
+      SETTING_PICTURE, "PC PRESSURE", "MORE PASSES SPREAD EACH PUSH FURTHER AND COST MORE TIME", .step = 2, .psxText = "OFF", .locked = evil_classic },
 };
 
 static const PortSetting *mist_style(void) {
@@ -435,6 +441,7 @@ static const PortSetting *mist_style(void) {
 }
 static int key(int sym) {
     if (sym != SDLK_F3) return panel_key(sym);
+    if (port_psx_effects()) { port_log("mist: PSX EFFECTS is on"); return 1; }
     if (host_setting_move(mist_style(), 1)) port_log("mist: %s", s_psx ? "PSX" : "PC");
     return 1;
 }

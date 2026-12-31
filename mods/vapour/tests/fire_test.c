@@ -107,6 +107,25 @@ static void under_ceiling(void) {
     CHECK(until_gone(1000) < 300);
 }
 
+static void scroll_away(void) {
+    FlowFire other = { 8, 10, 15, 18, 1, 1, 0.3f, 0.4f };
+    FlowStep s = steady(&vent);
+    int box[4];
+    room(0);
+    flow_step(&s);
+    CHECK(sum(1, 30, HIGH) > 0);
+    flow_move(WIDE - 1, -2);
+    s = steady(0);
+    flow_step(&s);
+    CHECK(!flow_fumes(box));
+    s = steady(&other);
+    for (int i = 0; i < 3; i++) {
+        flow_step(&s);
+        CHECK(sum(1, 0, 25) > 0);
+        CHECK(sum(0, 30, HIGH) == 0 && sum(1, 30, HIGH) == 0);
+    }
+}
+
 static int aloft(void) {
     int i, x, y, n = 0;
     for (i = 0; grains_at(i, &x, &y); i++) n += !grains[i].lies && y < 45 * CELL && x > 34 * CELL && x < 58 * CELL;
@@ -158,6 +177,7 @@ int main(int argc, char **argv) {
     if (argc > 1) return time_it(atoi(argv[1])), 0;
     rises();
     under_ceiling();
+    scroll_away();
     lifts();
     if (!failed) printf("fire: ok\n");
     return failed;

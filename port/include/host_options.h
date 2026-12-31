@@ -46,6 +46,7 @@ typedef struct PortSetting {
     int  (*locked)(void);                   /* 1 = counts as off for now, 2 = as it is; cannot be changed */
     int   looks;                            /* 1 = promises that it never changes how the game plays */
     int   play;                             /* not for the port: mods/evil-engine/include/play.h */
+    const char *psxText;                    /* fixed display value while PSX Effects is on */
 } PortSetting;
 const PortSetting *host_setting(int i);     /* 0 after the last                */
 int  host_setting_move(const PortSetting *s, int by);   /* 1 = it changed      */
@@ -55,6 +56,7 @@ void host_setting_text(const PortSetting *s, char *out, unsigned size);
  * a trace). Such a run ignores the settings file, so that it gives the same
  * result on every machine, and never stops for a lost focus. */
 int  host_options_scripted(void);
+int  port_psx_effects(void);                /* reduce drawing costs without changing the rules */
 int  port_picture_detail(void);             /* the setting, or PORT_DETAIL for tests */
 /* 0 in a test, and when there is something to do without a player (g_portJob): saves, records and
  * replays are left alone then. */

@@ -67,10 +67,18 @@ Settings, saves, records, replays and stages are written to a second file (`.new
 takes the place of the old one (`include/port_files.h`). If that fails, on a full disk or in a folder that cannot be
 written to, the old file stays as it was, the log says why, and the game goes on.
 
-### Laptops with two graphics chips
+### Picture settings
+
+For the lowest rendering cost, turn on **Options → Picture → PSX Effects** (`psx_effects = 1`,
+`PORT_PSX_EFFECTS=1` in tests). It draws at 1×, uses the console mist grid in Soar Head when
+Mist Light is on, and skips PC filters, enhanced lighting, distant halls, fluid smoke and decorative
+water effects. It keeps your view width and game rules, including canal physics. The PC renderer still
+requires OpenGL. Turn the option off to restore the individual settings. It defaults to off.
 
 PICTURE DETAIL under Options, Picture (`picture_detail`, `PORT_DETAIL` in tests) is how many pixels are drawn for one of the game's before the picture is enlarged with
 sharp edges: 2 by default, which is much less work; 0 = as many as the window has.
+
+### Laptops with two graphics chips
 
 The game is drawn by the chip that has the screen. STRONG GRAPHICS CHIP under Options, Picture (`strong_gpu = 1`) asks for the other
 one from the next start on: several times as quick, but it uses more battery. The log says which one it is. With NVIDIA's own driver the

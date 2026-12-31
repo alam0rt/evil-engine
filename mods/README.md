@@ -54,12 +54,34 @@ python3 mods/mods.py check          # do all changes to the game's code fit? Tak
 ### On a PlayStation
 
 `make check-psx` compiles each mod into the original program, with the compiler that gives the original byte for
-byte, and plays it in PCSX-Redux: the game's own demo, which has to be the same in every step, and a level. Those with
-`"psx"` in their `mod.toml` have to pass: `evil-engine`, `better-enemies`, `camera`, `modern-feel` and `vapour`, also together.
-Of the others it says what is in the way. It has not been tried on a console, or in other levels.
+byte, and plays the demo and first level in PCSX-Redux. The supported mods are `evil-engine`, `better-enemies`,
+`camera`, `modern-feel`, `vapour`, `weapons`, `title-menu` and `evil-mode`. Building all eight enables Evil Mode for every run.
+These checks use emulation. They have yet to be repeated on a console.
 
+Use a built breaking-the-mold tree and its development shell. Put `cpp`, the lab's
+`mipsel-unknown-linux-gnu-` binutils and PCSX-Redux on PATH. The old compiler needs 32-bit executable
+support. Even with `-no-ui` the emulator needs graphics. Pass `--emulator /absolute/path/to/wrapper`
+if your system needs a graphics wrapper. Software rendering with `LIBGL_ALWAYS_SOFTWARE=1` also works here.
+
+    python3 tools/check_psx.py LAB --disc PAL.iso --mods vapour,all --levels 3 11 18
+    python3 tools/psx_gallery.py LAB --disc PAL.iso
+    python3 tools/check_psx_menu.py LAB --disc PAL.iso
+
+The first command compares the first part of each selected level against the original using the same
+controller input. The step count includes disc loads. With all mods enabled, a death in the Garden
+returns the player to the Science Center and the extra load trips the 3% slowdown check. Use
+`--mods vapour` to measure the graphics alone. The second command needs FFmpeg with libx264 and libwebp. It makes local previews in
+`build/psx-gallery` for Soar Head and the Castle. Stock PSX is on the left and PSX Vapour on the right.
+Both use the PAL picture and the same level entry. The capture checks player and camera positions on
+every step. The PC gallery and its publish command stay separate.
+
+- A mod can supply `psx/patches.py` in place of its usual `patches.py`. Set `psx_game` in `mod.toml` to
+  list the files from `game/` that the console needs. Omitting the key includes them all. An empty list includes none.
 - `psx/*.cc` has what `pc/*.c` does on the PC, and takes the place of a file of the same name in `game/`.
-- There are no settings and no menu: what is built in is on. `evil_<mod>_event()` hears what happens in the game.
+- With `title-menu`, hold **Select** and press **Up** on the title screen or once paused.
+  The panel lists the linked mods. **Cross** switches Vapour on or off when present. **Select** goes back.
+  This setting lasts until reset. Other mods stay on. The third command tests both menu paths.
+- `evil_<mod>_event()` hears what happens in the game.
 - The mods are compiled by gcc 2.7.2: no designated initialisers, no C++ of today. No floating point either.
 - The memory is the console's; what a mod takes, the game has less. The check says how much.
 

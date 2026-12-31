@@ -33,6 +33,17 @@ static void about_gpu(char *out, unsigned size) {
 }
 static void set_volume(void) { port_spu_set_volume(g_host_options.volume); }
 
+static int psx_effects;
+
+int port_psx_effects(void) {
+    static int forced = -2;
+    if (forced == -2) {
+        const char *s = getenv("PORT_PSX_EFFECTS");
+        forced = s ? !!atoi(s) : -1;
+    }
+    return forced >= 0 ? forced : psx_effects;
+}
+
 static void detail_text(char *out, unsigned size) {
     if (g_host_options.picture_detail) snprintf(out, size, "%d X %d", g_host_options.picture_detail, g_host_options.picture_detail);
     else snprintf(out, size, "FULL");
@@ -44,8 +55,10 @@ static const PortSetting k_settings[] = {
     { "window_scale", &g_host_options.window_scale, 1, 16, "window size, in multiples of 320x240" },
     { "integer_scale", &g_host_options.integer_scale, 0, 1, "only whole multiples of 320x240: even pixels, wider bars",
       SETTING_PICTURE, "EVEN PIXELS", "ONLY WHOLE MULTIPLES OF THE ORIGINAL PICTURE. BARS MAY BE WIDER" },
+    { "psx_effects", &psx_effects, 0, 1, "draw at one pixel per game pixel, use the PSX mist grid and skip expensive picture effects",
+      SETTING_PICTURE, "PSX EFFECTS", "FASTER AT 1 X 1 WITH SIMPLER EFFECTS. TURN OFF TO RESTORE YOUR SETTINGS", .looks = 1 },
     { "picture_detail", &g_host_options.picture_detail, 0, 4, "pixels drawn for one of the game's, which are then enlarged: 0 = as many as the window has; 2 is much less work, and what moves goes in larger steps",
-      SETTING_PICTURE, "PICTURE DETAIL", "PIXELS DRAWN FOR ONE OF THE GAME'S. FEWER ARE QUICKER, BUT WHAT MOVES IS LESS SMOOTH", .text = detail_text, .looks = 1 },
+      SETTING_PICTURE, "PICTURE DETAIL", "PIXELS DRAWN FOR ONE OF THE GAME'S. FEWER ARE QUICKER, BUT WHAT MOVES IS LESS SMOOTH", .text = detail_text, .psxText = "1 X 1", .looks = 1 },
     { "vsync", &g_host_options.vsync, 0, 1, "wait for the monitor, which prevents tearing",
       SETTING_PICTURE, "WAIT FOR MONITOR", "PREVENTS TEARING", .changed = set_vsync },
     { "strong_gpu", &g_host_options.strong_gpu, 0, 1, "laptops with two graphics chips: draw with the quicker one, which uses more battery",
@@ -66,7 +79,7 @@ const PortSetting *host_setting(int i) {
 
 int host_setting_move(const PortSetting *s, int by) {
     int old = *s->value, now = old;
-    if (s->locked && s->locked()) return 0;
+    if ((s->psxText && port_psx_effects()) || (s->locked && s->locked())) return 0;
     if (s->move) {
         if (!s->move(by)) return 0;
     } else {
@@ -83,7 +96,8 @@ int host_setting_move(const PortSetting *s, int by) {
 }
 
 void host_setting_text(const PortSetting *s, char *out, unsigned size) {
-    if (s->locked && s->locked() == 1) snprintf(out, size, "OFF");
+    if (s->psxText && port_psx_effects()) snprintf(out, size, "%s", s->psxText);
+    else if (s->locked && s->locked() == 1) snprintf(out, size, "OFF");
     else if (s->text) s->text(out, size);
     else if (s->min == 0 && s->max == 1) snprintf(out, size, "%s", *s->value ? "ON" : "OFF");
     else snprintf(out, size, "%d", *s->value);
@@ -113,6 +127,7 @@ int port_view_exact(void) {
 
 int port_picture_detail(void) {
     static int forced = -2;
+    if (port_psx_effects()) return 1;
     if (forced == -2) forced = getenv("PORT_DETAIL") ? atoi(getenv("PORT_DETAIL")) : -1;
     return forced >= 0 ? forced : g_host_options.picture_detail;
 }

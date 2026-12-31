@@ -6,6 +6,9 @@
 -- PSX_BUTTONS "from-to:BUTTON,..." in steps, counted by PSX_COUNTER, the address of the game's own counter
 -- PSX_POKE    "picture:address=byte,..."               PSX_SHOT     a file for the last picture
 -- PSX_SHOTS   "every": one after that many pictures too, to PSX_SHOT.1, .2, ...
+-- PSX_FILM    "first:last" game steps (exclusive end). Write player and camera positions for each shot.
+local first, last = (os.getenv('PSX_FILM') or ''):match('^(%d+):(%d+)$')
+first, last = tonumber(first), tonumber(last)
 local ffi = require('ffi')
 local mem = PCSX.getMemPtr()
 local pad = PCSX.SIO0.slots[1].pads[1]
@@ -51,7 +54,16 @@ listener = PCSX.Events.createEventListener('GPU::Vsync', function()       -- a g
         end
     end
     for _, p in ipairs(pokes) do if picture == p[1] then mem[p[2]] = p[3] end end
-    if out then for _, a in ipairs(areas) do out:write(ffi.string(mem + a[1], a[2])) end end
+    if first and out then
+        if now >= last then return finish(0) end
+        if now >= first then
+            local state = counter - 0x10c
+            local player = bit.band(ffi.cast('uint32_t*', mem + state + 0x30)[0], 0x1fffff)
+            if player == 0 or player > 0x200000 - 0x6c then return finish(1) end
+            shoot(os.getenv('PSX_SHOT') .. '.' .. now)
+            out:write(ffi.string(mem + counter, 4), ffi.string(mem + player + 0x68, 4), ffi.string(mem + state + 0x44, 4))
+        end
+    elseif out then for _, a in ipairs(areas) do out:write(ffi.string(mem + a[1], a[2])) end end
     if every > 0 and picture % every == 0 then
         shots = shots + 1
         shoot(os.getenv('PSX_SHOT') .. '.' .. shots)

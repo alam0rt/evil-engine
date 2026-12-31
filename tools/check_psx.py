@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Do the mods run on a PlayStation?
 
-    tools/check_psx.py LAB --disc IMAGE [--emulator pcsx-redux] [--mods NAME,...] [--jobs N]
+    tools/check_psx.py LAB --disc IMAGE [--emulator pcsx-redux] [--mods NAME,...] [--levels 2 3 18] [--jobs N]
 
 Each mod is compiled into the original program with the original's compiler and played in PCSX-Redux from the
 disc, without a window. LAB is a built breaking-the-mold; IMAGE the European disc (SLES-01090).
 
     demo   the menu, and the game's own demo. Mods are off in demos, so every step has to be as in the original.
-    level  the first level, with buttons pressed by chance. It has to go on to the end, and not slower.
+    level  each selected level, with buttons pressed by chance. It has to go on to the end, and not slower.
     all    those with "psx" in their mod.toml, together.
 
 Of a mod without "psx" it says what is in the way, and does not count that as a failure. First it is checked that
@@ -47,18 +47,21 @@ class Check:
 
     def play(self, names, name, level, pad=0):
         """(the Moved, {(how often it was started, step): GameState})"""
-        out = f'{self.out}/{name}-{"level" if level else "demo"}'
+        suffix = 'demo' if not level else ('level' if level == LEVEL else f'level-{level}')
+        out = f'{self.out}/{name}-{suffix}'
         moved = B.build(self.lab, names, out, level, pad)
         state = moved.new(STATE)
         env = {**os.environ, 'PSX_AT': f'{state:#x}:{SIZE}', 'PSX_COUNTER': hex(state + COUNTER), 'PSX_OUT': f'{out}/state',
                'PSX_PICTURES': str(LEVEL_PICTURES if level else DEMO_PICTURES), 'PSX_BUTTONS': buttons() if level else '',
-               'PSX_SHOT': f'{out}/picture'}
+               'PSX_SHOT': f'{out}/picture', 'PSX_FILM': '', 'PSX_POKE': '', 'PSX_SHOTS': '0'}
         with open(f'{out}/log', 'w') as log:
             code = subprocess.run(['timeout', '90', self.args.emulator, '-no-ui', '-lua_stdout', '-stdout', '-fastboot', '-iso', os.path.abspath(self.args.disc),
                                    '-loadexe', f'{out}/game.exe', '-dofile', f'{B.ROOT}/tools/psx_run.lua', '-run'], cwd=out, env=env,
                                   stdin=subprocess.DEVNULL, stdout=log, stderr=log).returncode
         if code:
             raise B.Fails(f'the emulator ended with {code}, see {out}/log')
+        if os.path.getsize(f'{out}/state') != SIZE * int(env['PSX_PICTURES']):
+            raise B.Fails(f'incomplete memory capture, see {out}/log')
         # Two steps can fall into one picture, after loading, so they go by the game's own number.
         steps, starts, last, since = {}, 0, 0, 0
         with open(f'{out}/state', 'rb') as f:
@@ -94,16 +97,20 @@ class Check:
     def mod(self, name, names):
         try:
             got, seen = self.demo(names, name)
-            level = self.play(names, name, LEVEL)
+            results, ok = [], True
+            for number in self.args.levels:
+                level = self.play(names, name, number)
+                was = self.original[number]
+                count, baseline = len(level[1]), len(was[1])
+                slower = baseline - count > baseline * .03
+                ok &= not slower
+                other = max(self.differences(was, level).values(), default=0) > MOMENT
+                label = ' (slower)' if slower else ' (changed)' if other else ''
+                results.append(f'level {number}: {count}/{baseline} steps{label}')
         except B.Fails as e:
             return name, False, why(str(e))
-        was = self.original[1]
-        slower = len(was[1]) - len(level[1])
-        if slower > len(was[1]) * .03:
-            return name, False, f'slower: {len(level[1])} steps of the level instead of {len(was[1])}'
-        other = max(self.differences(was, level).values(), default=0) > MOMENT
-        return name, True, (f'{seen} steps of the demo as in the original; {len(level[1])} steps of the level, '
-                            + ('not the same game as without it' if other else 'where it makes no difference') + f'; {(got[0].end + 1023) // 1024} KB less for the game')
+        return name, ok, (f'{seen} demo steps as in the original; ' + '; '.join(results)
+                            + f'; {(got[0].end + 1023) // 1024} KB less for the game')
 
 
 def why(text):
@@ -123,20 +130,25 @@ def main():
     ap.add_argument('--disc', required=True)
     ap.add_argument('--emulator', default='pcsx-redux')
     ap.add_argument('--mods')
+    ap.add_argument('--levels', type=int, nargs='+', default=[LEVEL], help='level numbers, first part (default 2)')
     ap.add_argument('--jobs', type=int, default=4)
     ap.add_argument('--out', default=f'{B.ROOT}/build-psx')
     args = ap.parse_args()
+    if any(n < 1 or n > 255 for n in args.levels):
+        ap.error('level numbers must be between 1 and 255')
+    args.levels = list(dict.fromkeys(args.levels))
     c, mods = Check(args), B.M.load()
     B.build(c.lab, [], f'{c.out}/plain')
     with open(f'{c.out}/plain/game.exe', 'rb') as f, open(c.lab / 'build/SLES_010.90.bin', 'rb') as g:
         if f.read() != g.read():
             sys.exit('without mods it is not the original')
     with ThreadPoolExecutor(args.jobs) as pool:
-        c.original = list(pool.map(lambda level: c.play([], 'original', level), (0, LEVEL)))
+        levels = [0, *args.levels]
+        c.original = dict(zip(levels, pool.map(lambda level: c.play([], 'original', level), levels)))
         _, seen = c.demo([], 'moved', 0x1230)
         print(f'method: the original byte for byte without mods; moved in memory, the same in {seen} steps of the demo', flush=True)
         for_psx = [n for n in mods if 'psx' in mods[n]['builds']]
-        todo = [(n, B.M.resolve('psx' if n in for_psx else 'pc', n)) for n in (args.mods.split(',') if args.mods else mods)]
+        todo = [(n, B.M.resolve('psx' if n in for_psx or n == 'all' else 'pc', n)) for n in (args.mods.split(',') if args.mods else mods)]
         if not args.mods:
             todo.append(('all', B.M.resolve('psx', 'all')))
         bad = 0

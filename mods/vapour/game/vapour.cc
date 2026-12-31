@@ -165,7 +165,7 @@ extern "C" void vapour_begin(void *world) {
     if (enabled) {
         fog.burning = place->fires && vapour_fire_wanted();
         fog.foggy = place->fog && vapour_fog_wanted(place->level);
-        enabled = fog.burning || fog.foggy || ((place->grains == VAPOUR_MOTES || place->grains == VAPOUR_FINE) && beams_here()) || (place->grains == VAPOUR_POLLEN && vapour_also_wanted()) || (place == &own ? place->grains && vapour_also_wanted() : place->flakes ? vapour_also_wanted() : !place->fires && !place->fog && vapour_wanted());
+        enabled = fog.burning || fog.foggy || ((place->grains == VAPOUR_MOTES || place->grains == VAPOUR_FINE) && beams_here()) || (place->grains == VAPOUR_POLLEN && vapour_also_wanted()) || (place == &own ? place->grains && vapour_also_wanted() : place->flakes ? vapour_also_wanted() : !place->fires && !place->fog && vapour_wanted(place->among));
         if (!g->paused) fog.liftCount = place->among ? lake_lifts(fog.lifts, &fog.liftWide) : 0;
         enabled |= fog.liftCount > 0;
     }
@@ -265,12 +265,13 @@ static void Place(Entity *e) {
 
 extern "C" void vapour_sprite(void *entity) {
     Entity *e = (Entity *)entity;
-    if ((rains || (enabled && fog.liftCount)) && InLevel(e)) Place(e);
-    if (lamps && (InLevel(e) || (e->spriteId == SPR_OBJECT_FIRE_WALL && Sideways(e)))) lamps_see(e);    /* that one goes up and down with the screen */
-    if (beams_here() && InLevel(e)) beams_see(e);
+    int inLevel = InLevel(e);
+    if (inLevel && (rains || (enabled && fog.liftCount))) Place(e);
+    if (lamps && (inLevel || (e->spriteId == SPR_OBJECT_FIRE_WALL && Sideways(e)))) lamps_see(e);    /* that one goes up and down with the screen */
+    if (inLevel && beams_here()) beams_see(e);
     if (!enabled || !now) return;
     if (fog.burning) Burns(e);
-    if (!InLevel(e)) return;
+    if (!inLevel) return;
     const VapourCue *cue = 0;
     for (int c = 0; c < place->cueCount; c++) if (place->cues[c].sprite == e->spriteId) cue = &place->cues[c];
     if ((cue && cue->frame == VAPOUR_CALM) || now->count == MAX_TRACKS || fog.count == MAX_PUFFS) return;
