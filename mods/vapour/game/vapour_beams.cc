@@ -22,12 +22,13 @@ extern "C" const VapourBeam vapour_beamsOf[] = {
     { 16, 2, 0, 0, 26, 100, 9, 170, 0, 52, 106, 26, 0, 72, 0, 0, 0, 0, 0, 100 },
     { 16, 3, 0, 0, 26, 100, 9, 170, 0, 116, 84, 66, 0, 72, 0, 0, 1, 0, 0, 100 },
     { 16, 6, 0, 0, 26, 100, 9, 170, 0, 110, 104, 88, 0, 72, 0, 0, 1, 0, 0, 100 },
-    /* Elevated Structure of Terror: a day goes by. The sun is large in the haze, up on the right, where the towers are painted lit from. */
-    { 10, 1, 214, 8, -100, 62, 3, 160, 34, 104, 90, 62, 480, 66, 4, 6, 10, 80, 0, 0, 1, 100 },
-    { 10, 2, 252, 14, -100, 62, 3, 180, 35, 118, 90, 54, 450, 62, 5, 6, 10, 85, 0, 0, 1, 100 },
-    { 10, 3, 286, 24, -100, 62, 3, 200, 36, 130, 88, 44, 420, 58, 5, 6, 9, 90, 0, 0, 1, 100 },
+    /* Elevated Structure of Terror: a day goes by. The sun is large in the haze, up on the right, where the towers are painted lit from.
+     * By day it is soft: the painted colours count, and shadows are only hinted at. */
+    { 10, 1, 214, 8, -100, 62, 3, 160, 34, 62, 54, 38, 480, 84, 4, 6, 10, 50, 0, 0, 1, 100 },
+    { 10, 2, 252, 14, -100, 62, 3, 180, 35, 66, 52, 33, 450, 82, 5, 6, 10, 52, 0, 0, 1, 100 },
+    { 10, 3, 286, 24, -100, 62, 3, 200, 36, 76, 53, 28, 420, 79, 5, 6, 9, 56, 0, 0, 1, 100 },
     /* It sets, red and low, */
-    { 10, 4, 296, 112, -100, 40, 3, 240, 42, 142, 54, 20, 330, 50, 9, 5, 12, 100, 0, 0, 1, 100, 78, 58, 62 },
+    { 10, 4, 296, 112, -100, 40, 3, 240, 42, 98, 38, 15, 330, 68, 9, 5, 12, 75, 0, 0, 1, 100, 78, 58, 62 },
     /* and at last there is the moon, over a lake of clouds. */
     { 10, 5, 246, 121, -100, 62, 3, 200, 32, 40, 52, 82, 300, 62, 2, 3, 7, 55, 0, 0, 1, 100, 26, 30, 47, 72 },
     /* The Castle: a small pale light somewhere behind the fog, as on its loading picture. It shines towards us, and all that stands before it has a warm edge.

@@ -250,7 +250,10 @@ In Ynt Death Garden the sun goes down from part to part: `tone` in `vapour_beams
 In the Elevated Structure of Terror a day goes by, with `lighting` (`vapour_beams.cc`): the sun is high in part 1, golden in 3, and sets in 4; 5 is
 night. `sky` says that a light is in the open air: shade is cool, only a thin line of light is on edges, and tiles before Klaymen do not count as
 sprites. `tone` is what the evening leaves of the painted colours; sprites keep more. Shadows go out from the sun to all sides (`fans`).
-With `deep_places` parts 2 and 5 have a lake of clouds at the height of its platforms (`InLevel` in `vapour_lake.cc`): the near bank goes with the level, the
+By day it is soft; only the night is hard.
+With `deep_places` parts 2 and 5 have a lake of clouds at the height of its platforms (`InLevel` in `vapour_lake.cc`). Its banks are the level's own painted
+clouds, layers 0 and 1, cut from the video memory (`CutClouds`) and drawn at four depths (`PAINTED` in `lake.c`), pixel for pixel: wind, gusts and what
+stands in them move whole pixels by whole pixels. Only the mist at their feet is not painted. The near bank goes with the level, the
 furthest hardly moves, and the moon stands on that one. The near banks go round what stands in them (`FindStands`), and a little of the lake goes through each tower (`streamsAt`):
 strands of it bow over and come down into it again, and one that has gone up a wall now and then pours back into itself (`sometimes`). The way of part 2 goes
 down to its lake, which is far below at first (`LakeCamera`).

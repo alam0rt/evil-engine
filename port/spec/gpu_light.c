@@ -113,8 +113,14 @@ static int program_use(LightProgram *s) {
 }
 
 static void shine(const GpuPlace *at, const LightPacket *p) {
+    if (p->painted) {
+        pglActiveTexture(0x84C1);                           /* the second one */
+        bind_field(p->painted);
+        pglActiveTexture(0x84C0);
+    }
     bind_field(on_its_way(p));
     program_use(p->shader);
+    if (p->painted) pglUniform1i(p->shader->places[FUMES], 1);
     pglUniform1i(p->shader->places[FLOW], 0);
     pglUniform4f(p->shader->places[LIGHT], p->r, p->g, p->b, p->time - gpu_back() * p->pace);
     if (p->shader->places[SIZE] >= 0) pglUniform4f(p->shader->places[SIZE], p->grow ? p->grow : 1, p->much ? p->much : 1, p->more[0], p->more[1]);
@@ -221,7 +227,7 @@ static void light_draw(const OwnPacket *own) {
     SheetBox c = box_fit(p->only, p->fit, p->fitX, p->fitY, moveX, moveY);
     GLuint texture = 0;
     int shown;
-    if (!at.haveShader || !pglUniform4f) return;
+    if (!at.haveShader || !pglUniform4f || (p->painted && !pglActiveTexture)) return;
     if (!(p->only.l | p->only.t | p->only.r | p->only.b)) c = (SheetBox){ -9999, -9999, 9999, 9999 };
     shown = box_cut(&c, &at) && program_use(p->shader);
     if (p->pile) {
@@ -240,7 +246,7 @@ static void light_draw(const OwnPacket *own) {
     }
     if (!shown) return;
     port_budget_draws(p->shader->name);
-    if (at.haveFbo && at.w > w) {
+    if (at.haveFbo && at.w > w && !p->sharp) {
         GLuint small = small_picture(w, h, &texture);
         if (small) {
             glViewport(0, 0, w, h);
