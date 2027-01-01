@@ -360,6 +360,8 @@ void vapour_birds(int near, const VapourBirds *f, int camX, int camY, int scroll
 void vapour_lamps(const VapourLamp *lamps, int count, int where, unsigned time, int camX, int camY, void *ot, int buffer);
 int vapour_wanted(int among);
 int vapour_fire_wanted(void);
+int mage_storm_wanted(void);
+void mage_draw(unsigned time, int spell, int x, int y, void *ot, int buffer);
 int vapour_fog_wanted(int level);
 int vapour_test_counters(void);           /* 1 = a test wants the whole HUD to be seen */
 const VapourPlace *vapour_elsewhere(int level, int stage);   /* for a stage without a row, or 0 */

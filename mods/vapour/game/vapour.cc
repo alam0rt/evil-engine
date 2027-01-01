@@ -21,6 +21,9 @@ struct Tracks {
     Track list[MAX_TRACKS];
 };
 static Tracks tracks[2];
+/* WIZZ layers 0 to 2 paint the vortex. Layer 3 carries the central rock. */
+static void *mageSky;
+static int storm, spell, spellX, spellY;
 static Tracks *now, *last;
 static VapourField fog;
 static int camX, camY;
@@ -63,6 +66,8 @@ extern "C" void vapour_stage(int level, int stage) {
     beams_stage(level, stage);
     halls_stage(isMap ? 0 : level, stage);
     lampsLevel = level;
+    mageSky = 0;
+    storm = spell = 0;
     hiddenCount = 0;
     enabled = 0;
     now = 0;
@@ -86,6 +91,7 @@ extern "C" void vapour_stage(int level, int stage) {
 
 extern "C" void vapour_layer(int number, void *grid, int among) {
     Drawable *d = (Drawable *)grid;
+    if (!isMap && lampsLevel == 21 && number == 2) mageSky = grid;
     lake_layer(number, grid);
     halls_layer(number, grid);
     if (among && d->z < BEFORE_KLAYMEN && (!ground || d->z >= ground->z)) {
@@ -155,6 +161,8 @@ extern "C" const VapourField *vapour_air() { return enabled && now && place->amo
 
 extern "C" void vapour_begin(void *world) {
     GameState *g = g_pGameState;
+    storm = mageSky && g && g == world && !g->demo && !g->deathShown && g->level.tileHeader && mage_storm_wanted();
+    if (storm && !g->paused && spell) --spell;
     if (g && g == world && g->deathShown) {         /* only he is there, on black */
         enabled = rains = lamps = eventCount = 0;
         now = 0;
@@ -174,7 +182,7 @@ extern "C" void vapour_begin(void *world) {
     lamps = g && g == world && g->level.tileHeader && lamps_begin(lampsLevel, g->frame, g->paused);
     int beams = g && g == world && beams_here();
     if (beams && !g->paused) beams_begin();
-    vapour_collect = (enabled || rains || lamps || beams) && !(g && g->paused);
+    vapour_collect = (enabled || rains || lamps || beams || storm) && !(g && g->paused);
     if (!enabled) {
         eventCount = 0;
         now = 0;
@@ -265,6 +273,12 @@ static void Place(Entity *e) {
 
 extern "C" void vapour_sprite(void *entity) {
     Entity *e = (Entity *)entity;
+    if (storm && e->spriteId == SPR_BOSS_WIZARD_ATTACK_LIGHTNING_01 && e->frame < 15) {
+        spell = 24;
+        int left = e->flipX ? -e->box.l - e->box.r : e->box.l;
+        spellX = e->WorldX() + ((left + e->box.r / 2) * (e->scaleX >> 8) >> 8);
+        spellY = e->WorldY() + ((e->box.t + e->box.b / 2) * (e->scaleY >> 8) >> 8);
+    }
     int inLevel = InLevel(e);
     if (inLevel && (rains || (enabled && fog.liftCount))) Place(e);
     if (lamps && (inLevel || (e->spriteId == SPR_OBJECT_FIRE_WALL && Sideways(e)))) lamps_see(e);    /* that one goes up and down with the screen */
@@ -313,6 +327,11 @@ extern "C" int vapour_depth(void *world) {
 extern "C" void vapour_before(void *grid) {
     if (grid && grid == ground) lake_ground();
     halls_draw(grid);
+    if (storm && grid == mageSky) {
+        GameState *g = g_pGameState;
+        mage_draw(g->paused ? g->pausedFrame : g->frame, spell, spellX - g->camX, spellY - g->camY,
+                  SCREEN->frame->ot, SCREEN->buffer);
+    }
     if (!enabled || !now || grid != ground || !place->among) return;
     groundDrawn = 1;
     vapour_front(&fog, SCREEN->frame->ot, SCREEN->buffer);

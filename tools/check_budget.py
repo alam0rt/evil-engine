@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 ALLOWED = {'game': 1500, 'fluid': 2000, 'effects': 1500, 'draw': 1500, 'show': 500, 'gpu': 5000}    # microseconds
-PLACES = '2 1|3 1|3 3|4 1|6 2|7 1|7 3|8 1|11 2|13 2|13 4|14 2|16 1|16 5|16 6|18 1|20 2|23 2|25 3'
+PLACES = '2 1|3 1|3 3|4 1|6 2|7 1|7 3|8 1|11 2|13 2|13 4|14 2|16 1|16 5|16 6|18 1|20 2|21 1|23 2|25 3'
 
 
 def measure(port, place, window, steps, more):
@@ -25,7 +25,7 @@ def measure(port, place, window, steps, more):
         with open(f'{d}/ini', 'w') as f:
             f.write(f'window_scale = {window}\nfire_smoke = 1\n')
         env = {k: v for k, v in os.environ.items() if not k.startswith('PORT_')}
-        env.update(SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', PORT_FAST='1', PORT_VIEW='568', PORT_LAKE='511', PORT_CLEAN='31', PORT_WATER='7',
+        env.update(SDL_VIDEODRIVER='offscreen', PORT_NO_AUDIO='1', PORT_FAST='1', PORT_VIEW='568', PORT_LAKE='1023', PORT_CLEAN='31', PORT_WATER='7',
                    PORT_VAPOUR='1', PORT_LEVEL=level, PORT_STAGE=part, PORT_AUTOINPUT='60-9000:2000,130-150:40,250-270:40,340-360:80',
                    PORT_MAX_FRAMES=str(steps), PORT_BUDGET=f'{d}/out', PORT_BUDGET_SKIP='30', PORT_CONFIG=f'{d}/ini',
                    HOME=d, XDG_DATA_HOME=d, XDG_CONFIG_HOME=d)

@@ -11,6 +11,13 @@ original clouds.
 With **PSX Effects** on, Soar Head uses the PSX grid and F3 is unavailable. The port skips
 fluid simulation, including the smoke from fires. Switch PSX Effects off to use the PC controls again.
 
+## Monkey Mage
+
+**Options → Picture → Mage Storm** (`mage_storm`, on by default) draws the red clouds of the
+loading picture in a spiral above the arena. The staff lights the clouds green and draws them
+inward as the spell fades. Switch it off to see the painted sky. Klassic and PSX Effects use
+the painted sky too. For scripted captures add 512 to `PORT_LAKE`.
+
 ## A place
 
 A mod with a map of its own can have `vapour_guest` (`include/vapour.h`) instead of a row, and change its colour and depth while it is played, as

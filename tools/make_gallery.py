@@ -30,7 +30,7 @@ HERE = f'{ROOT}/tools/gallery'
 SCALE, W, H, RATE = 4, 480, 240, 50             # W: what of the level is seen; Klassic has 320 of them
 SAME = {'PORT_VIEW': str(W), 'PORT_CAMERA': '0', 'PORT_FEEL': '0', 'PORT_SEED': '1'}
 LOOKS = {'klassic': {'PORT_CLASSIC': '1'},
-         'all': {'PORT_LAKE': '511', 'PORT_CLEAN': '31', 'PORT_WATER': '3', 'PORT_VAPOUR': '1', 'PORT_DETAIL': '0', 'PORT_LIGHT': '2'}}
+         'all': {'PORT_LAKE': '1023', 'PORT_CLEAN': '31', 'PORT_WATER': '3', 'PORT_VAPOUR': '1', 'PORT_DETAIL': '0', 'PORT_LIGHT': '2'}}
 GIF_W, GIF_RATE = 800, 12
 
 
