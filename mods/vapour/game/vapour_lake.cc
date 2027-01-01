@@ -53,9 +53,10 @@ extern "C" const VapourLake vapour_lakes[] = {
     /* and one with its mountain in the still picture: all of them lie before that, only a few and low, so that it is seen */
     { 16, 5, { NO_STRIP, 0, 0, 0 }, 16, 76, 50, 24, 0, 0, 0, { 42, 26, 38 }, ALSO_HEAPS, 0, 0, 0, 0 },
     { 16, 6, { 2, 4, 4, 10 }, 0, 80, 70, 48, 0, 0, 0, { 44, 66, 112 }, ALSO_HEAPS, 0, 0, 0, 1 << 2 | 1 << 3 | 1 << 4 | 1 << 9 | 1 << 10 },
-    /* Elevated Structure of Terror, the night: a lake of clouds, whose near edge laps at the platforms and goes round them. The painted clouds are left out: before the moon they were a smudge. */
-    { 10, 5, { 0, 1, 1, 2 }, 0, 84, 84, 84, 0, 0, 0, { 62, 68, 82 }, ALSO_HEAPS, 1, 0, 0, 1 << 0 | 1 << 1 },
-    { 10, 2, { 0, 1, 1, 2 }, 0, 112, 98, 72, 0, 0, 0, { 122, 104, 98 }, ALSO_HEAPS, 1, 0, 0, 1 << 0 | 1 << 1 },       /* by day, far below at first */
+    /* Elevated Structure of Terror, the night: a lake of clouds, whose near edge laps at the platforms and goes round them. Its banks are the painted clouds of
+     * its layers 0 and 1, which are hidden only because the lake draws them: at more depths, in the wind, and in the light of the moon. */
+    { 10, 5, { 0, 1, 1, 2 }, 0, 100, 104, 112, 0, 0, 0, { 62, 68, 82 }, ALSO_HEAPS, 1, 0, 70, 1 << 0 | 1 << 1 },
+    { 10, 2, { 0, 1, 1, 2 }, 0, 100, 100, 100, 0, 0, 0, { 186, 156, 132 }, ALSO_HEAPS, 1, 0, 0, 1 << 0 | 1 << 1 },       /* by day, far below at first */
     /* The hot dog factory: sludge, with crusts that drift on it and a smog that smells. */
     { 8, 1, { 1, 3, 7, 8 }, -10, 8, 7, 3, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER, 0, 0, 1 },
     { 8, 3, { 1, 3, 6, 7 }, -10, 8, 7, 3, 134, 148, 0, { 30, 14, 7 }, ALSO_WATER, 0, 0, 1 },
@@ -298,6 +299,7 @@ extern "C" void lake_stage(int level, int stage, const EvilAirMap *map) {
     shroudGrids[0] = shroudGrids[1] = lidGrid = 0;
     birdGrid = nearBirdGrid = beeGrid = 0;
     vapour_no_flakes();
+    vapour_no_paintings();
     vapour_stands(0, 0);
     liftCount = 0;
     for (int i = 0; i < LAKE_STRIPS; i++) strips[i] = 0;
@@ -460,8 +462,8 @@ extern "C" int lake_hides(void *grid) {
 /* Its backdrop stands still, so they have speeds of their own: so many percent of the camera's, to the side and down. */
 static const short fallSpeeds[LAKE_STRIPS][2] = { { 6, 12 }, { 20, 32 }, { 55, 68 }, { 130, 150 } };
 /* A lake of clouds (ALSO_HEAPS with `sky`) lies in the level, not in its backdrop: its far shore hardly moves, and its near one goes with the platforms.
- * Where each bank is when the camera is at lakeCamera, from its own line in lake.c; and thousandths of the camera's speed. */
-static const short lakeLines[LAKE_STRIPS] = { -30, -22, -14, -15 }, lakePaces[LAKE_STRIPS] = { 62, 200, 550, 1000 };
+ * Where each bank is when the camera is at LakeCamera: bankTop in lake.c. Here: thousandths of the camera's speed. */
+static const short lakePaces[LAKE_STRIPS] = { 62, 200, 550, 1000 };
 static int InLevel() { return lake && lake->also == ALSO_HEAPS && lake->sky; }
 static int Risen(int i) { return ((LakeCamera() - g_pGameState->camY) * lakePaces[i]) / 1000; }
 extern "C" int lake_shore() { return InLevel() ? Risen(0) : 0; }
@@ -476,7 +478,7 @@ static int Sink(int i) { return InLevel() ? lakePaces[i] * 65536 / 1000 : lake->
  * place it takes, and the sludge as its furthest crust. */
 static int StripDown(int i) {
     LayerDef *d = LayerIn(lake->strips[i]);
-    if (InLevel()) return lakeLines[i] + Risen(i);
+    if (InLevel()) return Risen(i);
     /* In a wood its ground, which is seen at the bottom of the level */
     if (lake->also == ALSO_WOODS) return 210 + 7 * i + (((g_pGameState->levelBottom - 240 - g_pGameState->camY) * d->scrollY) >> 16);
     return lake->also ? -((g_pGameState->camY * Sink(i)) >> 16) : 0;
@@ -645,28 +647,40 @@ static void HazeColour() {
     }
     hazeColour = 1;
 }
-/* What a layer shows now, from the video memory. */
-static void CutFlakes(int near, int number) {
-    enum { WIDE = 21 * 16, HIGH = 16 * 16 };
-    u32 *picture = (u32 *)vapour_flakes_room(HIGH * WIDE);
-    if (!picture) return;
+/* What a layer shows now, from the video memory: red lowest, with `solid` added where there is something, and 0 elsewhere. */
+static void Picture(int number, u32 *picture, u32 solid) {
     GameState *g = g_pGameState;
     LayerDef *d = LayerIn(number);
     u16 *map = TilesIn(number);
-    if (d->area.r * 16 > WIDE || d->area.b * 16 > HIGH) return;
     int wide = d->area.r * 16;
     for (int row = 0; row < d->area.b; row++) for (int col = 0; col < d->area.r; col++) {
-        int number = map[row * d->area.r + col] & 0xFFF;
-        const TileInfo *t = number && number < g->tileCount ? &g->tiles[number] : 0;
+        int tile = map[row * d->area.r + col] & 0xFFF;
+        const TileInfo *t = tile && tile < g->tileCount ? &g->tiles[tile] : 0;
         u16 dots[256];
         if (t) Dots(t, dots);
         for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
             u32 c = t ? dots[y * 16 + x] : 0;
-            if (c) c = (c & 31) * 2106 >> 8 | (c >> 5 & 31) * 2106 >> 8 << 8 | (c >> 10 & 31) * 2106 >> 8 << 16;
+            if (c) c = (c & 31) * 2106 >> 8 | (c >> 5 & 31) * 2106 >> 8 << 8 | (c >> 10 & 31) * 2106 >> 8 << 16 | solid;
             picture[(row * 16 + y) * wide + col * 16 + x] = c;
         }
     }
-    vapour_flakes(near, picture, wide, d->area.b * 16);
+}
+/* The painted clouds, for the banks of the lake. */
+static void CutClouds() {
+    for (int i = 0; i < PAINTINGS; i++) {
+        LayerDef *d = LayerIn(i);
+        u32 *picture = (u32 *)vapour_painting(i, d->area.r * 16, d->area.b * 16);
+        if (picture) Picture(i, picture, 255u << 24);
+    }
+}
+static void CutFlakes(int near, int number) {
+    enum { WIDE = 21 * 16, HIGH = 16 * 16 };
+    u32 *picture = (u32 *)vapour_flakes_room(HIGH * WIDE);
+    if (!picture) return;
+    LayerDef *d = LayerIn(number);
+    if (d->area.r * 16 > WIDE || d->area.b * 16 > HIGH) return;
+    Picture(number, picture, 0);
+    vapour_flakes(near, picture, d->area.r * 16, d->area.b * 16);
 }
 static void Snow(int near) {
     GameState *g = g_pGameState;
@@ -711,6 +725,7 @@ static void Pollen(int row) {
     if (pollen[part]) vapour_pollen(row, vapour_garden_light() * pollen[part] / 100, g->camX, g->camY, g->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
 static void Strip(const VapourLake *how, int i) {
+    if (InLevel() && !vapour_has_paintings()) CutClouds();
     vapour_follow(strips[i]);
     vapour_lake(how, i, StripDown(i), lake->also ? Sink(i) : 0, Side(i), g_pGameState->camX, g_pGameState->frame, SCREEN->frame->ot, SCREEN->buffer);
 }
@@ -765,6 +780,11 @@ extern "C" void lake_front(void *item) {
         near = *lake;
         beams_tone(near.deep);
         beams_tone(&near.r);
+        if (InLevel() && near.r < lake->r) {     /* and what shines through those behind it does not get to it either */
+            near.r = near.r * 3 / 2;
+            near.g = near.g * 3 / 2;
+            near.b = near.b * 3 / 2;
+        }
         Strip(&near, LAKE_STRIPS - 1);
         vapour_follow(0);
         if (InLevel()) Streams(1);

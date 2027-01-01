@@ -1,6 +1,6 @@
 /* moon.c -- the moon of Soar Head, smaller, in the sky of another level.
  * It is read from the player's disc when it is first seen. Each pixel is the mean of those it
- * stands for, and as large as all others of the game. The disc has no lower edge of it, so what is above it is there upside down; it stands behind clouds. */
+ * stands for, and as large as all others of the game. The disc has no lower edge of it, so what is missing there is its upper half upside down: it is round, whatever clouds are before it. */
 #include "budget.h"
 #include "air.h"
 #include "disc_tiles.h"
@@ -39,8 +39,9 @@ static int moon_make(int size) {
         float sum[4] = { 0 }, wide = (float)(right - left + 1) / size, *to = &cells[(y * size + x) * 4];
         for (i = 0; i < FINE * FINE; i++) {
             int sx = left + (int)((x + (i % FINE + 0.5f) / FINE) * wide), sy = top + (int)((y + (i / FINE + 0.5f) / FINE) * wide);
-            if (sy >= h) sy = 2 * h - 1 - sy;
-            add_colour(sum, sy >= 0 && sy < h && sx < w ? all[sy * w + sx] : -1);
+            int c = sy >= 0 && sy < h && sx < w ? all[sy * w + sx] : -1, up = 2 * top + right - left - sy;      /* as far above its middle */
+            if (c < 0 && y >= size / 2 && up >= 0 && up < h && sx < w) c = all[up * w + sx];
+            add_colour(sum, c);
         }
         for (i = 0; i < 4; i++) to[i] = sum[i] / (FINE * FINE);
     }

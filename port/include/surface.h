@@ -78,6 +78,7 @@ typedef struct LightPacket {
     OwnPacket own;
     LightProgram *shader;
     SurfaceTable *flow;
+    SurfaceTable *painted;              /* uFumes: a picture besides, or 0 */
     float cell, offX, offY;
     float x, y, time, r, g, b;
     float pace;                         /* what `time` gains in a step, for the pictures between two; 0 = it waits */
@@ -87,6 +88,7 @@ typedef struct LightPacket {
                                          * colour has been multiplied with */
     int air;                            /* 1 = and it is no thing of its own for a BeamPacket: it counts as what is behind it */
     int soft;                           /* 1 = one pixel for one of the game's is enough */
+    int sharp;                          /* 1 = it is made of the game's own pixels, and drawn as finely as the window is: no edge of one is smoothed */
     float level, down;                  /* it goes with the level to the sides and down, also between two steps: 1 = as fast */
     int pile;                           /* PILE_...: with those that are drawn right before and after it, dots too, it becomes one small picture,
                                          * which is enlarged once: that costs more than all else. Only with `covers` and `soft`; and all have

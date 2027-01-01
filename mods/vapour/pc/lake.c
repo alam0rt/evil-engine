@@ -161,14 +161,12 @@ static const float heapLine[LAKE_STRIPS] = { 172, 186, 208, 246 }, heapSize[LAKE
     "void main() {\n" \
     "  vec4 air = texture2D(uFlow, vec2(gl_TexCoord[0].z, 0.125));\n" \
     "  float sx = (gl_TexCoord[0].z - 0.5) * 1024.0, x = gl_TexCoord[0].x, y = gl_TexCoord[0].y, t = uLight.w;\n" \
-    "  float round_ = max(STRIP - 1.0, 0.0) * 0.5;\n"                       /* the near banks go round what stands in them */ \
-    "  x -= round_ * air.w;\n" \
     "  vec4 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875));\n" \
     "  int squalls = shade.a > 1.01 ? 4 : 0;\n" \
     "  vec4 all = vec4(0.0);\n" \
     "  for (int i = 1; i >= 0; i--) {\n"          /* the near bank first: behind it there is mostly nothing to do */ \
     "    if (all.a > 0.999) break;\n" \
-    "    float roll = STRIP * 3.0 + 2.0 * float(i), s = (roll + 0.5) / 12.0, line = LINE + float(i) * SIZE * 1.15 + round_ * SIZE * 1.25 * air.z;\n" \
+    "    float roll = STRIP * 3.0 + 2.0 * float(i), s = (roll + 0.5) / 12.0, line = LINE + float(i) * SIZE * 1.15;\n" \
     "    vec2 up_ = vec2(0.0);\n" \
     "    for (int j = 0; j < squalls; j++) {\n" \
     "      vec4 c = texture2D(uFlow, vec2((float(j) + 0.5) / 32.0, 0.375));\n" \
@@ -185,6 +183,45 @@ static const float heapLine[LAKE_STRIPS] = { 172, 186, 208, 246 }, heapSize[LAKE
     "  }\n" \
     "  gl_FragColor = all;\n" \
     "}\n"
+/* A lake of clouds whose banks are the level's own painted ones, pixel for pixel: whatever moves them moves whole pixels of the picture by whole
+ * pixels, so that all are as large as those of the level. The wind carries a bank along, a gust makes its curls lean over, they heave a little, and the
+ * near banks sink where something stands in them. Below, they sink into mist, which is not painted.
+ * uSize: the picture's width and height; how pale the light makes them. uLight: what is left of their colours. TOP = the line of its first row. */
+static const float bankTop[LAKE_STRIPS] = { 124, 138, 162, 198 };
+#define PAINTED(strip, top, from) \
+    "#version 120\n" \
+    "uniform vec4 uLight, uSize;\n" \
+    "uniform sampler2D uFlow, uFumes;\n" \
+    "const float STRIP = " strip ", TOP = " top ", FROM = " from ";\n" \
+    AIR_NOISE \
+    "void main() {\n" \
+    "  float t = uLight.w, s = (STRIP + 0.5) / 4.0, round_ = max(STRIP - 1.0, 0.0) * 0.5;\n" \
+    "  vec2 at = gl_TexCoord[0].xy + vec2(FROM + texture2D(uFlow, vec2(0.5, 0.125)).x * (5.0 + 30.0 * s), -TOP), dot_ = floor(at);\n" \
+    "  vec4 air = texture2D(uFlow, vec2(gl_TexCoord[0].z + (dot_.x + 0.5 - at.x) / 1024.0, 0.125));\n"      /* the same for all of this pixel */ \
+    "  vec3 shade = texture2D(uFlow, vec2(0.5 / 32.0, 0.875)).rgb;\n" \
+    "  vec2 heave = vec2(cloud(dot_ / vec2(110.0, 80.0) + vec2(t * 0.10, 3.0)), cloud(dot_ / vec2(120.0, 90.0) + vec2(7.0, t * 0.12))) - 0.5;\n" \
+    "  float high = clamp(1.0 - dot_.y / 130.0, 0.0, 1.0);\n" \
+    "  vec2 by = heave * (3.0 + 7.0 * s) + vec2(air.y * (4.0 + 14.0 * s) * high * high, 0.0) - round_ * vec2(air.w, 44.0 * air.z);\n" \
+    "  vec2 p = dot_ + floor(by + 0.5);\n" \
+    "  if (p.y < 0.0) { gl_FragColor = vec4(0.0); return; }\n" \
+    "  vec4 c = texture2D(uFumes, vec2(fract((p.x + 0.5) / uSize.x), min((p.y + 0.5) / uSize.y, 1.0)));\n" \
+    "  float mist = smoothstep(0.45, 0.86, p.y / uSize.y + 0.34 * (cloud(vec2(at.x / 70.0 + t * 0.05, at.y / 34.0 + STRIP * 5.0)) - 0.5) + 0.16 * (cloud(vec2(at.x / 27.0 - t * 0.04, at.y / 15.0)) - 0.5));\n" \
+    "  float there = max(step(0.5, c.a), step(0.9, mist));\n" \
+    "  vec3 pale = vec3(dot(c.rgb, vec3(0.35, 0.50, 0.15)));\n" \
+    "  gl_FragColor = vec4(mix(mix(c.rgb, pale, uSize.z) * uLight.rgb, shade, mist), 1.0) * there;\n" \
+    "}\n"
+static struct { unsigned *dots; SurfaceTable table; } paintings[PAINTINGS];
+unsigned *vapour_painting(int which, int w, int h) {
+    SurfaceTable *t = &paintings[which].table;
+    unsigned *dots = w > 0 && h > 0 ? realloc(paintings[which].dots, (size_t)w * h * sizeof *dots) : 0;
+    if (!dots) return 0;
+    paintings[which].dots = dots;
+    *t = (SurfaceTable){ .picture = (const unsigned char *)dots, .w = w, .h = h, .changed = 1, .texture = t->texture };
+    return dots;
+}
+int vapour_has_paintings(void) { return paintings[PAINTINGS - 1].table.w > 0; }
+void vapour_no_paintings(void) { for (int i = 0; i < PAINTINGS; i++) paintings[i].table.w = 0; }
+
 static float bed(int n, int strip, float size) { return size * (n + 0.5f + 0.34f * sinf(n * 2.4f + strip * 1.7f)) * 124; }
 
 /* Damp air in a jungle: it covers what stands behind it, all of it a little and more here than there, and rises very slowly.
@@ -218,6 +255,7 @@ static int wanted(int bit, int setting) {
     static EvilForced lake = { "PORT_LAKE" };
     return !port_psx_effects() && evil_wanted(&lake, bit, setting);
 }
+
 int mage_storm_wanted(void) { return wanted(512, mage_storm); }
 int vapour_lake_wanted(void) { return wanted(1, lake_on); }
 
@@ -385,6 +423,10 @@ static void rows(LightPacket *p, const VapourLake *lake, int strip) {
         if (p->flow->bend[at] >= 0 && (int)p->flow->bend[at] / 3 == strip) return;
         if (p->before && p->before->bend[at] >= 0 && (int)p->before->bend[at] / 3 == strip) return;
     }
+    if (lake->also == ALSO_HEAPS && lake->sky) {            /* they heave, and are higher before what stands in them */
+        p->only = (SheetBox){ -9999, (int)floorf(bankTop[strip] - p->y) - 40, 9999, 9999 };
+        return;
+    }
     if (lake->also == ALSO_HEAPS) {
         p->only = (SheetBox){ -9999, (int)floorf(heapLine[strip] - heapSize[strip] * 5.0f - p->y) - 1, 9999, 9999 };
         return;
@@ -435,10 +477,14 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
     static LightProgram heaps[LAKE_STRIPS] = {
         { .fragment = HEAPS("0.0", "172.0", "7.0"), .name = "heaps" }, { .fragment = HEAPS("1.0", "186.0", "12.0"), .name = "heaps" },
         { .fragment = HEAPS("2.0", "208.0", "18.0"), .name = "heaps" }, { .fragment = HEAPS("3.0", "246.0", "29.0"), .name = "heaps" } };
+    static LightProgram banks[LAKE_STRIPS] = {
+        { .fragment = PAINTED("0.0", "124.0", "0.0"), .name = "painted clouds" }, { .fragment = PAINTED("1.0", "138.0", "190.0"), .name = "painted clouds" },
+        { .fragment = PAINTED("2.0", "162.0", "470.0"), .name = "painted clouds" }, { .fragment = PAINTED("3.0", "198.0", "40.0"), .name = "painted clouds" } };
+    int painted = lake->also == ALSO_HEAPS && lake->sky;
     int woods = lake->also >= ALSO_WOODS, covers = woods || !lake->also;
     static LightPacket packets[2][LAKE_STRIPS];
     LightPacket *p = &packets[buffer][strip];
-    LightProgram *shader = lake->also == ALSO_HEAPS ? &heaps[strip] : lake->also == ALSO_HAZE ? &haze[strip] : lake->also == ALSO_SKY ? lake->sky && strip == 3 ? &thin : &sky[strip] : covers ? &clouds[woods][strip] : &shaders[lake->thick][strip];
+    LightProgram *shader = painted ? &banks[strip] : lake->also == ALSO_HEAPS ? &heaps[strip] : lake->also == ALSO_HAZE ? &haze[strip] : lake->also == ALSO_SKY ? lake->sky && strip == 3 ? &thin : &sky[strip] : covers ? &clouds[woods][strip] : &shaders[lake->thick][strip];
     nears[strip] = side / 65536.0f;
     tops[strip] = -down;
     air_sheet(p, shader, covers ? breeze(lake, time, camX) : 0, woods ? camX * nears[strip] : camX, -lake->down - down, time);
@@ -455,6 +501,15 @@ void vapour_lake(const VapourLake *lake, int strip, int down, int sinks, int sid
     p->g = lake->g / 100.0f;
     p->b = lake->b / 100.0f;
     rows(p, lake, strip);
+    if (painted) {
+        SurfaceTable *picture = &paintings[strip > 0].table;
+        if (!picture->w) return;
+        p->painted = picture;
+        p->sharp = 1;
+        p->grow = picture->w;
+        p->much = picture->h;
+        p->more[0] = lake->thick / 100.0f;
+    }
     AddPrim(ot, p);
 }
 

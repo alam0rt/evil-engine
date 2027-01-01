@@ -156,9 +156,11 @@ typedef struct VapourLake {
                                              * lies between them; ALSO_WATER = and its water mirrors what is above */
     unsigned char sky;                      /* clouds hang down to about this line, over what stands far away; 0 = none.
                                              * ALSO_SKY: 1 = they go up and down at speeds of their own;
-                                             * ALSO_HEAPS: 1 = a lake at the height of the platforms */
+                                             * ALSO_HEAPS: 1 = a lake at the height of the platforms,
+                                             * whose banks are the level's own painted clouds (`paintings`); r, g, b: percent of their colours */
     unsigned char at;                       /* the water lies before this layer, and over what is behind it */
-    unsigned char thick;                    /* 1 = the mist is high, and curls. ALSO_HAZE: so many percent of it, and without rays of light; 0 = all */
+    unsigned char thick;                    /* 1 = the mist is high, and curls. ALSO_HAZE: so many percent of it, and without rays of light; 0 = all.
+                                             * A lake of painted clouds: so many percent paler, as by moonlight */
     unsigned short hide;                    /* layers it takes the place of, a bit for each */
     short size, speed, much;                /* for maps, ALSO_SKY and ALSO_HAZE, in percent; size and much: 0 = 100.
                                              * speed is so much more or less than always; less than -100 = the other way */
@@ -241,6 +243,12 @@ enum { STREAM_POINTS = 16 };
 typedef struct VapourStream { unsigned char level, stage, r, g, b, count, outside, sometimes; struct { short x, y; unsigned char wide; } at[STREAM_POINTS]; } VapourStream;
 /* sometimes: 1 = it is there only now and then: what comes down again into the stream that it is from. */
 void vapour_stream(int n, const VapourStream *from, int outside, int camX, int camY, unsigned time, void *ot, int buffer);     /* n: 0 for the first of them, and so on */
+/* The painted clouds that the banks of such a lake are made of: PAINTINGS of them, the far one first. Room for one of that size, for its colours (red lowest, 255 << 24
+ * = there is something), or 0; it is there from then on, until vapour_no_paintings. */
+enum { PAINTINGS = 2 };
+unsigned *vapour_painting(int which, int w, int h);
+int  vapour_has_paintings(void);
+void vapour_no_paintings(void);
 void vapour_stands(const unsigned char *much, int count);       /* for each column of tiles of the level, how much stands in the clouds there, in percent; count 0 = nothing */
 void lake_ground(void);                     /* before the level's own layer, and behind who walks there */
 typedef struct VapourShroud { unsigned char level, stage, layer, alone; } VapourShroud;
